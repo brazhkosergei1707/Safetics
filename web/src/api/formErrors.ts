@@ -17,16 +17,21 @@ export function applyFieldErrors(
   if (!(error instanceof ApiError)) return false
   const entries = Object.entries(error.fields).map(([key, code]) => [rename[key] ?? key, code] as const)
   if (entries.length === 0) return false
+  const names = entries.map(([key]) =>
+    key.split('.').flatMap((part) => {
+      const match = /^(.+)\[(\d+)]$/.exec(part)
+      return match ? [match[1], Number(match[2])] : [part]
+    }),
+  )
   form.setFields(
-    entries.map(([key, code]) => ({
-      name: key.split('.').flatMap((part) => {
-        const match = /^(.+)\[(\d+)]$/.exec(part)
-        return match ? [match[1], Number(match[2])] : [part]
-      }),
+    entries.map(([, code], i) => ({
+      name: names[i],
       errors: [t(`validation.${code}`, { defaultValue: code })],
     })),
   )
-  return true
+  // Помилка лише на полях, яких немає на екрані, — без загального повідомлення форма «мовчить»
+  const shown = form.getFieldsError(names).some((f) => f.errors.length > 0)
+  return shown
 }
 
 /** Текст для помилки без полів: відомий код → переклад, інакше — «сервер недоступний». */

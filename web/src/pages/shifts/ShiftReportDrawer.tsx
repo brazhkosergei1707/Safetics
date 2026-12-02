@@ -138,6 +138,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
   const drillingCodes = new Set((codes.data ?? []).filter((c) => c.drilling).map((c) => c.id))
   const legacyIntervals = (data?.intervals ?? []).filter((x) => !x.linked)
   const itemById = new Map((items.data ?? []).map((i) => [i.id, i]))
+  const billableCodes = new Set((codes.data ?? []).filter((c) => c.billable).map((c) => c.id))
 
   const toBody = (v: FormValues) => ({
     notes: v.notes,
@@ -193,6 +194,22 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
     }
     return t(`reports.issues.${issue.code}`, p)
   }
+
+  // Підсумок годин під час введення: з рядків форми, оплачуваність — з довідника кодів
+  const liveTotals = () => {
+    if (!data || !editable) return data?.totals
+    let billableMinutes = 0
+    let nonBillableMinutes = 0
+    for (const row of timeRowsToRequest(values?.times, new Set(), (value, isEnd) =>
+      clockToOffset(value, startClock, data.durationMinutes, isEnd),
+    )) {
+      const minutes = Math.max(0, row.endMinute - row.startMinute)
+      if (billableCodes.has(row.activityCodeId)) billableMinutes += minutes
+      else nonBillableMinutes += minutes
+    }
+    return { ...data.totals, billableMinutes, nonBillableMinutes }
+  }
+  const totals = liveTotals()
 
   const hours = (minutes: number) => `${Math.round((minutes / 60) * 100) / 100} ${t('projects.hoursShort')}`
   const required = [{ required: true, message: t('validation.required') }]
@@ -261,8 +278,8 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
             column={3}
             items={[
               { label: t('reports.shiftTime'), children: `${clock(0)} – ${clock(data.durationMinutes)} (${hours(data.durationMinutes)})` },
-              { label: t('reports.billable'), children: hours(data.totals.billableMinutes) },
-              { label: t('reports.nonBillable'), children: hours(data.totals.nonBillableMinutes) },
+              { label: t('reports.billable'), children: <span data-testid="report-billable">{hours(totals!.billableMinutes)}</span> },
+              { label: t('reports.nonBillable'), children: <span data-testid="report-non-billable">{hours(totals!.nonBillableMinutes)}</span> },
               ...(data.submittedAt
                 ? [{ label: t('reports.submittedBy'), children: `${data.submittedByName ?? ''} · ${dayjs(data.submittedAt).format('DD.MM HH:mm')}` }]
                 : []),
@@ -413,8 +430,11 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
                   fields.map((field) => (
                     <Flex key={field.key} gap={8} align="start">
                       <Typography.Text strong style={{ width: 140, lineHeight: '32px' }}>
-                        {values?.meters?.[field.name]?.assetCode}
+                        {data.meters[field.name]?.assetCode}
                       </Typography.Text>
+                      <Form.Item name={[field.name, 'assetId']} hidden>
+                        <Input />
+                      </Form.Item>
                       <Form.Item name={[field.name, 'startValue']} style={{ marginBottom: 8 }}>
                         <InputNumber min={0} step={0.1} decimalSeparator="," placeholder={t('reports.meterStart')} suffix={t('projects.hoursShort')} style={{ width: 160 }} />
                       </Form.Item>

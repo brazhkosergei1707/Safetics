@@ -155,6 +155,7 @@ const en = {
     delete: 'Delete',
   },
   apiErrors: {
+    validation_failed: 'Not saved: check the entered data',
     month_closed: 'The month is closed: the report was approved by the client. Fix it with an adjustment in the next month',
     report_sent: 'The report was sent to the client — a new version is possible after their decision',
     report_not_draft: 'Only the latest draft can be sent',

@@ -162,7 +162,13 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
             version: current.version,
           },
         },
-        { onSuccess: () => message.success(t('common.saved')), onError: (e) => onError(e) },
+        {
+          onSuccess: () => {
+            message.success(t('common.saved'))
+            onClose()
+          },
+          onError: (e) => onError(e),
+        },
       )
     } else {
       create.mutate(

@@ -79,7 +79,7 @@ test('6.2–6.8 журнал часу з інтервалами: задача й
   await page.context().close()
 })
 
-test('6.9 наступна зміна: задача буріння й «від» — з попереднього рапорту', async ({ browser }) => {
+test('6.9–6.10 наступна зміна: задача буріння й «від» — з попереднього рапорту; години й лічильники', async ({ browser }) => {
   const s = state()
   const page = await as(browser, 'driller')
   await passChecklist(page.request, day(5))
@@ -90,8 +90,16 @@ test('6.9 наступна зміна: задача буріння й «від»
   const expected = task.includes(s.hole1) ? '50' : '10'
   await expect(first.getByPlaceholder(t('reports.depthFrom'))).toHaveAttribute('aria-valuenow', expected)
   await fillTimeRow(page, first, { depthTo: Number(expected) + 12, core: 11.5 })
+  // Оплачувані години рахуються одразу, ще до збереження: увесь журнал — буріння
+  const shiftHours = /\((\d+(?:[.,]\d+)?) /.exec(await report.getByText(/\d{2}:\d{2} – \d{2}:\d{2}/).innerText())![1]
+  await expect(report.getByTestId('report-billable')).toContainText(shiftHours)
+  await expect(report.getByTestId('report-non-billable')).toContainText('0 ')
+  // 6.10 Лічильники мотогодин зберігаються
+  await report.getByPlaceholder(t('reports.meterStart')).first().fill('100')
+  await report.getByPlaceholder(t('reports.meterEnd')).first().fill('112')
   await report.getByRole('button', { name: t('reports.saveDraft') }).click()
   await expectMessage(page, t('common.saved'))
+  await expect(report.getByPlaceholder(t('reports.meterEnd')).first()).toHaveAttribute('aria-valuenow', '112')
   await clickAndConfirm(report, t('reports.submit'))
   await expectStatus(report, t('reports.status.submitted'))
   await page.context().close()
