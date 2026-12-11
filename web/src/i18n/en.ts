@@ -324,7 +324,7 @@ const en = {
     noAssignments: 'No assignments yet',
     noPositions: 'No positions yet',
     addPosition: 'Add position',
-    codeHint: 'Latin letters, digits and _ ; cannot be changed later',
+    codeHint: 'Lowercase Latin letters, digits and _ ; starts with a letter (e.g. assembly_rig); cannot be changed later',
     projectRole: 'Role on project',
     projectRoleHint: 'Supervisor — the project supervisor for reports and tasks; storekeeper — runs the project stores',
     projectRoles: { supervisor: 'Supervisor', storekeeper: 'Storekeeper' },

@@ -327,7 +327,7 @@ const uk: typeof en = {
     noAssignments: 'Призначень ще немає',
     noPositions: 'Посад ще немає',
     addPosition: 'Додати посаду',
-    codeHint: 'Латиниця, цифри і _ ; потім не змінюється',
+    codeHint: 'Малі латинські літери, цифри і _ ; починається з літери (напр. assembly_rig); потім не змінюється',
     projectRole: 'Роль на проєкті',
     projectRoleHint: 'Супервайзер — супервайзер проєкту для рапортів і задач; комірник — веде склади проєкту',
     projectRoles: { supervisor: 'Супервайзер', storekeeper: 'Комірник' },
