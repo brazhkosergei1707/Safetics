@@ -22,17 +22,31 @@ function useInvalidate() {
   }
 }
 
+/**
+ * Відповідь сервера — одразу в кеш рапорту: інакше наступна дія («Подати» одразу після «Зберегти»)
+ * може піти зі старою версією, поки рапорт перечитується (409 stale_version).
+ */
+function useStoreReport() {
+  const client = useQueryClient()
+  return (report: ShiftReport, shiftId: string) => client.setQueryData(['shifts', 'report', shiftId], report)
+}
+
 export function useSaveShiftReport() {
   const invalidate = useInvalidate()
+  const store = useStoreReport()
   return useMutation({
     mutationFn: ({ shiftId, body }: { shiftId: string; body: ShiftReportRequest }) =>
       unwrap(api.PUT('/api/v1/shifts/{id}/report', { params: { path: { id: shiftId } }, body })),
-    onSuccess: invalidate,
+    onSuccess: (report, { shiftId }) => {
+      store(report, shiftId)
+      invalidate()
+    },
   })
 }
 
 export function useShiftReportAction() {
   const invalidate = useInvalidate()
+  const store = useStoreReport()
   return useMutation({
     mutationFn: ({
       shiftId,
@@ -58,7 +72,10 @@ export function useShiftReportAction() {
         ? unwrap(api.POST('/api/v1/shifts/{id}/report/submit', options))
         : unwrap(api.POST('/api/v1/shifts/{id}/report/reopen', options))
     },
-    onSuccess: invalidate,
+    onSuccess: (report, { shiftId }) => {
+      store(report, shiftId)
+      invalidate()
+    },
   })
 }
 
