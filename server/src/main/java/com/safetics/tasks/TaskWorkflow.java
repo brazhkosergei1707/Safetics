@@ -703,6 +703,39 @@ public class TaskWorkflow {
         });
     }
 
+    /**
+     * Зв'язки «пов'язана» задачі рапорту з задачами, на які в журналі часу записано роботу: зайві (створені
+     * рапортом) прибираються, нові додаються; ручні зв'язки не чіпаються. Від імені системи: бурильник не
+     * бачить задач свердловин, але пише на них час.
+     */
+    @Transactional
+    public void syncReportLinks(UUID reportTaskId, java.util.Collection<UUID> taskIds) {
+        asSystem(() -> {
+            List<UUID> keep = taskIds.stream().filter(Objects::nonNull).filter(id -> !id.equals(reportTaskId)).distinct().toList();
+            List<UUID> existing = db.sql("select to_task from task_link where from_task = ? and kind = 'relates' and origin = 'report'")
+                    .param(reportTaskId).query(UUID.class).list();
+            for (UUID stale : existing) {
+                if (!keep.contains(stale)) {
+                    db.sql("delete from task_link where from_task = ? and to_task = ? and kind = 'relates' and origin = 'report'")
+                            .params(reportTaskId, stale).update();
+                }
+            }
+            for (UUID taskId : keep) {
+                db.sql("""
+                                insert into task_link (company_id, from_task, to_task, kind, origin)
+                                select ?, ?, ?, 'relates', 'report'
+                                where not exists (select 1 from task_link l
+                                                  where l.kind = 'relates'
+                                                    and ((l.from_task = ? and l.to_task = ?) or (l.from_task = ? and l.to_task = ?)))
+                                """)
+                        .params(TenantContext.requireCompanyId(), reportTaskId, taskId,
+                                reportTaskId, taskId, taskId, reportTaskId)
+                        .update();
+            }
+            return null;
+        });
+    }
+
     /** Змінився бурильник зміни: відкриті задачі зміни, що були на попередньому (або без виконавця), — на нового. */
     @Transactional
     public void reassignShiftTasks(UUID shiftId, UUID previousLead, UUID newLead) {

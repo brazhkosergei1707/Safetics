@@ -225,6 +225,53 @@ class ShiftReportTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void depthContinuesFromLastShiftAndReportLinksTasks() {
+        String holeType = admin.get("/api/v1/service-types").list().stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
+                .filter(t -> "drill_hole".equals(t.get("code"))).findFirst().orElseThrow().get("id").toString();
+        String hole2Task = admin.post("/api/v1/projects/" + project + "/services", Map.of("typeId", holeType, "code", "RP-BH2",
+                "attributes", Map.of("plannedDepth", 300))).str("mainTaskId");
+        String hole3Task = admin.post("/api/v1/projects/" + project + "/services", Map.of("typeId", holeType, "code", "RP-BH3",
+                "attributes", Map.of("plannedDepth", 300))).str("mainTaskId");
+
+        // Зміна 1: 0–30; зміна 2: 30–50; зміна 3 починає з 50 — без попередження про нестиковку
+        String first = shift(today().minusDays(29)).str("id");
+        admin.put(report(first), noMeters(List.of(time(0, DURATION, "DRL", hole2Task)), List.of(interval(0, 30, 29)), 0));
+        String second = shift(today().minusDays(28)).str("id");
+        assertThat(((List<?>) admin.get(report(second)).at("prefill")).stream().<Map<?, ?>>map(p -> (Map<?, ?>) p)
+                .filter(p -> hole2Task.equals(p.get("taskId"))).findFirst().orElseThrow().get("depthFrom").toString())
+                .startsWith("30");
+        admin.put(report(second), noMeters(List.of(time(0, DURATION, "DRL", hole2Task)), List.of(interval(30, 50, 19)), 0));
+        String third = shift(today().minusDays(27)).str("id");
+        Response saved = admin.put(report(third), noMeters(List.of(time(0, 300, "DRL", hole2Task), time(300, DURATION, "DRL", hole3Task)),
+                List.of(interval(50, 70, 19), interval(0, 10, 9)), 0));
+        assertThat(saved.status()).isEqualTo(200);
+        assertThat(((List<?>) saved.at("warnings")).stream().<Map<?, ?>>map(w -> (Map<?, ?>) w).map(w -> (Object) w.get("code")))
+                .doesNotContain("depth_gap");
+
+        // Задача рапорту пов'язана з обома свердловинами; свердловина — з усіма своїми рапортами
+        String reportTask = saved.str("reportTaskId");
+        assertThat(related(reportTask)).contains(hole2Task, hole3Task);
+        assertThat(related(hole2Task)).contains(admin.get(report(first)).str("reportTaskId"),
+                admin.get(report(second)).str("reportTaskId"), reportTask);
+        // Рядок свердловини 3 прибрали — зв'язок теж зникає
+        admin.put(report(third), noMeters(List.of(time(0, DURATION, "DRL", hole2Task)), List.of(interval(50, 70, 19)),
+                saved.at("version")));
+        assertThat(related(reportTask)).contains(hole2Task).doesNotContain(hole3Task);
+    }
+
+    /** Без лічильників: інакше мотогодини цих змін зламають перевірку «початок = кінець попередньої» в інших тестах. */
+    private Map<String, Object> noMeters(List<Map<String, Object>> times, List<Map<String, Object>> intervals, Object version) {
+        Map<String, Object> body = body(times, intervals, version);
+        body.put("meters", List.of());
+        return body;
+    }
+
+    private List<Object> related(String taskId) {
+        return ((List<?>) admin.get("/api/v1/tasks/" + taskId + "/links").at("related")).stream()
+                .map(r -> (Object) ((Map<?, ?>) r).get("id")).toList();
+    }
+
+    @Test
     void generateShiftsForPeriod() {
         Map<String, Object> range = Map.of("from", today().minusDays(25).toString(), "to", today().minusDays(20).toString());
         Response generated = admin.post("/api/v1/projects/" + project + "/shifts/generate", range);

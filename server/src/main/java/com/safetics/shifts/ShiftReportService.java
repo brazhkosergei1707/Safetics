@@ -206,6 +206,7 @@ public class ShiftReportService {
             }
         }
         insertRows(companyId, reportId, request);
+        syncTaskLinks(shiftId, reportId);
         audit.record("shift_report", reportId, existing.isEmpty() ? "create" : "update",
                 Map.of("shiftId", shiftId, "times", request.times().size()));
         // Чернетка: задача рапорту «в роботі», якщо чек-лист уже не блокує (повернутий — лишається «Повернуто»)
@@ -399,6 +400,7 @@ public class ShiftReportService {
         insertRows(companyId, report.id(), new ShiftReportRequest(null, payload.times(), payload.quantities(),
                 List.of(), List.of(), version));
         insertLegacyIntervals(companyId, report.id(), payload.legacyIntervals());
+        syncTaskLinks(shiftId, report.id());
         db.sql("""
                         update shift_report set status = 'accepted', accepted_at = now(), accepted_by = ?,
                                                 version = version + 1, updated_at = now()
@@ -922,12 +924,13 @@ public class ShiftReportService {
     private Map<UUID, BigDecimal> lastDepths(WorkShiftView shift) {
         Map<UUID, BigDecimal> result = new HashMap<>();
         db.sql("""
-                        select i.service_id, max(i.depth_to) as depth
+                        select distinct on (i.service_id) i.service_id, i.depth_to as depth
                         from shift_report_interval i
                                  join shift_report r on r.id = i.report_id
                                  join work_shift s on s.id = r.shift_id
+                                 left join shift_report_time t on t.id = i.time_id
                         where s.project_id = ? and s.starts_at < ?
-                        group by i.service_id
+                        order by i.service_id, s.starts_at desc, t.start_minute desc nulls last, i.sort_order desc
                         """)
                 .params(shift.projectId(), shift.startsAt())
                 .query((rs, n) -> result.put(rs.getObject("service_id", UUID.class), rs.getBigDecimal("depth")))
@@ -1044,6 +1047,13 @@ public class ShiftReportService {
                           and coalesce((a.attributes ->> 'engineHours')::numeric, 0) < m.end_value
                         """)
                 .param(reportId).update();
+    }
+
+    /** Задача рапорту ↔ задачі з журналу часу (свердловини, бурова на проєкті). */
+    private void syncTaskLinks(UUID shiftId, UUID reportId) {
+        reportTaskId(shiftId).ifPresent(task -> tasks.syncReportLinks(task, db.sql(
+                        "select distinct task_id from shift_report_time where report_id = ? and task_id is not null")
+                .param(reportId).query(UUID.class).list()));
     }
 
     private Optional<UUID> reportTaskId(UUID shiftId) {
