@@ -242,7 +242,15 @@ class ShiftReportTest extends AbstractIntegrationTest {
                 .filter(p -> hole2Task.equals(p.get("taskId"))).findFirst().orElseThrow().get("depthFrom").toString())
                 .startsWith("30");
         admin.put(report(second), noMeters(List.of(time(0, DURATION, "DRL", hole2Task)), List.of(interval(30, 50, 19)), 0));
-        String third = shift(today().minusDays(27)).str("id");
+        // Третя зміна — бригада бурильника, дві попередні він не бачить; «від» усе одно 50
+        Response thirdShift = admin.post("/api/v1/projects/" + project + "/shifts", Map.of("assetId", rig,
+                "date", today().minusDays(27).toString(), "shiftCode", "day",
+                "crew", List.of(Map.of("personnelId", drillerPerson, "lead", true))));
+        assertThat(thirdShift.status()).isEqualTo(201);
+        String third = thirdShift.str("id");
+        assertThat(((List<?>) driller.get(report(third)).at("prefill")).stream().<Map<?, ?>>map(p -> (Map<?, ?>) p)
+                .filter(p -> hole2Task.equals(p.get("taskId"))).findFirst().orElseThrow().get("depthFrom").toString())
+                .startsWith("50");
         Response saved = admin.put(report(third), noMeters(List.of(time(0, 300, "DRL", hole2Task), time(300, DURATION, "DRL", hole3Task)),
                 List.of(interval(50, 70, 19), interval(0, 10, 9)), 0));
         assertThat(saved.status()).isEqualTo(200);

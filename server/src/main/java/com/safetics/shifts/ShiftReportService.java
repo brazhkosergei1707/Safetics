@@ -890,7 +890,8 @@ public class ShiftReportService {
         }
         List<MeterView> result = new ArrayList<>();
         for (Map.Entry<UUID, String> asset : assets.entrySet()) {
-            BigDecimal previous = db.sql("""
+            // Від імені системи: попередня зміна могла бути іншої бригади
+            BigDecimal previous = asSystem(() -> db.sql("""
                             select m.end_value
                             from shift_report_meter m
                                      join shift_report r on r.id = m.report_id
@@ -899,7 +900,7 @@ public class ShiftReportService {
                             order by s.starts_at desc
                             limit 1
                             """)
-                    .params(asset.getKey(), shift.startsAt()).query(BigDecimal.class).optional().orElse(null);
+                    .params(asset.getKey(), shift.startsAt()).query(BigDecimal.class).optional().orElse(null));
             BigDecimal[] values = saved.get(asset.getKey());
             result.add(new MeterView(asset.getKey(), asset.getValue(), values != null ? values[0] : previous,
                     values != null ? values[1] : null, previous));
@@ -923,7 +924,8 @@ public class ShiftReportService {
     /** Останнє «до» по кожній свердловині з рапортів попередніх змін (будь-якої бурової). */
     private Map<UUID, BigDecimal> lastDepths(WorkShiftView shift) {
         Map<UUID, BigDecimal> result = new HashMap<>();
-        db.sql("""
+        // Від імені системи: бурильник бачить лише зміни своєї бригади, а «до» могла пробурити інша зміна
+        asSystem(() -> db.sql("""
                         select distinct on (i.service_id) i.service_id, i.depth_to as depth
                         from shift_report_interval i
                                  join shift_report r on r.id = i.report_id
@@ -934,13 +936,14 @@ public class ShiftReportService {
                         """)
                 .params(shift.projectId(), shift.startsAt())
                 .query((rs, n) -> result.put(rs.getObject("service_id", UUID.class), rs.getBigDecimal("depth")))
-                .list();
+                .list());
         return result;
     }
 
     /** Новий рапорт: свердловини з попереднього рапорту цієї бурової, що ще не завершені, від останнього «до». */
     private List<IntervalStart> prefill(WorkShiftView shift, Map<UUID, BigDecimal> lastDepth) {
-        return db.sql("""
+        // Від імені системи: попередня зміна бурової могла бути іншої бригади
+        return asSystem(() -> db.sql("""
                         select distinct on (i.service_id) i.service_id, sv.code, coalesce(t.task_id, sv.main_task_id) as task_id
                         from shift_report_interval i
                                  join service sv on sv.id = i.service_id
@@ -957,7 +960,7 @@ public class ShiftReportService {
                     return new IntervalStart(service, rs.getString("code"), lastDepth.getOrDefault(service, BigDecimal.ZERO),
                             rs.getObject("task_id", UUID.class));
                 })
-                .list();
+                .list());
     }
 
     private void insertRows(UUID companyId, UUID reportId, ShiftReportRequest request) {
