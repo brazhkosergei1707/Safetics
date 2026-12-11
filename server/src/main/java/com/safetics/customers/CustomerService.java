@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.safetics.customers.CustomerDtos.CustomerRequest;
 import com.safetics.customers.CustomerDtos.CustomerView;
@@ -50,6 +51,43 @@ public class CustomerService {
             params.add(like);
         }
         return db.sql(SELECT + where + " order by lower(name)").params(params).query(CustomerService::map).list();
+    }
+
+    /** Усі замовники компанії (від імені системи) — для вибору в послузі; права перевіряє виклик. */
+    @Transactional
+    public List<CustomerView> listInCompany(String query) {
+        return asSystem(() -> list(query, false));
+    }
+
+    /** Замовник компанії за id від імені системи (вибір у послузі з client.create). */
+    @Transactional
+    public Optional<CustomerView> findInCompany(UUID id) {
+        return asSystem(() -> find(id));
+    }
+
+    /**
+     * Новий замовник лише з назвою (з форми послуги). Від імені системи: без «Усі замовники» людина
+     * інакше не бачила б щойно створеного замовника, доки він не прив'язаний до послуги.
+     */
+    @Transactional
+    public UUID createByName(String rawName, String source) {
+        String name = rawName.trim();
+        if (name.length() > 200) {
+            throw ApiException.validation("newCustomerName", "too_long");
+        }
+        return asSystem(() -> {
+            boolean taken = Boolean.TRUE.equals(db.sql("""
+                            select exists (select 1 from customer where company_id = ? and lower(trim(name)) = lower(?))
+                            """)
+                    .params(TenantContext.requireCompanyId(), name).query(Boolean.class).single());
+            if (taken) {
+                throw ApiException.validation("newCustomerName", "duplicate");
+            }
+            UUID id = db.sql("insert into customer (company_id, name) values (?, ?) returning id")
+                    .params(TenantContext.requireCompanyId(), name).query(UUID.class).single();
+            audit.record("customer", id, "create", Map.of("name", name, "source", source));
+            return id;
+        });
     }
 
     public CustomerView get(UUID id) {
@@ -182,5 +220,16 @@ public class CustomerService {
                 rs.getString("notes"),
                 rs.getInt("version"),
                 rs.getObject("archived_at") != null);
+    }
+
+    /** Від імені системи (app.system у межах транзакції), попереднє значення відновлюється. */
+    private <T> T asSystem(java.util.function.Supplier<T> action) {
+        String previous = db.sql("select coalesce(current_setting('app.system', true), '')").query(String.class).single();
+        db.sql("select set_config('app.system', 'on', true)").query(String.class).single();
+        try {
+            return action.get();
+        } finally {
+            db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
+        }
     }
 }

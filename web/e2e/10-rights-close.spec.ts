@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
 import { PEOPLE, state } from './support/state.ts'
-import { ui } from './support/shifts.ts'
+import { iso, ui } from './support/shifts.ts'
 import { as, choose, dialog, expectMessage, label, openProject, row, submitAndClose, tab } from './support/ui.ts'
 
 // Розділи 10–11 регресійного плану: вибіркові права й закриття проєкту.
@@ -52,6 +52,45 @@ test('10.6 ролі: адмін дає «Менеджеру» створення
   await expect(manager.getByText(state().customerName).first()).toBeVisible()
   await expect(manager.getByRole('button', { name: t('customers.add') })).toHaveCount(0)
   await manager.context().close()
+})
+
+test('10.7 послуга в проєкті без замовника: замовник обов’язковий, новий — з форми; послуги й задачі замовника', async ({ browser }) => {
+  const s = state()
+  const page = await as(browser, 'head')
+  // Постійний проєкт без замовника — через API (поля проєкту перевіряє розділ 3)
+  const code = `${s.projectCode}-P`
+  const created = await page.request.post('/api/v1/projects', {
+    data: {
+      code,
+      name: `Постійний ${s.run}`,
+      timeZone: 'Europe/Kyiv',
+      startDate: iso(new Date()),
+      shifts: [{ code: 'day', name: 'День', start: '08:00', durationMinutes: 720 }],
+    },
+  })
+  expect(created.status()).toBe(201)
+  await openProject(page, code)
+  await tab(page, t('projects.tabs.services'))
+  await page.getByRole('button', { name: /Нова послуга/ }).click()
+  const form = dialog(page)
+  await form.getByLabel(label(t('services.code'))).fill(`W-${s.run}`)
+  await form.getByLabel(label('Проєктна глибина')).fill('120')
+  await form.getByRole('button', { name: t('common.save') }).click()
+  await expect(form.getByText(t('validation.required')).first()).toBeVisible()
+
+  const client = `Клієнт ${s.run}`
+  await choose(page, form.getByLabel(label(t('projects.customer'))), t('services.newCustomer', { name: client }), client)
+  await submitAndClose(form, t('common.save'))
+  await expect(row(page, `W-${s.run}`)).toBeVisible()
+
+  // «Замовники» → новий замовник → його послуга → задачі послуги
+  await page.goto('/customers')
+  await row(page, client).getByText(client).click()
+  const services = dialog(page).getByTestId('customer-services')
+  await expect(services).toContainText(`W-${s.run}`)
+  await services.getByText(`W-${s.run}`).click()
+  await expect(dialog(page).getByTestId('customer-service-tasks')).toContainText(`W-${s.run}`)
+  await page.context().close()
 })
 
 test('11.1–11.2 закриття проєкту звільняє людей і обладнання', async ({ browser }) => {

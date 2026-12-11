@@ -148,11 +148,12 @@ export function useProjectPersonnel(projectId: string) {
   })
 }
 
-export function useProjectEquipment(projectId: string) {
+export function useProjectEquipment(projectId: string, enabled = true) {
   return useQuery({
     queryKey: ['project-equipment', projectId],
     queryFn: () =>
       unwrap(api.GET('/api/v1/projects/{id}/equipment-assignments', { params: { path: { id: projectId } } })),
+    enabled: enabled && !!projectId,
   })
 }
 

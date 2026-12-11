@@ -5550,6 +5550,48 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/customer-options": {
+      "get": {
+        "tags": [
+          "services"
+        ],
+        "operationId": "customerOptions",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/approver-options": {
       "get": {
         "tags": [
@@ -5762,6 +5804,40 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/MemberView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/customers/{id}/services": {
+      "get": {
+        "tags": [
+          "services"
+        ],
+        "operationId": "customerServices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceView"
                   }
                 }
               }
@@ -6188,7 +6264,6 @@
           }
         },
         "required": [
-          "plannedStart",
           "title",
           "version"
         ]
@@ -7616,6 +7691,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "newCustomerName": {
+            "type": "string"
+          },
           "attributes": {
             "type": "object",
             "additionalProperties": {}
@@ -7653,6 +7731,9 @@
           "projectId": {
             "type": "string",
             "format": "uuid"
+          },
+          "projectCode": {
+            "type": "string"
           },
           "typeId": {
             "type": "string",
@@ -7725,6 +7806,9 @@
           "assigneeName": {
             "type": "string"
           },
+          "datesFromPlan": {
+            "type": "boolean"
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -7738,7 +7822,9 @@
           "attributes",
           "code",
           "createdAt",
+          "datesFromPlan",
           "id",
+          "projectCode",
           "projectId",
           "status",
           "typeCode",
@@ -8365,6 +8451,16 @@
             "type": "string",
             "format": "uuid"
           },
+          "taskNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "taskTitle": {
+            "type": "string"
+          },
+          "taskStatusCategory": {
+            "type": "string"
+          },
           "assetId": {
             "type": "string",
             "format": "uuid"
@@ -8410,6 +8506,9 @@
           "serviceId",
           "serviceStatus",
           "startDate",
+          "taskNumber",
+          "taskStatusCategory",
+          "taskTitle",
           "version"
         ]
       },
@@ -10005,7 +10104,6 @@
           }
         },
         "required": [
-          "plannedStart",
           "title",
           "typeId"
         ]
@@ -10087,6 +10185,9 @@
           "customerId": {
             "type": "string",
             "format": "uuid"
+          },
+          "newCustomerName": {
+            "type": "string"
           },
           "attributes": {
             "type": "object",
@@ -11419,6 +11520,22 @@
           "code",
           "id",
           "status"
+        ]
+      },
+      "CustomerOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ]
       },
       "ApproverOption": {

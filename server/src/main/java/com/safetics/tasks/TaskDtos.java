@@ -161,7 +161,8 @@ public final class TaskDtos {
     }
 
     /**
-     * Предмет (serviceId / assetId) — за subjectKind типу. parentId — батьківська задача того ж проєкту.
+     * Предмет (serviceId / assetId) — за subjectKind типу; задача послуги може мати й обладнання (план у
+     * календарі — тоді план. початок обов'язковий). plannedStart обов'язковий для задач без послуги. parentId — батьківська задача того ж проєкту.
      * requiresApproval порожнє — як у типу; approverId порожній — супервайзер проєкту.
      */
     public record TaskCreateRequest(
@@ -172,7 +173,7 @@ public final class TaskDtos {
             UUID serviceId,
             UUID assetId,
             UUID parentId,
-            @NotNull LocalDate plannedStart,
+            LocalDate plannedStart,
             LocalDate plannedEnd,
             Map<String, Object> attributes,
             Boolean requiresApproval,
@@ -186,7 +187,7 @@ public final class TaskDtos {
             UUID assigneeId,
             UUID serviceId,
             UUID assetId,
-            @NotNull LocalDate plannedStart,
+            LocalDate plannedStart,
             LocalDate plannedEnd,
             LocalDate forecastEnd,
             Map<String, Object> attributes,

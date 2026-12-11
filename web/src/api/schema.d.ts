@@ -1876,6 +1876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/customer-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["customerOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/approver-options": {
         parameters: {
             query?: never;
@@ -1980,6 +1996,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["list_10"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/customers/{id}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["customerServices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2159,7 +2191,7 @@ export interface components {
             /** Format: uuid */
             assetId?: string;
             /** Format: date */
-            plannedStart: string;
+            plannedStart?: string;
             /** Format: date */
             plannedEnd?: string;
             /** Format: date */
@@ -2602,6 +2634,7 @@ export interface components {
             name?: string;
             /** Format: uuid */
             customerId?: string;
+            newCustomerName?: string;
             attributes: {
                 [key: string]: unknown;
             };
@@ -2619,6 +2652,7 @@ export interface components {
             id: string;
             /** Format: uuid */
             projectId: string;
+            projectCode: string;
             /** Format: uuid */
             typeId: string;
             typeCode: string;
@@ -2650,6 +2684,7 @@ export interface components {
             /** Format: uuid */
             assigneeId?: string;
             assigneeName?: string;
+            datesFromPlan: boolean;
             /** Format: int32 */
             version: number;
             /** Format: date-time */
@@ -2851,6 +2886,10 @@ export interface components {
         PlanItemView: {
             /** Format: uuid */
             id: string;
+            /** Format: int64 */
+            taskNumber: number;
+            taskTitle: string;
+            taskStatusCategory: string;
             /** Format: uuid */
             assetId: string;
             assetCode: string;
@@ -3341,7 +3380,7 @@ export interface components {
             /** Format: uuid */
             parentId?: string;
             /** Format: date */
-            plannedStart: string;
+            plannedStart?: string;
             /** Format: date */
             plannedEnd?: string;
             attributes?: {
@@ -3378,6 +3417,7 @@ export interface components {
             name?: string;
             /** Format: uuid */
             customerId?: string;
+            newCustomerName?: string;
             attributes: {
                 [key: string]: unknown;
             };
@@ -3773,6 +3813,11 @@ export interface components {
             plannedStart?: string;
             /** Format: date */
             plannedEnd?: string;
+        };
+        CustomerOption: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         ApproverOption: {
             /** Format: uuid */
@@ -7564,6 +7609,30 @@ export interface operations {
             };
         };
     };
+    customerOptions: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CustomerOption"][];
+                };
+            };
+        };
+    };
     approverOptions: {
         parameters: {
             query?: never;
@@ -7711,6 +7780,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MemberView"][];
+                };
+            };
+        };
+    };
+    customerServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceView"][];
                 };
             };
         };

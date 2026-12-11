@@ -23,6 +23,25 @@ export function useProjectServices(projectId: string, enabled = true) {
   })
 }
 
+/** Замовники для вибору в послузі проєкту без замовника (з client.create — усі замовники компанії). */
+export function useCustomerOptions(projectId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['customer-options', projectId],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/projects/{projectId}/customer-options', { params: { path: { projectId } } })),
+    enabled: enabled && !!projectId,
+  })
+}
+
+/** Послуги замовника на видимих проєктах (вкладка «Замовники»). */
+export function useCustomerServices(customerId?: string) {
+  return useQuery({
+    queryKey: ['services', 'customer', customerId],
+    queryFn: () => unwrap(api.GET('/api/v1/customers/{id}/services', { params: { path: { id: customerId! } } })),
+    enabled: !!customerId,
+  })
+}
+
 function useInvalidate(key: string) {
   const client = useQueryClient()
   return () => client.invalidateQueries({ queryKey: [key] })

@@ -1,9 +1,10 @@
-import { Flex, Segmented, Select, Table, Tag, Typography } from 'antd'
-import dayjs from 'dayjs'
+import { DatePicker, Flex, Segmented, Select, Table, Tag, Typography } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CATEGORY_COLORS, type Task, type TaskType } from '../../api/tasks'
 import { localized } from '../../i18n/localized'
+import { overlaps, taskPeriod } from './period'
 
 type StateFilter = 'open' | 'done' | 'all'
 
@@ -19,19 +20,21 @@ interface Props {
   testId?: string
 }
 
-/** Плаский список задач (картка послуги, задачі обладнання): тип, статус, виконавець, дати; фільтри за типом і станом. */
+/** Плаский список задач (картка послуги, задачі обладнання): тип, статус, виконавець, дати; фільтри за типом, станом і датами. */
 export function TaskTable({ tasks, types, loading, onOpen, filters = false, testId }: Props) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const [typeIds, setTypeIds] = useState<string[]>([])
   const [state, setState] = useState<StateFilter>('all')
+  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
   const typeById = useMemo(() => new Map(types.map((tt) => [tt.id, tt])), [types])
 
   const present = useMemo(() => [...new Set(tasks.map((task) => task.typeId))], [tasks])
   const rows = tasks.filter(
     (task) =>
       (typeIds.length === 0 || typeIds.includes(task.typeId)) &&
-      (state === 'all' || (state === 'open' ? OPEN.has(task.statusCategory) : !OPEN.has(task.statusCategory))),
+      (state === 'all' || (state === 'open' ? OPEN.has(task.statusCategory) : !OPEN.has(task.statusCategory))) &&
+      overlaps(taskPeriod(task), range),
   )
 
   const statusTag = (task: Task) => {
@@ -53,6 +56,13 @@ export function TaskTable({ tasks, types, loading, onOpen, filters = false, test
             onChange={setTypeIds}
             style={{ minWidth: 240 }}
             options={present.map((id) => ({ value: id, label: localized(typeById.get(id)?.name, lang) }))}
+          />
+          <DatePicker.RangePicker
+            allowEmpty={[true, true]}
+            format="DD.MM.YYYY"
+            value={range}
+            onChange={(value) => setRange(value)}
+            data-testid={testId ? `${testId}-dates` : undefined}
           />
           <Segmented<StateFilter>
             value={state}
@@ -97,3 +107,4 @@ export function TaskTable({ tasks, types, loading, onOpen, filters = false, test
     </div>
   )
 }
+

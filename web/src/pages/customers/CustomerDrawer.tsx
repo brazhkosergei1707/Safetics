@@ -5,6 +5,7 @@ import { ApiError } from '../../api/client'
 import { type Customer, type CustomerRequest, useArchiveCustomer, useSaveCustomer } from '../../api/customers'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { ContactsSection } from './ContactsSection'
+import { CustomerServices } from './CustomerServices'
 
 interface Props {
   open: boolean
@@ -68,7 +69,7 @@ export function CustomerDrawer({ open, customer, canEdit, canArchive, onClose, o
     <Drawer
       open={open}
       onClose={onClose}
-      size={560}
+      size={customer ? 760 : 560}
       destroyOnHidden
       title={customer ? customer.name : t('customers.new')}
       footer={
@@ -121,6 +122,8 @@ export function CustomerDrawer({ open, customer, canEdit, canArchive, onClose, o
         <>
           <Divider titlePlacement="start">{t('customers.contacts')}</Divider>
           <ContactsSection customer={customer} canEdit={canEdit} />
+          <Divider titlePlacement="start">{t('customers.services')}</Divider>
+          <CustomerServices customerId={customer.id} />
         </>
       )}
     </Drawer>

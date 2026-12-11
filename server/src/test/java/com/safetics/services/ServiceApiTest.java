@@ -178,6 +178,33 @@ class ServiceApiTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void customerRequiredOrCreatedInPermanentProject() {
+        Map<String, Object> none = hole("ORDER-2", 100);
+        assertThat(admin.post(services(permanentProject), none).field("customerId")).isEqualTo("required");
+
+        Map<String, Object> created = hole("ORDER-3", 100);
+        created.put("newCustomerName", "Walk-in Client");
+        Response service = admin.post(services(permanentProject), created);
+        assertThat(service.status()).isEqualTo(201);
+        assertThat(service.str("customerName")).isEqualTo("Walk-in Client");
+        assertThat(service.str("projectCode")).isEqualTo("SRV-PERM");
+        Map<String, Object> again = hole("ORDER-4", 100);
+        again.put("newCustomerName", "walk-in client ");
+        assertThat(admin.post(services(permanentProject), again).field("newCustomerName")).isEqualTo("duplicate");
+
+        // Вибір замовника: з client.create — усі замовники компанії; без нього нового не створити
+        assertThat(admin.get("/api/v1/projects/" + permanentProject + "/customer-options").list().stream()
+                .map(c -> (Object) ((Map<?, ?>) c).get("name")).toList()).contains("Walk-in Client", "Services Customer B");
+        Map<String, Object> bySupervisor = hole("ORDER-5", 100);
+        bySupervisor.put("newCustomerName", "Supervisor Client");
+        assertThat(supervisor.post(services(permanentProject), bySupervisor).status()).isIn(403, 404);
+
+        // Послуги замовника — на вкладці «Замовники»
+        String customerId = service.str("customerId");
+        assertThat(admin.get("/api/v1/customers/" + customerId + "/services").list()).hasSize(1);
+    }
+
+    @Test
     void customerOfServiceOnlyInPermanentProject() {
         Map<String, Object> wrong = hole("BH-K1", 100);
         wrong.put("customerId", customerB);

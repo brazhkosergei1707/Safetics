@@ -101,7 +101,7 @@ class ServiceMainTaskTest extends AbstractIntegrationTest {
 
         Response task = admin.get("/api/v1/tasks/" + service.str("mainTaskId"));
         assertThat(task.str("typeCode")).isEqualTo("drilling");
-        assertThat(task.str("title")).isEqualTo("Perform hole drilling: MT-1");
+        assertThat(task.str("title")).isEqualTo("MT-1 Perform hole drilling");
         assertThat(task.str("serviceId")).isEqualTo(service.str("id"));
         assertThat(task.str("plannedStart")).isEqualTo("2026-12-01");
         assertThat(task.str("plannedEnd")).isEqualTo("2026-12-10");
@@ -214,6 +214,7 @@ class ServiceMainTaskTest extends AbstractIntegrationTest {
         body.put("typeId", orderType);
         body.put("code", "ORD-1");
         body.put("attributes", Map.of("description", "Kitchen"));
+        body.put("newCustomerName", "Kitchen Client");
         Response order = furnitureAdmin.post("/api/v1/projects/" + project + "/services", body);
         assertThat(order.status()).isEqualTo(201);
         Response task = furnitureAdmin.get("/api/v1/tasks/" + order.str("mainTaskId"));

@@ -945,9 +945,9 @@ public class ShiftReportService {
     }
 
     /**
-     * Новий рапорт: спершу свердловини з плану бурової на дату зміни (календар), далі — з попереднього
-     * рапорту цієї бурової, що ще не завершені; «від» — останнє «до». Задача — з попереднього рапорту,
-     * інакше головна задача послуги.
+     * Новий рапорт: спершу свердловини з плану бурової на дату зміни (задачі послуг на цій буровій,
+     * календар) — з цією задачею, далі — з попереднього рапорту цієї бурової, що ще не завершені; «від» —
+     * останнє «до».
      */
     private List<IntervalStart> prefill(WorkShiftView shift, Map<UUID, BigDecimal> lastDepth) {
         // Від імені системи: попередня зміна бурової могла бути іншої бригади
@@ -973,19 +973,19 @@ public class ShiftReportService {
                     .list();
             Map<UUID, IntervalStart> result = new LinkedHashMap<>();
             db.sql("""
-                            select sv.id as service_id, sv.code, sv.main_task_id as task_id
-                            from equipment_plan ep
-                                     join service sv on sv.id = ep.service_id
-                            where ep.asset_id = ? and ? between ep.start_date and ep.end_date
+                            select sv.id as service_id, sv.code, t.id as task_id
+                            from task t
+                                     join service sv on sv.id = t.service_id
+                            where t.asset_id = ? and ? between t.planned_start and coalesce(t.planned_end, t.planned_start)
+                              and t.status_category not in ('done', 'cancelled')
                               and sv.status in ('planned', 'in_progress')
-                            order by ep.start_date, sv.code
+                            order by t.planned_start, sv.code
                             """)
                     .params(shift.assetId(), shift.date())
                     .query((rs, n) -> {
                         UUID service = rs.getObject("service_id", UUID.class);
-                        IntervalStart fromPrevious = previous.get(service);
-                        return result.putIfAbsent(service, fromPrevious != null ? fromPrevious
-                                : new IntervalStart(service, rs.getString("code"),
+                        // Задача — та, що запланована на цю бурову (календар)
+                        return result.putIfAbsent(service, new IntervalStart(service, rs.getString("code"),
                                 lastDepth.getOrDefault(service, BigDecimal.ZERO), rs.getObject("task_id", UUID.class)));
                     })
                     .list();

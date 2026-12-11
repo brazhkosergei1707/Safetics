@@ -94,6 +94,8 @@ function useInvalidateTasks() {
     Promise.all([
       client.invalidateQueries({ queryKey: ['tasks'] }),
       client.invalidateQueries({ queryKey: ['services'] }),
+      // Задача послуги з обладнанням — смуга календаря
+      client.invalidateQueries({ queryKey: ['plan'] }),
     ])
 }
 

@@ -98,31 +98,41 @@ class EquipmentPlanTest extends AbstractIntegrationTest {
         Response bh3 = service("PL-BH3");
         LocalDate d = today().plusDays(10);
 
+        // Перша смуга послуги — її головна задача
         Response first = admin.post(plans(), plan(rig, bh1.str("id"), d, d.plusDays(2)));
         assertThat(first.status()).isEqualTo(201);
         assertThat((List<?>) first.at("warnings")).isEmpty();
-        assertThat(first.str("item.serviceCode")).isEqualTo("PL-BH1");
+        assertThat(first.str("item.id")).isEqualTo(bh1.str("mainTaskId"));
+        assertThat(first.str("item.taskTitle")).startsWith("PL-BH1 ");
         assertServiceDates(bh1, d, d.plusDays(2));
+        assertTaskDates(bh1.str("mainTaskId"), d, d.plusDays(2));
+        assertThat(admin.get("/api/v1/tasks/" + bh1.str("mainTaskId")).str("assetId")).isEqualTo(rig);
 
         Response overlap = admin.post(plans(), plan(rig, bh2.str("id"), d.plusDays(2), d.plusDays(3)));
         assertThat(overlap.status()).isEqualTo(201);
         assertThat(overlap.str("warnings[0].code")).isEqualTo("overlap");
         assertThat(overlap.str("warnings[0].serviceCode")).isEqualTo("PL-BH1");
 
-        // Другий план тієї ж свердловини розширює її дати; після видалення — повертаються
+        // Друга смуга тієї ж послуги — нова задача; дати послуги — межі смуг, головна задача — своя
         Response later = admin.post(plans(), plan(rig, bh1.str("id"), d.plusDays(5), d.plusDays(6)));
+        assertThat(later.str("item.id")).isNotEqualTo(bh1.str("mainTaskId"));
+        assertThat(later.str("item.taskTitle")).startsWith("PL-BH1 ").endsWith(": RIG-PL");
         assertServiceDates(bh1, d, d.plusDays(6));
+        assertTaskDates(bh1.str("mainTaskId"), d, d.plusDays(2));
+        // Видалити смугу — задача лишається без обладнання
         assertThat(admin.delete("/api/v1/plan/" + later.str("item.id")).status()).isEqualTo(204);
+        assertThat(admin.get("/api/v1/tasks/" + later.str("item.id")).str("assetId")).isNull();
         assertServiceDates(bh1, d, d.plusDays(2));
 
-        // Зміна плану: версія обов'язкова
+        // Зміна смуги: версія — задачі
         Map<String, Object> moved = plan(rig, bh1.str("id"), d.plusDays(1), d.plusDays(2));
         moved.put("version", 99);
         assertThat(admin.put("/api/v1/plan/" + first.str("item.id"), moved).status()).isEqualTo(409);
-        moved.put("version", first.at("item.version"));
+        moved.put("version", admin.get("/api/v1/tasks/" + bh1.str("mainTaskId")).at("version"));
         Response updated = admin.put("/api/v1/plan/" + first.str("item.id"), moved);
         assertThat(updated.status()).isEqualTo(200);
         assertServiceDates(bh1, d.plusDays(1), d.plusDays(2));
+        assertTaskDates(bh1.str("mainTaskId"), d.plusDays(1), d.plusDays(2));
 
         Response view = admin.get(plans() + "?from=" + d + "&to=" + d.plusDays(10));
         assertThat(view.at("canEdit")).isEqualTo(true);
@@ -130,6 +140,45 @@ class EquipmentPlanTest extends AbstractIntegrationTest {
         assertThat(codesOf(view, "rigs", "assetCode")).containsExactly("RIG-PL");
         assertThat(codesOf(view, "unplanned", "code")).contains("PL-BH3").doesNotContain("PL-BH1", "PL-BH2");
         assertThat(bh3.status()).isEqualTo(201);
+    }
+
+    @Test
+    void taskWithEquipmentIsCalendarBar() {
+        Response hole = service("PL-BH8");
+        String taskId = hole.str("mainTaskId");
+        LocalDate d = today().plusDays(40);
+        Response task = admin.get("/api/v1/tasks/" + taskId);
+        Map<String, Object> body = new HashMap<>();
+        body.put("title", task.str("title"));
+        body.put("assigneeId", task.str("assigneeId"));
+        body.put("serviceId", hole.str("id"));
+        body.put("assetId", rig);
+        body.put("version", task.at("version"));
+        // Обладнання без план. початку — помилка; обладнання не на проєкті — помилка
+        assertThat(admin.put("/api/v1/tasks/" + taskId, body).field("plannedStart")).isEqualTo("required");
+        body.put("plannedStart", d.toString());
+        body.put("plannedEnd", d.plusDays(3).toString());
+        body.put("assetId", freeRig);
+        assertThat(admin.put("/api/v1/tasks/" + taskId, body).field("assetId")).isEqualTo("not_assigned");
+
+        body.put("assetId", rig);
+        Response saved = admin.put("/api/v1/tasks/" + taskId, body);
+        assertThat(saved.status()).isEqualTo(200);
+        Response view = admin.get(plans() + "?from=" + d + "&to=" + d.plusDays(6));
+        Map<?, ?> item = ((List<?>) view.at("items")).stream().<Map<?, ?>>map(m -> (Map<?, ?>) m)
+                .filter(m -> taskId.equals(m.get("id"))).findFirst().orElseThrow();
+        assertThat(item.get("startDate")).isEqualTo(d.toString());
+        assertThat(item.get("endDate")).isEqualTo(d.plusDays(3).toString());
+        assertServiceDates(hole, d, d.plusDays(3));
+        assertThat(admin.get("/api/v1/services/" + hole.str("id")).at("datesFromPlan")).isEqualTo(true);
+
+        // Без обладнання — смуги немає; без дати початку задача послуги зберігається
+        body.put("assetId", null);
+        body.put("plannedStart", null);
+        body.put("version", saved.at("version"));
+        assertThat(admin.put("/api/v1/tasks/" + taskId, body).status()).isEqualTo(200);
+        assertThat(codesOf(admin.get(plans() + "?from=" + d + "&to=" + d.plusDays(6)), "items", "serviceCode"))
+                .doesNotContain("PL-BH8");
     }
 
     @Test
@@ -200,7 +249,10 @@ class EquipmentPlanTest extends AbstractIntegrationTest {
         Response saved = admin.get("/api/v1/services/" + service.str("id"));
         assertThat(saved.str("plannedStart")).isEqualTo(start.toString());
         assertThat(saved.str("plannedEnd")).isEqualTo(end.toString());
-        Response task = admin.get("/api/v1/tasks/" + service.str("mainTaskId"));
+    }
+
+    private void assertTaskDates(String taskId, LocalDate start, LocalDate end) {
+        Response task = admin.get("/api/v1/tasks/" + taskId);
         assertThat(task.str("plannedStart")).isEqualTo(start.toString());
         assertThat(task.str("plannedEnd")).isEqualTo(end.toString());
     }

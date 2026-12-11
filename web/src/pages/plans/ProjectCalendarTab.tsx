@@ -156,7 +156,7 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
             key={`item-${item.id}`}
             title={
               <>
-                {item.serviceCode}
+                #{item.taskNumber} {item.taskTitle}
                 {item.serviceName ? ` · ${item.serviceName}` : ''}
                 <br />
                 {dayjs(item.startDate).format('DD.MM')} – {dayjs(item.endDate).format('DD.MM')}

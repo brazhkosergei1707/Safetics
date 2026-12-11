@@ -66,11 +66,14 @@ public class ServiceWorkflow {
     };
 
     private static final String SELECT = """
-            select s.id, s.project_id, s.service_type_id, t.code as type_code, s.code, s.name,
+            select s.id, s.project_id, p.code as project_code, s.service_type_id, t.code as type_code, s.code, s.name,
                    coalesce(s.customer_id, p.customer_id) as customer_id, c.name as customer_name,
                    s.status, s.attributes, s.planned_start, s.planned_end, s.actual_start, s.actual_end,
                    s.cancel_reason, mt.id as main_task_id, mt.number as main_task_number, mt.task_type_id as main_task_type_id,
-                   mt.assignee_id, au.full_name as assignee_name, s.version, s.created_at
+                   mt.assignee_id, au.full_name as assignee_name,
+                   exists (select 1 from task pt where pt.service_id = s.id and pt.asset_id is not null
+                                                  and pt.status_category <> 'cancelled') as dates_from_plan,
+                   s.version, s.created_at
             from service s
                      join service_type t on t.id = s.service_type_id
                      join project p on p.id = s.project_id
@@ -157,7 +160,7 @@ public class ServiceWorkflow {
         if (type.taskTypeId() == null) {
             throw ApiException.validation("typeId", "no_task_type");
         }
-        UUID customerId = customer(project, request.customerId(), null);
+        UUID customerId = customer(project, request.customerId(), request.newCustomerName(), null);
         checkDates(request.plannedStart(), request.plannedEnd());
         Map<String, Object> attributes = validAttributes(type, request.attributes());
 
@@ -190,8 +193,14 @@ public class ServiceWorkflow {
             throw ApiException.conflict("stale_version");
         }
         ServiceTypeView type = types.get(existing.typeId());
-        UUID customerId = customer(project, request.customerId(), ownCustomer(existing, project));
+        UUID customerId = customer(project, request.customerId(), request.newCustomerName(),
+                ownCustomer(existing, project));
         checkDates(request.plannedStart(), request.plannedEnd());
+        // Послуга в календарі: дати — із задач з обладнанням, у послузі не змінюються
+        if (existing.datesFromPlan() && (!Objects.equals(request.plannedStart(), existing.plannedStart())
+                || !Objects.equals(request.plannedEnd(), existing.plannedEnd()))) {
+            throw ApiException.validation("plannedStart", "from_plan");
+        }
         Map<String, Object> attributes = validAttributes(type, request.attributes());
         // Значення полів, яких уже немає в схемі типу, не губляться
         existing.attributes().forEach((key, value) -> {
@@ -334,32 +343,6 @@ public class ServiceWorkflow {
         return get(existing.id());
     }
 
-    /**
-     * Планові дати з плану обладнання (календар): найраніший початок і найпізніший кінець планів
-     * послуги. Права перевіряє план; закриту послугу не змінює. Головна задача — слідом.
-     */
-    @Transactional
-    public void applyPlanDates(UUID id, LocalDate plannedStart, LocalDate plannedEnd) {
-        ServiceView existing = get(id);
-        boolean open = "planned".equals(existing.status()) || "in_progress".equals(existing.status());
-        if (!open || (Objects.equals(plannedStart, existing.plannedStart())
-                && Objects.equals(plannedEnd, existing.plannedEnd()))) {
-            return;
-        }
-        db.sql("""
-                        update service set planned_start = ?, planned_end = ?, version = version + 1, updated_at = now()
-                        where id = ?
-                        """)
-                .params(plannedStart, plannedEnd, id).update();
-        Map<String, Object> changes = changes(existing, get(id));
-        changes.put("byPlan", true);
-        audit.record("service", id, "update", changes);
-        UUID mainTask = mainTaskId(id);
-        if (mainTask != null) {
-            tasks.syncMainTask(mainTask, plannedStart, plannedEnd, false, null);
-        }
-    }
-
     /** Змінювати можна заплановані й у роботі; планувальнику (замовнику) — лише заплановані. */
     private static void requireEditable(ServiceView service, Actor actor) {
         if (!actor.any()) {
@@ -394,25 +377,70 @@ public class ServiceWorkflow {
         return project;
     }
 
-    /** Власний замовник послуги — лише якщо в проєкті замовника немає. */
-    private UUID customer(ProjectView project, UUID requested, UUID current) {
-        if (requested == null) {
+    /**
+     * Замовник послуги. Проєкт із замовником — завжди він (у послузі не зберігається). Проєкт без
+     * замовника — обов'язковий: наявний (з client.create — будь-який замовник компанії, інакше —
+     * видимий) або новий за назвою (client.create).
+     */
+    private UUID customer(ProjectView project, UUID requested, String newName, UUID current) {
+        boolean creates = newName != null && !newName.isBlank();
+        if (project.customerId() != null) {
+            if (creates || (requested != null && !requested.equals(project.customerId()))) {
+                throw ApiException.validation("customerId", "project_has_customer");
+            }
             return null;
         }
-        if (project.customerId() != null) {
-            if (requested.equals(project.customerId())) {
-                return null;
+        boolean canCreate = authorities().contains("client.create");
+        if (creates) {
+            if (!canCreate) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", Map.of());
             }
-            throw ApiException.validation("customerId", "project_has_customer");
+            return customers.createByName(newName, "service");
+        }
+        if (requested == null) {
+            throw ApiException.validation("customerId", "required");
         }
         if (!requested.equals(current)) {
-            CustomerView customer = customers.find(requested)
+            CustomerView customer = (canCreate ? customers.findInCompany(requested) : customers.find(requested))
                     .orElseThrow(() -> ApiException.validation("customerId", "not_found"));
             if (customer.archived()) {
                 throw ApiException.validation("customerId", "archived");
             }
         }
         return requested;
+    }
+
+    /**
+     * Замовники для вибору в послузі проєкту без замовника: з client.create — усі замовники компанії
+     * (лише назви), інакше — видимі за правами.
+     */
+    public List<ServiceDtos.CustomerOption> customerOptions(UUID projectId, String query) {
+        projects.get(projectId);
+        List<CustomerView> list = authorities().contains("client.create") ? customers.listInCompany(query)
+                : authorities().contains("client.view") ? customers.list(query, false) : List.of();
+        return list.stream().map(c -> new ServiceDtos.CustomerOption(c.id(), c.name())).toList();
+    }
+
+    /** Послуги замовника на видимих проєктах (зокрема послуги проєктів без замовника). */
+    public List<ServiceView> forCustomer(UUID customerId) {
+        customers.get(customerId);
+        return db.sql(SELECT + """
+                         where coalesce(s.customer_id, p.customer_id) = ?
+                         order by case s.status when 'in_progress' then 0 when 'planned' then 1 when 'completed' then 2 else 3 end,
+                                  s.planned_start desc nulls last, s.code
+                        """)
+                .param(customerId).query(this::map).list();
+    }
+
+    private static Set<String> authorities() {
+        Set<String> result = new LinkedHashSet<>();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null) {
+            for (GrantedAuthority authority : authentication.getAuthorities()) {
+                result.add(authority.getAuthority());
+            }
+        }
+        return result;
     }
 
     private static UUID ownCustomer(ServiceView service, ProjectView project) {
@@ -475,6 +503,7 @@ public class ServiceWorkflow {
         return new ServiceView(
                 rs.getObject("id", UUID.class),
                 rs.getObject("project_id", UUID.class),
+                rs.getString("project_code"),
                 rs.getObject("service_type_id", UUID.class),
                 rs.getString("type_code"),
                 rs.getString("code"),
@@ -493,6 +522,7 @@ public class ServiceWorkflow {
                 rs.getObject("main_task_type_id", UUID.class),
                 rs.getObject("assignee_id", UUID.class),
                 rs.getString("assignee_name"),
+                rs.getBoolean("dates_from_plan"),
                 rs.getInt("version"),
                 rs.getObject("created_at", OffsetDateTime.class));
     }

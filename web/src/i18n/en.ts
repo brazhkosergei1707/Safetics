@@ -68,6 +68,7 @@ const en = {
     installTemplate: 'Install the exploration drilling template',
   },
   validation: {
+    from_plan: 'Dates come from the calendar: change them in tasks with equipment',
     not_for_role_kind: 'This permission is not for this role kind',
     not_assigned: 'Not assigned to the project for all plan days',
     not_in_project: 'This code is not in the project',
@@ -216,6 +217,10 @@ const en = {
     portal_member: 'Client portal users are managed in the customer card',
   },
   customers: {
+    services: 'Services',
+    allServiceTypes: 'All service types',
+    noServices: 'No services',
+    noTaskAccess: 'Service tasks are not available to you',
     add: 'Add customer',
     new: 'New customer',
     name: 'Name',
@@ -425,6 +430,9 @@ const en = {
     types: { string: 'Text', text: 'Long text', number: 'Number', integer: 'Whole number', boolean: 'Yes / no', date: 'Date', enum: 'List' },
   },
   services: {
+    datesFromPlan: 'Dates come from the calendar (service tasks with equipment); change them in the tasks or the calendar',
+    newCustomer: '+ New customer: “{{name}}”',
+    customerHint: 'Start typing the name: if the customer is missing, choose “+ New customer” — it is created with the service',
     assignee: 'Responsible',
     assigneeHint: 'Assignee of the main task. Empty — project supervisor',
     mainTask: 'Main task',
@@ -719,7 +727,7 @@ const en = {
     startDate: 'From',
     endDate: 'To',
     note: 'Note',
-    deleteConfirm: 'Delete the plan? Service dates stay as they are if there are no other plans.',
+    deleteConfirm: 'Remove from the calendar? The task stays — without equipment.',
     overlapWarning: 'Overlaps {{code}} ({{from}} – {{to}}) on the same rig',
     weekdays: { 0: 'Sun', 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat' },
   },
@@ -824,6 +832,8 @@ const en = {
     new: 'New service type',
   },
   tasks: {
+    planAsset: 'Equipment',
+    planAssetHint: 'A task with equipment and dates is a bar in the project calendar',
     add: 'New task',
     new: 'New task: {{type}}',
     title: 'Title',

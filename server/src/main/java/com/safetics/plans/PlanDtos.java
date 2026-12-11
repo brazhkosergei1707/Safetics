@@ -36,8 +36,12 @@ public final class PlanDtos {
     public record PlanPeriod(@NotNull LocalDate startDate, LocalDate endDate) {
     }
 
+    /** Смуга календаря — задача послуги з обладнанням: id — задача, note — її опис, version — її версія. */
     public record PlanItemView(
             @NotNull UUID id,
+            @NotNull long taskNumber,
+            @NotNull String taskTitle,
+            @NotNull String taskStatusCategory,
             @NotNull UUID assetId,
             @NotNull String assetCode,
             @NotNull UUID serviceId,

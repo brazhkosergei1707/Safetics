@@ -153,6 +153,8 @@ class TaskAutomationTest extends AbstractIntegrationTest {
         body.put("typeId", orderServiceType);
         body.put("code", code);
         body.put("attributes", Map.of("description", "Order " + code));
+        // Проєкт без замовника: замовник послуги обов'язковий
+        body.put("newCustomerName", "Client " + code);
         return admin.post("/api/v1/projects/" + projectId + "/services", body).str("id");
     }
 

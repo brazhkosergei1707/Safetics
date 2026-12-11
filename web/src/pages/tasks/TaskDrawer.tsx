@@ -28,7 +28,7 @@ import { useTranslation } from 'react-i18next'
 import { useAssets } from '../../api/assets'
 import { ApiError } from '../../api/client'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
-import type { Project } from '../../api/projects'
+import { type Project, useProjectEquipment } from '../../api/projects'
 import { useProjectServices, useServiceTypes } from '../../api/services'
 import {
   CATEGORY_COLORS,
@@ -118,6 +118,17 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
   const serviceTypes = useServiceTypes(true)
   const [serviceOpen, setServiceOpen] = useState(false)
   const assets = useAssets({}, open && type?.subjectKind === 'asset')
+  // Задача послуги на обладнанні — смуга календаря: основне обладнання проєкту
+  const serviceTask = type?.subjectKind === 'service'
+  const projectEquipment = useProjectEquipment(project.id, open && serviceTask)
+  const rigOptions = [
+    ...new Map(
+      (projectEquipment.data ?? [])
+        .filter((a) => a.category === 'primary')
+        .map((a) => [a.assetId, { value: a.assetId, label: [a.assetCode, a.assetName].filter(Boolean).join(' · ') }]),
+    ).values(),
+  ]
+  const planAsset = Form.useWatch('assetId', form)
   const projectTasks = useProjectTasks(project.id, linking)
 
   const closed = current ? current.statusCategory === 'done' || current.statusCategory === 'cancelled' : false
@@ -161,7 +172,7 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
       Object.entries(values.attributes ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''),
     )
     const dates = {
-      plannedStart: values.plannedStart!.format('YYYY-MM-DD'),
+      plannedStart: values.plannedStart?.format('YYYY-MM-DD'),
       plannedEnd: values.plannedEnd?.format('YYYY-MM-DD'),
     }
     const approval = {
@@ -406,6 +417,22 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
               />
             </Form.Item>
           )}
+          {serviceTask && (
+            <Form.Item
+              name="assetId"
+              label={t('tasks.planAsset')}
+              extra={t('tasks.planAssetHint')}
+              style={{ minWidth: 200 }}
+            >
+              <Select
+                allowClear
+                data-testid="task-plan-asset"
+                disabled={!!current && !fullEdit}
+                loading={projectEquipment.isPending}
+                options={rigOptions}
+              />
+            </Form.Item>
+          )}
           {type.subjectKind === 'asset' && (
             <Form.Item name="assetId" label={t('tasks.asset')} rules={[{ required: true, message: t('validation.required') }]} style={{ minWidth: 200 }}>
               <Select
@@ -418,7 +445,11 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
           )}
         </Flex>
         <Flex gap={12} wrap>
-          <Form.Item name="plannedStart" label={t('services.plannedStart')} rules={[{ required: true, message: t('validation.required') }]}>
+          <Form.Item
+            name="plannedStart"
+            label={t('services.plannedStart')}
+            rules={[{ required: !serviceTask || !!planAsset, message: t('validation.required') }]}
+          >
             <DatePicker format="DD.MM.YYYY" disabled={!!current && !datesEdit} />
           </Form.Item>
           <Form.Item name="plannedEnd" label={t('services.plannedEnd')}>

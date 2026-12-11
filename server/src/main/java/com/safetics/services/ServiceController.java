@@ -93,6 +93,20 @@ public class ServiceController {
         return services.create(projectId, request);
     }
 
+    /** Замовники для вибору в послузі проєкту без замовника (з client.create — усі замовники компанії). */
+    @GetMapping("/projects/{projectId}/customer-options")
+    public List<ServiceDtos.CustomerOption> customerOptions(@PathVariable("projectId") UUID projectId,
+                                                           @RequestParam(name = "q", required = false) String query) {
+        return services.customerOptions(projectId, query);
+    }
+
+    /** Послуги замовника на видимих проєктах — вкладка «Замовники». */
+    @GetMapping("/customers/{id}/services")
+    @PreAuthorize("hasAuthority('client.view')")
+    public List<ServiceView> customerServices(@PathVariable("id") UUID id) {
+        return services.forCustomer(id);
+    }
+
     @GetMapping("/services/{id}")
     public ServiceView get(@PathVariable("id") UUID id) {
         return services.get(id);

@@ -241,10 +241,16 @@ test('6.18 календар: факт з рапортів, план свердл
     code: string
     plannedStart?: string
     plannedEnd?: string
+    datesFromPlan: boolean
   }[]
   const hole2 = services.find((x) => x.code === s.hole2)!
   expect(hole2.plannedStart).toBe(iso(day(9)))
   expect(hole2.plannedEnd).toBe(iso(day(10)))
+  expect(hole2.datesFromPlan).toBe(true)
+
+  // Смуга — це задача послуги з обладнанням: картка задачі показує бурову й ті самі дати
+  await panel.getByTestId(`plan-${s.rig}-${s.hole2}`).hover()
+  await expect(page.getByRole('tooltip')).toContainText(s.hole2)
   await page.context().close()
 })
 

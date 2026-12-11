@@ -1,18 +1,20 @@
 import { App, Alert, Button, DatePicker, Descriptions, Divider, Drawer, Flex, Form, Input, Select, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hasPermission, useSession } from '../../api/auth'
 import { ApiError } from '../../api/client'
-import { useCustomers } from '../../api/customers'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import type { Project } from '../../api/projects'
-import { type ServiceItem, type ServiceType, useCreateService, useUpdateService } from '../../api/services'
+import { type ServiceItem, type ServiceType, useCreateService, useCustomerOptions, useUpdateService } from '../../api/services'
 import { useServiceTasks, useTaskTypes } from '../../api/tasks'
 import { AttributeField } from '../../components/AttributeField'
 import { localized } from '../../i18n/localized'
 import { TaskTable } from '../tasks/TaskTable'
 import { useAssigneeOptions } from '../tasks/taskRights'
+
+/** Значення вибору «новий замовник: <назва>» у полі замовника. */
+const NEW_CUSTOMER = 'new:'
 
 interface FormValues {
   code: string
@@ -47,9 +49,25 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
   const [form] = Form.useForm<FormValues>()
   const create = useCreateService(project.id)
   const update = useUpdateService()
-  // Власний замовник — лише в постійному проєкті без замовника
+  // Проєкт із замовником — послуга його; без замовника — обов'язковий вибір або новий замовник
   const ownCustomer = !project.customerId
-  const customers = useCustomers({}, open && ownCustomer && hasPermission(session, 'client.view'))
+  const canCreateCustomer = hasPermission(session, 'client.create')
+  const customers = useCustomerOptions(project.id, open && ownCustomer && editable)
+  const [customerSearch, setCustomerSearch] = useState('')
+  const typed = customerSearch.trim()
+  const exists = (customers.data ?? []).some((c) => c.name.toLowerCase() === typed.toLowerCase())
+  // Поточний замовник послуги — навіть якщо його немає у списку (немає прав на перегляд замовників)
+  const current =
+    service?.customerId && !(customers.data ?? []).some((c) => c.id === service.customerId)
+      ? [{ value: service.customerId, label: service.customerName ?? '' }]
+      : []
+  const customerOptions = [
+    ...current,
+    ...(customers.data ?? []).map((c) => ({ value: c.id, label: c.name })),
+    ...(canCreateCustomer && typed && !exists
+      ? [{ value: `${NEW_CUSTOMER}${typed}`, label: t('services.newCustomer', { name: typed }) }]
+      : []),
+  ]
   const assignees = useAssigneeOptions(project, open && canAssign)
   // Задачі — внутрішня робота підрядника: портал їх не бачить
   const showTasks = open && !!service && !!onOpenTask && hasPermission(session, 'task.view')
@@ -83,7 +101,9 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
     const common = {
       code: values.code,
       name: values.name,
-      customerId: ownCustomer ? values.customerId : undefined,
+      customerId: ownCustomer && !values.customerId?.startsWith(NEW_CUSTOMER) ? values.customerId : undefined,
+      newCustomerName:
+        ownCustomer && values.customerId?.startsWith(NEW_CUSTOMER) ? values.customerId.slice(NEW_CUSTOMER.length) : undefined,
       plannedStart: values.plannedStart?.format('YYYY-MM-DD'),
       plannedEnd: values.plannedEnd?.format('YYYY-MM-DD'),
       // Без права призначати — лишаємо поточного (сервер усе одно не змінить)
@@ -98,7 +118,7 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
       onError: (error: Error) => {
         if (error instanceof ApiError && error.code === 'duplicate') {
           form.setFields([{ name: 'code', errors: [t('validation.duplicate')] }])
-        } else if (!applyFieldErrors(form, error, t)) {
+        } else if (!applyFieldErrors(form, error, t, { newCustomerName: 'customerId' })) {
           message.error(errorMessage(error, t))
         }
       },
@@ -154,22 +174,41 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
         <Form.Item name="name" label={t('assets.name')}>
           <Input maxLength={200} />
         </Form.Item>
-        {ownCustomer && (
-          <Form.Item name="customerId" label={t('projects.customer')}>
-            <Select
-              allowClear
-              showSearch={{ optionFilterProp: 'label' }}
-              loading={customers.isPending}
-              options={(customers.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
-            />
+        {ownCustomer ? (
+          <Form.Item
+            name="customerId"
+            label={t('projects.customer')}
+            rules={[{ required: true, message: t('validation.required') }]}
+            extra={canCreateCustomer ? t('services.customerHint') : undefined}
+          >
+            {editable ? (
+              <Select
+                allowClear
+                data-testid="service-customer"
+                showSearch={{ optionFilterProp: 'label', onSearch: setCustomerSearch }}
+                loading={customers.isPending}
+                options={customerOptions}
+                onChange={() => setCustomerSearch('')}
+              />
+            ) : (
+              <Input value={service?.customerName ?? ''} disabled />
+            )}
+          </Form.Item>
+        ) : (
+          <Form.Item label={t('projects.customer')}>
+            <Input value={project.customerName ?? ''} disabled />
           </Form.Item>
         )}
         <Flex gap={12}>
-          <Form.Item name="plannedStart" label={t('services.plannedStart')}>
-            <DatePicker format="DD.MM.YYYY" />
+          <Form.Item
+            name="plannedStart"
+            label={t('services.plannedStart')}
+            extra={service?.datesFromPlan ? t('services.datesFromPlan') : undefined}
+          >
+            <DatePicker format="DD.MM.YYYY" disabled={!!service?.datesFromPlan} />
           </Form.Item>
           <Form.Item name="plannedEnd" label={t('services.plannedEnd')}>
-            <DatePicker format="DD.MM.YYYY" />
+            <DatePicker format="DD.MM.YYYY" disabled={!!service?.datesFromPlan} />
           </Form.Item>
         </Flex>
         {canAssign ? (

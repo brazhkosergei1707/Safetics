@@ -53,6 +53,7 @@ public final class ServiceDtos {
     public record ServiceView(
             @NotNull UUID id,
             @NotNull UUID projectId,
+            @NotNull String projectCode,
             @NotNull UUID typeId,
             @NotNull String typeCode,
             @NotNull String code,
@@ -71,12 +72,14 @@ public final class ServiceDtos {
             UUID mainTaskTypeId,
             UUID assigneeId,
             String assigneeName,
+            @NotNull boolean datesFromPlan,
             @NotNull int version,
             @NotNull OffsetDateTime createdAt) {
     }
 
     /**
-     * customerId — лише для проєкту без замовника. assigneeId — відповідальний (виконавець головної
+     * customerId — лише для проєкту без замовника, де він обов'язковий; newCustomerName замість нього —
+     * новий замовник з цією назвою (потрібен client.create). assigneeId — відповідальний (виконавець головної
      * задачі); порожній — супервайзер проєкту. Замовник відповідального не обирає.
      */
     public record ServiceCreateRequest(
@@ -84,6 +87,7 @@ public final class ServiceDtos {
             @NotBlank String code,
             String name,
             UUID customerId,
+            String newCustomerName,
             @NotNull Map<String, Object> attributes,
             LocalDate plannedStart,
             LocalDate plannedEnd,
@@ -95,11 +99,16 @@ public final class ServiceDtos {
             @NotBlank String code,
             String name,
             UUID customerId,
+            String newCustomerName,
             @NotNull Map<String, Object> attributes,
             LocalDate plannedStart,
             LocalDate plannedEnd,
             UUID assigneeId,
             @NotNull Integer version) {
+    }
+
+    /** Замовник для вибору в послузі проєкту без замовника. */
+    public record CustomerOption(@NotNull UUID id, @NotNull String name) {
     }
 
     /** Значення форми закриття головної задачі (фактична глибина тощо). */

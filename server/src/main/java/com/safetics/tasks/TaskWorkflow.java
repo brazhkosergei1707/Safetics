@@ -267,6 +267,13 @@ public class TaskWorkflow {
         }
         checkAssignee(project, request.assigneeId());
         checkDates(request.plannedStart(), request.plannedEnd());
+        boolean serviceTask = "service".equals(type.subjectKind());
+        UUID planAsset = serviceTask ? request.assetId() : null;
+        if (planAsset != null) {
+            checkPlanAsset(project, planAsset, request.plannedStart(), request.plannedEnd());
+        } else if (!serviceTask && request.plannedStart() == null) {
+            throw ApiException.validation("plannedStart", "required");
+        }
         Map<String, Object> attributes = validAttributes(type.fields(), request.attributes(), "attributes");
         TaskStatusDefinition initial = type.statuses().getFirst();
         boolean requiresApproval = request.requiresApproval() != null ? request.requiresApproval() : type.requiresApproval();
@@ -286,6 +293,9 @@ public class TaskWorkflow {
         history(id, "create", Map.of("type", type.code(), "title", request.title().trim(), "status", initial.code()));
         audit.record("task", id, "create", Map.of("projectId", projectId));
         runRules(get(id), type, project, "created", null, 0);
+        if (planAsset != null) {
+            syncServicePlanDates(request.serviceId());
+        }
         return get(id);
     }
 
@@ -308,8 +318,17 @@ public class TaskWorkflow {
         Map<String, Object> attributes = request.attributes() == null
                 ? new LinkedHashMap<>(existing.attributes())
                 : validAttributes(type.fields(), request.attributes(), "attributes");
-        UUID serviceId = "service".equals(type.subjectKind()) ? request.serviceId() : null;
-        UUID assetId = "asset".equals(type.subjectKind()) ? request.assetId() : null;
+        boolean serviceTask = "service".equals(type.subjectKind());
+        UUID serviceId = serviceTask ? request.serviceId() : null;
+        // Задача послуги може мати обладнання — це її смуга в календарі
+        UUID assetId = "asset".equals(type.subjectKind()) || serviceTask ? request.assetId() : null;
+        LocalDate plannedStart = request.plannedStart();
+        if (plannedStart == null) {
+            if (!serviceTask || assetId != null) {
+                throw ApiException.validation("plannedStart", "required");
+            }
+            plannedStart = existing.plannedStart();
+        }
         boolean requiresApproval = request.requiresApproval() != null ? request.requiresApproval() : existing.requiresApproval();
         UUID approverId = requiresApproval
                 ? (request.approverId() != null ? request.approverId() : existing.approverId())
@@ -336,10 +355,15 @@ public class TaskWorkflow {
         if (!Objects.equals(serviceId, existing.serviceId()) || !Objects.equals(assetId, existing.assetId())) {
             checkSubject(type, project, serviceId, assetId);
         }
+        if (serviceTask && assetId != null && (!Objects.equals(assetId, existing.assetId())
+                || !Objects.equals(plannedStart, existing.plannedStart())
+                || !Objects.equals(request.plannedEnd(), existing.plannedEnd()))) {
+            checkPlanAsset(project, assetId, plannedStart, request.plannedEnd());
+        }
         if (!Objects.equals(request.assigneeId(), existing.assigneeId())) {
             checkAssignee(project, request.assigneeId());
         }
-        checkDates(request.plannedStart(), request.plannedEnd());
+        checkDates(plannedStart, request.plannedEnd());
         boolean inReview = "review".equals(existing.statusCategory());
         if (requiresApproval) {
             if (!existing.requiresApproval()) {
@@ -365,7 +389,7 @@ public class TaskWorkflow {
                         where id = ? and version = ?
                         """)
                 .params(request.title().trim(), blankToNull(request.description()), assigneeId, serviceId, assetId,
-                        request.plannedStart(), request.plannedEnd(), request.forecastEnd(), json.writeValueAsString(attributes),
+                        plannedStart, request.plannedEnd(), request.forecastEnd(), json.writeValueAsString(attributes),
                         requiresApproval, approverId, id, request.version())
                 .update();
         if (updated == 0) {
@@ -379,18 +403,12 @@ public class TaskWorkflow {
         if (requiresApproval && existing.approverId() != null && !Objects.equals(approverId, existing.approverId())) {
             propagateApprover(saved, existing.approverId());
         }
-        // Головна задача: планові дати — і в послузі
+        // Задача послуги: планові дати послуги — з календаря (задачі з обладнанням) або з головної задачі
         if (saved.serviceId() != null && (!Objects.equals(existing.plannedStart(), saved.plannedStart())
-                || !Objects.equals(existing.plannedEnd(), saved.plannedEnd()))) {
-            int synced = db.sql("""
-                            update service set planned_start = ?, planned_end = ?, version = version + 1, updated_at = now()
-                            where id = ? and main_task_id = ? and status in ('planned', 'in_progress')
-                            """)
-                    .params(saved.plannedStart(), saved.plannedEnd(), saved.serviceId(), id).update();
-            if (synced > 0) {
-                audit.record("service", saved.serviceId(), "update", Map.of("byTask", saved.number(),
-                        "plannedStart", String.valueOf(saved.plannedStart()), "plannedEnd", String.valueOf(saved.plannedEnd())));
-            }
+                || !Objects.equals(existing.plannedEnd(), saved.plannedEnd())
+                || !Objects.equals(existing.assetId(), saved.assetId()))) {
+            syncServicePlanDates(saved.serviceId());
+            return get(id);
         }
         return saved;
     }
@@ -553,7 +571,8 @@ public class TaskWorkflow {
                 checkAssignee(project, assigneeId);
             }
             UUID assignee = assigneeId != null ? assigneeId : roleHolder("supervisor", project);
-            String title = localizedName(type.name()) + ": " + serviceCode;
+            // Спершу код послуги: у списках задач (журнал часу рапорту) назви не зливаються
+            String title = serviceCode + " " + localizedName(type.name());
             TaskStatusDefinition initial = type.statuses().getFirst();
             UUID id = insertTask(project.id(), type, initial, title.length() > 300 ? title.substring(0, 300) : title, null,
                     assignee, currentUserId(), serviceId, null, null, plannedStart, plannedEnd, new LinkedHashMap<>());
@@ -781,6 +800,179 @@ public class TaskWorkflow {
             }
             return null;
         });
+    }
+
+    // ---------------------------------------------------------------- план обладнання (календар)
+
+    /**
+     * Запланувати послугу на обладнання (з календаря; права перевіряє календар): головна задача без
+     * обладнання отримує обладнання й дати; інакше — нова задача того ж типу «… : обладнання» з тим самим
+     * виконавцем і погоджувачем, пов'язана з головною.
+     */
+    @Transactional
+    public UUID planService(ProjectView project, UUID serviceId, UUID assetId, LocalDate start, LocalDate end, String note) {
+        return asSystem(() -> {
+            UUID mainId = db.sql("select main_task_id from service where id = ?").param(serviceId)
+                    .query((rs, n) -> Optional.ofNullable(rs.getObject("main_task_id", UUID.class))).optional()
+                    .flatMap(o -> o).orElseThrow(() -> ApiException.validation("serviceId", "not_found"));
+            TaskView main = get(mainId);
+            UUID id;
+            if (main.assetId() == null && !CLOSED.contains(main.statusCategory())) {
+                db.sql("""
+                                update task set asset_id = ?, planned_start = ?, planned_end = ?,
+                                                description = coalesce(?, description), version = version + 1,
+                                                updated_at = now()
+                                where id = ?
+                                """)
+                        .params(assetId, start, end, blankToNull(note), mainId).update();
+                Map<String, Object> changes = changes(main, get(mainId));
+                changes.put("byPlan", true);
+                history(mainId, "update", changes);
+                id = mainId;
+            } else {
+                TaskTypeView type = types.get(main.typeId());
+                String assetCode = db.sql("select code from asset where id = ?").param(assetId).query(String.class).single();
+                String title = main.title() + ": " + assetCode;
+                TaskStatusDefinition initial = type.statuses().getFirst();
+                id = insertTask(project.id(), type, initial, title.length() > 300 ? title.substring(0, 300) : title,
+                        blankToNull(note), main.assigneeId(), currentUserId(), serviceId, assetId, null, start, end,
+                        new LinkedHashMap<>(), null, new Approval(main.requiresApproval(), main.approverId()));
+                db.sql("insert into task_link (company_id, from_task, to_task, kind, created_by) values (?, ?, ?, 'relates', ?)")
+                        .params(TenantContext.requireCompanyId(), id, mainId, currentUserId()).update();
+                history(id, "create", Map.of("type", type.code(), "title", title, "status", initial.code(), "byPlan", true));
+                audit.record("task", id, "create", Map.of("projectId", project.id(), "serviceId", serviceId));
+            }
+            syncServicePlanDates(serviceId);
+            return id;
+        });
+    }
+
+    /** Змінити смугу календаря: обладнання, дати, опис задачі (версія — задачі). */
+    @Transactional
+    public void movePlan(UUID taskId, UUID assetId, LocalDate start, LocalDate end, String note, int version) {
+        asSystem(() -> {
+            TaskView existing = get(taskId);
+            int updated = db.sql("""
+                            update task set asset_id = ?, planned_start = ?, planned_end = ?, description = ?,
+                                            version = version + 1, updated_at = now()
+                            where id = ? and version = ?
+                            """)
+                    .params(assetId, start, end, blankToNull(note), taskId, version).update();
+            if (updated == 0) {
+                throw ApiException.conflict("stale_version");
+            }
+            Map<String, Object> changes = changes(existing, get(taskId));
+            if (!changes.isEmpty()) {
+                changes.put("byPlan", true);
+                history(taskId, "update", changes);
+            }
+            syncServicePlanDates(existing.serviceId());
+            return null;
+        });
+    }
+
+    /** Прибрати смугу з календаря: задача лишається, без обладнання. */
+    @Transactional
+    public void removeFromPlan(UUID taskId) {
+        asSystem(() -> {
+            TaskView existing = get(taskId);
+            db.sql("update task set asset_id = null, version = version + 1, updated_at = now() where id = ?")
+                    .param(taskId).update();
+            history(taskId, "update", Map.of("asset", Map.of("from", String.valueOf(existing.assetCode()), "to", "—"),
+                    "byPlan", true));
+            syncServicePlanDates(existing.serviceId());
+            return null;
+        });
+    }
+
+    /**
+     * Планові дати послуги: є задачі з обладнанням (не скасовані) — найраніший початок і найпізніший
+     * кінець; тоді й головна задача без обладнання отримує ці дати. Немає — дати головної задачі.
+     */
+    @Transactional
+    public void syncServicePlanDates(UUID serviceId) {
+        if (serviceId == null) {
+            return;
+        }
+        asSystem(() -> {
+            record Range(LocalDate start, LocalDate end) {
+            }
+            Range plan = db.sql("""
+                            select min(planned_start) as s, max(coalesce(planned_end, planned_start)) as e
+                            from task
+                            where service_id = ? and asset_id is not null and status_category <> 'cancelled'
+                            """)
+                    .param(serviceId)
+                    .query((rs, n) -> new Range(rs.getObject("s", LocalDate.class), rs.getObject("e", LocalDate.class)))
+                    .single();
+            Optional<UUID> mainId = db.sql("select main_task_id from service where id = ?").param(serviceId)
+                    .query((rs, n) -> Optional.ofNullable(rs.getObject("main_task_id", UUID.class))).optional()
+                    .flatMap(o -> o);
+            Range target = plan;
+            if (plan.start() == null) {
+                if (mainId.isEmpty()) {
+                    return null;
+                }
+                target = db.sql("select planned_start as s, planned_end as e from task where id = ?").param(mainId.get())
+                        .query((rs, n) -> new Range(rs.getObject("s", LocalDate.class), rs.getObject("e", LocalDate.class)))
+                        .single();
+            } else if (mainId.isPresent()) {
+                TaskView main = get(mainId.get());
+                if (main.assetId() == null && !CLOSED.contains(main.statusCategory())
+                        && (!Objects.equals(main.plannedStart(), plan.start()) || !Objects.equals(main.plannedEnd(), plan.end()))) {
+                    db.sql("""
+                                    update task set planned_start = ?, planned_end = ?, version = version + 1, updated_at = now()
+                                    where id = ?
+                                    """)
+                            .params(plan.start(), plan.end(), main.id()).update();
+                    Map<String, Object> changes = changes(main, get(main.id()));
+                    changes.put("byPlan", true);
+                    history(main.id(), "update", changes);
+                }
+            }
+            Range dates = target;
+            int synced = db.sql("""
+                            update service set planned_start = ?, planned_end = ?, version = version + 1, updated_at = now()
+                            where id = ? and status in ('planned', 'in_progress')
+                              and (planned_start is distinct from ? or planned_end is distinct from ?)
+                            """)
+                    .params(dates.start(), dates.end(), serviceId, dates.start(), dates.end()).update();
+            if (synced > 0) {
+                Map<String, Object> details = new LinkedHashMap<>();
+                details.put("plannedStart", String.valueOf(dates.start()));
+                details.put("plannedEnd", String.valueOf(dates.end()));
+                details.put(plan.start() != null ? "byPlan" : "byTask", true);
+                audit.record("service", serviceId, "update", details);
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Обладнання задачі послуги (календар): основне обладнання, призначене на проєкт на всі дні задачі
+     * (одним призначенням); план. початок обов'язковий, дати в межах проєкту.
+     */
+    private void checkPlanAsset(ProjectView project, UUID assetId, LocalDate start, LocalDate end) {
+        if (start == null) {
+            throw ApiException.validation("plannedStart", "required");
+        }
+        LocalDate last = end != null ? end : start;
+        if (start.isBefore(project.startDate()) || (project.endDate() != null && last.isAfter(project.endDate()))) {
+            throw ApiException.validation("plannedStart", "outside_project");
+        }
+        boolean assigned = asSystem(() -> db.sql("""
+                        select exists (
+                            select 1
+                            from equipment_assignment ea
+                                     join asset a on a.id = ea.asset_id
+                                     join asset_type at on at.id = a.asset_type_id
+                            where ea.asset_id = ? and ea.project_id = ? and at.category = 'primary'
+                              and ea.start_date <= ? and (ea.end_date is null or ea.end_date >= ?))
+                        """)
+                .params(assetId, project.id(), start, last).query(Boolean.class).single());
+        if (!assigned) {
+            throw ApiException.validation("assetId", "not_assigned");
+        }
     }
 
     /**
@@ -1069,7 +1261,7 @@ public class TaskWorkflow {
                 .params(companyId, projectId, type.id(), number, title, description, status.code(), status.category(),
                         assigneeId, authorId,
                         "service".equals(type.subjectKind()) ? serviceId : null,
-                        subjectAsset,
+                        "service".equals(type.subjectKind()) ? assetId : subjectAsset,
                         parentId, start, plannedEnd, json.writeValueAsString(attributes), workShiftId,
                         effective.required(), effective.approverId())
                 .query(UUID.class).single();

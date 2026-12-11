@@ -37,18 +37,21 @@ import com.safetics.plans.PlanDtos.UnplannedService;
 import com.safetics.projects.ProjectDtos.ProjectView;
 import com.safetics.projects.ProjectRoles;
 import com.safetics.projects.ProjectService;
-import com.safetics.services.ServiceWorkflow;
+import com.safetics.tasks.TaskWorkflow;
 
 /**
- * План обладнання (календар проєкту, 2026-12-11).
+ * План обладнання (календар проєкту, 2026-12-11). Смуга календаря — задача послуги з обладнанням і
+ * датами (з V32 окремої таблиці планів немає): зміна задачі — зміна смуги, і навпаки.
  *
  * <ul>
- *   <li>План — «послуга → основне обладнання, дати з / по» з точністю до дня; кілька планів на ту саму
+ *   <li>План — «послуга → основне обладнання, дати з / по» з точністю до дня; кілька смуг на ту саму
  *       бурову в один день можливі, перетин — попередження.</li>
+ *   <li>«Запланувати» послугу: головна задача без обладнання отримує обладнання й дати, інакше — нова
+ *       задача того ж типу; видалити смугу — прибрати обладнання з задачі.</li>
  *   <li>Бачать усі з plan.view на видимому проєкті (замовник — ні); планують plan.edit (менеджер,
  *       ГМ, керівник, адмін) і супервайзер проєкту за посадою.</li>
- *   <li>Планові дати послуги (і її головної задачі) — найраніший початок і найпізніший кінець її
- *       планів; без планів дати лишаються як є.</li>
+ *   <li>Планові дати послуги — найраніший початок і найпізніший кінець її задач з обладнанням
+ *       ({@link TaskWorkflow#syncServicePlanDates}).</li>
  *   <li>Факт — з рапортів змін проєкту (будь-якого статусу) від імені системи: бурильник бачить лише
  *       зміни своєї бригади.</li>
  * </ul>
@@ -62,25 +65,28 @@ public class EquipmentPlanService {
     private static final Set<String> OPEN_SERVICE = Set.of("planned", "in_progress");
 
     private static final String SELECT = """
-            select ep.id, ep.asset_id, a.code as asset_code, ep.service_id, sv.code as service_code,
-                   sv.name as service_name, sv.status as service_status, ep.start_date, ep.end_date, ep.note, ep.version
-            from equipment_plan ep
-                     join asset a on a.id = ep.asset_id
-                     join service sv on sv.id = ep.service_id
+            select t.id, t.number, t.title, t.status_category, t.asset_id, a.code as asset_code, t.service_id,
+                   sv.code as service_code, sv.name as service_name, sv.status as service_status,
+                   t.planned_start as start_date, coalesce(t.planned_end, t.planned_start) as end_date,
+                   t.description as note, t.version
+            from task t
+                     join asset a on a.id = t.asset_id
+                     join service sv on sv.id = t.service_id
+            where t.asset_id is not null and t.status_category <> 'cancelled'
             """;
 
     private final JdbcClient db;
     private final ProjectService projects;
     private final ProjectRoles roles;
-    private final ServiceWorkflow services;
+    private final TaskWorkflow tasks;
     private final AuditService audit;
 
-    public EquipmentPlanService(JdbcClient db, ProjectService projects, ProjectRoles roles, ServiceWorkflow services,
+    public EquipmentPlanService(JdbcClient db, ProjectService projects, ProjectRoles roles, TaskWorkflow tasks,
                                 AuditService audit) {
         this.db = db;
         this.projects = projects;
         this.roles = roles;
-        this.services = services;
+        this.tasks = tasks;
         this.audit = audit;
     }
 
@@ -100,8 +106,8 @@ public class EquipmentPlanService {
         // Від імені системи: виконавець бачить лише обладнання, на якому працює, і зміни своєї бригади
         return asSystem(() -> {
             List<PlanItemView> items = db.sql(SELECT + """
-                             where ep.project_id = ? and ep.start_date <= ? and ep.end_date >= ?
-                             order by a.code, ep.start_date, sv.code
+                             and t.project_id = ? and t.planned_start <= ? and coalesce(t.planned_end, t.planned_start) >= ?
+                             order by a.code, t.planned_start, sv.code
                             """)
                     .params(projectId, to, from).query(this::map).list();
             return new PlanView(from, to, rigs(projectId, from, to, items), items, facts(projectId, from, to),
@@ -198,7 +204,8 @@ public class EquipmentPlanService {
                         select sv.id, sv.code, sv.name, sv.status, sv.planned_start, sv.planned_end
                         from service sv
                         where sv.project_id = ? and sv.status in ('planned', 'in_progress')
-                          and not exists (select 1 from equipment_plan ep where ep.service_id = sv.id)
+                          and not exists (select 1 from task t where t.service_id = sv.id and t.asset_id is not null
+                                                                   and t.status_category <> 'cancelled')
                         order by sv.planned_start nulls last, sv.code
                         """)
                 .param(projectId)
@@ -208,39 +215,18 @@ public class EquipmentPlanService {
                 .list();
     }
 
-    /** Свердловини з плану бурової на дату (для підстановки в новий рапорт) — від імені системи. */
-    public List<UUID> plannedServices(UUID assetId, LocalDate date) {
-        return asSystem(() -> db.sql("""
-                        select ep.service_id
-                        from equipment_plan ep
-                                 join service sv on sv.id = ep.service_id
-                        where ep.asset_id = ? and ? between ep.start_date and ep.end_date
-                          and sv.status in ('planned', 'in_progress')
-                        order by ep.start_date, sv.code
-                        """)
-                .params(assetId, date).query(UUID.class).list());
-    }
-
     // ---------------------------------------------------------------- зміни
 
     @Transactional
     public PlanSaveResult create(UUID projectId, PlanItemRequest request) {
         ProjectView project = editableProject(projectId);
         validate(project, request);
-        UUID id = db.sql("""
-                        insert into equipment_plan (company_id, project_id, asset_id, service_id, start_date, end_date, note,
-                                                    created_by)
-                        values (?, ?, ?, ?, ?, ?, ?, ?)
-                        returning id
-                        """)
-                .params(TenantContext.requireCompanyId(), projectId, request.assetId(), request.serviceId(),
-                        request.startDate(), request.endDate(), blankToNull(request.note()), currentUserId())
-                .query(UUID.class).single();
+        UUID id = tasks.planService(project, request.serviceId(), request.assetId(), request.startDate(), request.endDate(),
+                request.note());
         PlanItemView item = get(id);
         audit.record("equipment_plan", id, "create", Map.of("asset", item.assetCode(), "service", item.serviceCode(),
-                "startDate", item.startDate(), "endDate", item.endDate()));
-        syncServiceDates(request.serviceId());
-        return new PlanSaveResult(get(id), warnings(item));
+                "startDate", item.startDate(), "endDate", item.endDate(), "task", item.taskNumber()));
+        return new PlanSaveResult(item, warnings(item));
     }
 
     @Transactional
@@ -250,58 +236,45 @@ public class EquipmentPlanService {
         if (request.version() == null || request.version() != existing.version()) {
             throw ApiException.conflict("stale_version");
         }
-        validate(project, request);
-        int updated = db.sql("""
-                        update equipment_plan
-                        set asset_id = ?, service_id = ?, start_date = ?, end_date = ?, note = ?, version = version + 1,
-                            updated_at = now()
-                        where id = ? and version = ?
-                        """)
-                .params(request.assetId(), request.serviceId(), request.startDate(), request.endDate(),
-                        blankToNull(request.note()), id, request.version())
-                .update();
-        if (updated == 0) {
-            throw ApiException.conflict("stale_version");
+        if (!existing.serviceId().equals(request.serviceId())) {
+            throw ApiException.validation("serviceId", "immutable");
         }
+        validate(project, request);
+        tasks.movePlan(id, request.assetId(), request.startDate(), request.endDate(), request.note(), request.version());
         PlanItemView item = get(id);
         Map<String, Object> changes = new LinkedHashMap<>();
         compare(changes, "asset", existing.assetCode(), item.assetCode());
-        compare(changes, "service", existing.serviceCode(), item.serviceCode());
         compare(changes, "startDate", existing.startDate(), item.startDate());
         compare(changes, "endDate", existing.endDate(), item.endDate());
         compare(changes, "note", existing.note(), item.note());
         if (!changes.isEmpty()) {
             audit.record("equipment_plan", id, "update", changes);
         }
-        syncServiceDates(item.serviceId());
-        if (!existing.serviceId().equals(item.serviceId())) {
-            syncServiceDates(existing.serviceId());
-        }
-        return new PlanSaveResult(get(id), warnings(item));
+        return new PlanSaveResult(item, warnings(item));
     }
 
+    /** Смуга зникає з календаря: задача лишається, без обладнання. */
     @Transactional
     public void delete(UUID id) {
         PlanItemView existing = get(id);
         editableProject(projectOf(id));
-        db.sql("delete from equipment_plan where id = ?").param(id).update();
+        tasks.removeFromPlan(id);
         audit.record("equipment_plan", id, "delete", Map.of("asset", existing.assetCode(),
                 "service", existing.serviceCode(), "startDate", existing.startDate(), "endDate", existing.endDate()));
-        syncServiceDates(existing.serviceId());
     }
 
     // ---------------------------------------------------------------- допоміжне
 
-    /** План видимого проєкту (інакше 404); читається від імені системи — обладнання може бути не видне. */
+    /** Смуга видимого проєкту (інакше 404); читається від імені системи — обладнання може бути не видне. */
     private PlanItemView get(UUID id) {
         requireView();
         projects.find(projectOf(id)).orElseThrow(ApiException::notFound);
-        return asSystem(() -> db.sql(SELECT + " where ep.id = ?").param(id).query(this::map).optional())
+        return asSystem(() -> db.sql(SELECT + " and t.id = ?").param(id).query(this::map).optional())
                 .orElseThrow(ApiException::notFound);
     }
 
-    private UUID projectOf(UUID planId) {
-        return asSystem(() -> db.sql("select project_id from equipment_plan where id = ?").param(planId)
+    private UUID projectOf(UUID taskId) {
+        return asSystem(() -> db.sql("select project_id from task where id = ?").param(taskId)
                 .query(UUID.class).optional()).orElseThrow(ApiException::notFound);
     }
 
@@ -370,36 +343,25 @@ public class EquipmentPlanService {
 
     private List<PlanWarning> warnings(PlanItemView item) {
         return asSystem(() -> db.sql("""
-                        select ep.id, sv.code, ep.start_date, ep.end_date
-                        from equipment_plan ep
-                                 join service sv on sv.id = ep.service_id
-                        where ep.asset_id = ? and ep.id <> ? and ep.start_date <= ? and ep.end_date >= ?
-                        order by ep.start_date
+                        select t.id, sv.code, t.planned_start, coalesce(t.planned_end, t.planned_start) as end_date
+                        from task t
+                                 join service sv on sv.id = t.service_id
+                        where t.asset_id = ? and t.id <> ? and t.status_category <> 'cancelled'
+                          and t.planned_start <= ? and coalesce(t.planned_end, t.planned_start) >= ?
+                        order by t.planned_start
                         """)
                 .params(item.assetId(), item.id(), item.endDate(), item.startDate())
                 .query((rs, n) -> new PlanWarning("overlap", rs.getObject("id", UUID.class), rs.getString("code"),
-                        rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class)))
+                        rs.getObject("planned_start", LocalDate.class), rs.getObject("end_date", LocalDate.class)))
                 .list());
-    }
-
-    /** Планові дати послуги = найраніший початок і найпізніший кінець її планів. */
-    private void syncServiceDates(UUID serviceId) {
-        record Range(LocalDate start, LocalDate end) {
-        }
-        Range range = asSystem(() -> db.sql("""
-                        select min(start_date) as s, max(end_date) as e from equipment_plan where service_id = ?
-                        """)
-                .param(serviceId)
-                .query((rs, n) -> new Range(rs.getObject("s", LocalDate.class), rs.getObject("e", LocalDate.class)))
-                .single());
-        if (range.start() != null) {
-            services.applyPlanDates(serviceId, range.start(), range.end());
-        }
     }
 
     private PlanItemView map(ResultSet rs, int rowNum) throws SQLException {
         return new PlanItemView(
                 rs.getObject("id", UUID.class),
+                rs.getLong("number"),
+                rs.getString("title"),
+                rs.getString("status_category"),
                 rs.getObject("asset_id", UUID.class),
                 rs.getString("asset_code"),
                 rs.getObject("service_id", UUID.class),
