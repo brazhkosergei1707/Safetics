@@ -1,0 +1,168 @@
+import { App, Button, DatePicker, Form, Input, Modal, Popconfirm, Select } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
+import { useTranslation } from 'react-i18next'
+import { applyFieldErrors, errorMessage } from '../../api/formErrors'
+import { type PlanItem, type PlanRig, type PlanWarning, useDeletePlan, useSavePlan } from '../../api/plans'
+import type { Project } from '../../api/projects'
+import { useProjectServices } from '../../api/services'
+
+const DATE = 'YYYY-MM-DD'
+
+/** Що відкрити: наявний план, або новий — з підставленою буровою, датою чи послугою. */
+export interface PlanTarget {
+  item?: PlanItem
+  assetId?: string
+  serviceId?: string
+  startDate?: string
+}
+
+interface Values {
+  assetId: string
+  serviceId: string
+  startDate: Dayjs
+  endDate: Dayjs
+  note?: string
+}
+
+/** Форма плану: бурова, послуга (заплановано / в роботі), дати з / по, примітка. */
+export function PlanModal({
+  project,
+  rigs,
+  target,
+  onClose,
+}: {
+  project: Project
+  rigs: PlanRig[]
+  target?: PlanTarget
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const { message } = App.useApp()
+  const [form] = Form.useForm<Values>()
+  const services = useProjectServices(project.id, !!target)
+  const save = useSavePlan(project.id)
+  const remove = useDeletePlan()
+  const item = target?.item
+
+  const start = target?.startDate ? dayjs(target.startDate) : undefined
+  const initialValues: Partial<Values> = item
+    ? {
+        assetId: item.assetId,
+        serviceId: item.serviceId,
+        startDate: dayjs(item.startDate),
+        endDate: dayjs(item.endDate),
+        note: item.note ?? undefined,
+      }
+    : {
+        assetId: target?.assetId ?? (rigs.length === 1 ? rigs[0].assetId : undefined),
+        serviceId: target?.serviceId,
+        startDate: start,
+        endDate: start,
+      }
+
+  const options = (services.data ?? [])
+    .filter((s) => s.status === 'planned' || s.status === 'in_progress' || s.id === item?.serviceId)
+    .map((s) => ({ value: s.id, label: s.name ? `${s.code} · ${s.name}` : s.code }))
+
+  const showWarnings = (warnings: PlanWarning[]) => {
+    for (const w of warnings) {
+      message.warning(
+        t('plan.overlapWarning', {
+          code: w.serviceCode,
+          from: dayjs(w.startDate).format('DD.MM'),
+          to: dayjs(w.endDate).format('DD.MM'),
+        }),
+      )
+    }
+  }
+
+  const submit = (values: Values) =>
+    save.mutate(
+      {
+        id: item?.id,
+        body: {
+          assetId: values.assetId,
+          serviceId: values.serviceId,
+          startDate: values.startDate.format(DATE),
+          endDate: values.endDate.format(DATE),
+          note: values.note,
+          version: item?.version,
+        },
+      },
+      {
+        onSuccess: (result) => {
+          showWarnings(result.warnings)
+          onClose()
+        },
+        onError: (error) => {
+          if (!applyFieldErrors(form, error, t)) message.error(errorMessage(error, t))
+        },
+      },
+    )
+
+  return (
+    <Modal
+      open={!!target}
+      title={item ? t('plan.editTitle', { code: item.serviceCode }) : t('plan.newTitle')}
+      onCancel={onClose}
+      destroyOnHidden
+      footer={[
+        item && (
+          <Popconfirm
+            key="delete"
+            title={t('plan.deleteConfirm')}
+            onConfirm={() =>
+              remove.mutate(item.id, {
+                onSuccess: onClose,
+                onError: (error) => message.error(errorMessage(error, t)),
+              })
+            }
+          >
+            <Button danger loading={remove.isPending} style={{ float: 'left' }}>
+              {t('common.delete')}
+            </Button>
+          </Popconfirm>
+        ),
+        <Button key="cancel" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>,
+        <Button key="save" type="primary" loading={save.isPending} onClick={() => form.submit()}>
+          {t('common.save')}
+        </Button>,
+      ]}
+    >
+      <Form<Values> form={form} name="plan" layout="vertical" onFinish={submit} initialValues={initialValues} preserve={false}>
+        <Form.Item name="assetId" label={t('plan.rig')} rules={[{ required: true, message: t('validation.required') }]}>
+          <Select options={rigs.map((r) => ({ value: r.assetId, label: r.assetCode }))} />
+        </Form.Item>
+        <Form.Item
+          name="serviceId"
+          label={t('plan.service')}
+          rules={[{ required: true, message: t('validation.required') }]}
+        >
+          <Select showSearch={{ optionFilterProp: 'label' }} loading={services.isPending} options={options} />
+        </Form.Item>
+        <Form.Item
+          name="startDate"
+          label={t('plan.startDate')}
+          rules={[{ required: true, message: t('validation.required') }]}
+        >
+          <DatePicker
+            format="DD.MM.YYYY"
+            style={{ width: '100%' }}
+            onChange={(value) => {
+              const end = form.getFieldValue('endDate') as Dayjs | undefined
+              if (value && (!end || end.isBefore(value, 'day'))) form.setFieldValue('endDate', value)
+            }}
+          />
+        </Form.Item>
+        <Form.Item name="endDate" label={t('plan.endDate')} rules={[{ required: true, message: t('validation.required') }]}>
+          <DatePicker format="DD.MM.YYYY" style={{ width: '100%' }} />
+        </Form.Item>
+        <Form.Item name="note" label={t('plan.note')}>
+          <Input.TextArea rows={2} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  )
+}

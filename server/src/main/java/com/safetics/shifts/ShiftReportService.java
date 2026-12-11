@@ -944,27 +944,54 @@ public class ShiftReportService {
         return result;
     }
 
-    /** Новий рапорт: свердловини з попереднього рапорту цієї бурової, що ще не завершені, від останнього «до». */
+    /**
+     * Новий рапорт: спершу свердловини з плану бурової на дату зміни (календар), далі — з попереднього
+     * рапорту цієї бурової, що ще не завершені; «від» — останнє «до». Задача — з попереднього рапорту,
+     * інакше головна задача послуги.
+     */
     private List<IntervalStart> prefill(WorkShiftView shift, Map<UUID, BigDecimal> lastDepth) {
         // Від імені системи: попередня зміна бурової могла бути іншої бригади
-        return asSystem(() -> db.sql("""
-                        select distinct on (i.service_id) i.service_id, sv.code, coalesce(t.task_id, sv.main_task_id) as task_id
-                        from shift_report_interval i
-                                 join service sv on sv.id = i.service_id
-                                 left join shift_report_time t on t.id = i.time_id
-                        where sv.status in ('planned', 'in_progress')
-                          and i.report_id = (select r.id from shift_report r join work_shift s on s.id = r.shift_id
-                                             where s.asset_id = ? and s.starts_at < ?
-                                               and exists (select 1 from shift_report_interval x where x.report_id = r.id)
-                                             order by s.starts_at desc limit 1)
-                        """)
-                .params(shift.assetId(), shift.startsAt())
-                .query((rs, n) -> {
-                    UUID service = rs.getObject("service_id", UUID.class);
-                    return new IntervalStart(service, rs.getString("code"), lastDepth.getOrDefault(service, BigDecimal.ZERO),
-                            rs.getObject("task_id", UUID.class));
-                })
-                .list());
+        return asSystem(() -> {
+            Map<UUID, IntervalStart> previous = new LinkedHashMap<>();
+            db.sql("""
+                            select distinct on (i.service_id) i.service_id, sv.code, coalesce(t.task_id, sv.main_task_id) as task_id
+                            from shift_report_interval i
+                                     join service sv on sv.id = i.service_id
+                                     left join shift_report_time t on t.id = i.time_id
+                            where sv.status in ('planned', 'in_progress')
+                              and i.report_id = (select r.id from shift_report r join work_shift s on s.id = r.shift_id
+                                                 where s.asset_id = ? and s.starts_at < ?
+                                                   and exists (select 1 from shift_report_interval x where x.report_id = r.id)
+                                                 order by s.starts_at desc limit 1)
+                            """)
+                    .params(shift.assetId(), shift.startsAt())
+                    .query((rs, n) -> {
+                        UUID service = rs.getObject("service_id", UUID.class);
+                        return previous.put(service, new IntervalStart(service, rs.getString("code"),
+                                lastDepth.getOrDefault(service, BigDecimal.ZERO), rs.getObject("task_id", UUID.class)));
+                    })
+                    .list();
+            Map<UUID, IntervalStart> result = new LinkedHashMap<>();
+            db.sql("""
+                            select sv.id as service_id, sv.code, sv.main_task_id as task_id
+                            from equipment_plan ep
+                                     join service sv on sv.id = ep.service_id
+                            where ep.asset_id = ? and ? between ep.start_date and ep.end_date
+                              and sv.status in ('planned', 'in_progress')
+                            order by ep.start_date, sv.code
+                            """)
+                    .params(shift.assetId(), shift.date())
+                    .query((rs, n) -> {
+                        UUID service = rs.getObject("service_id", UUID.class);
+                        IntervalStart fromPrevious = previous.get(service);
+                        return result.putIfAbsent(service, fromPrevious != null ? fromPrevious
+                                : new IntervalStart(service, rs.getString("code"),
+                                lastDepth.getOrDefault(service, BigDecimal.ZERO), rs.getObject("task_id", UUID.class)));
+                    })
+                    .list();
+            previous.forEach(result::putIfAbsent);
+            return new ArrayList<>(result.values());
+        });
     }
 
     private void insertRows(UUID companyId, UUID reportId, ShiftReportRequest request) {

@@ -6,6 +6,7 @@ import { hasPermission, useSession } from '../../api/auth'
 import { ApiError } from '../../api/client'
 import { errorMessage } from '../../api/formErrors'
 import { useCloseProject, useProject } from '../../api/projects'
+import { ProjectCalendarTab } from '../plans/ProjectCalendarTab'
 import { ProjectAccessTab } from './ProjectAccessTab'
 import { ProjectCodesTab } from './ProjectCodesTab'
 import { ProjectEquipmentTab } from './ProjectEquipmentTab'
@@ -75,6 +76,9 @@ export function ProjectDetailPage() {
             ? [
                 { key: 'tasks', label: t('projects.tabs.tasks'), children: <ProjectTasksTab project={p} /> },
                 { key: 'workShifts', label: t('projects.tabs.workShifts'), children: <ProjectShiftsTab project={p} /> },
+                ...(hasPermission(session, 'plan.view')
+                  ? [{ key: 'calendar', label: t('projects.tabs.calendar'), children: <ProjectCalendarTab project={p} /> }]
+                  : []),
                 { key: 'monthly', label: t('projects.tabs.monthly'), children: <ProjectMonthlyTab project={p} /> },
               ]
             : []),

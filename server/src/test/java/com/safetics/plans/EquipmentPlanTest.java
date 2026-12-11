@@ -1,0 +1,256 @@
+package com.safetics.plans;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import com.safetics.AbstractIntegrationTest;
+import com.safetics.TestApi;
+import com.safetics.TestApi.Response;
+
+/**
+ * План обладнання (календар): план «послуга → бурова, дати», попередження про перетин, перевірки,
+ * синхронізація планових дат послуги й головної задачі, права, факт з рапортів, підстановка в нову зміну.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class EquipmentPlanTest extends AbstractIntegrationTest {
+
+    private static final String PASSWORD = "plan-test-password";
+    private static final int DURATION = 720;
+
+    @Value("${local.server.port}")
+    int port;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    TestApi admin;
+    TestApi hr;
+    TestApi driller;
+    TestApi supervisor;
+    TestApi client;
+    String project;
+    String rig;
+    String freeRig;
+    String holeType;
+    Map<String, String> codes = new HashMap<>();
+
+    @BeforeAll
+    void setUp() {
+        UUID company = addCompany("Plan Co");
+        String hash = passwordEncoder.encode(PASSWORD);
+        addMember(company, "+380679940001", hash, "admin");
+        addMember(company, "+380679940099", hash, "head_manager");
+        addMember(company, "+380679940002", hash, "worker");
+        addMember(company, "+380679940003", hash, "worker");
+        addMember(company, "+380679940004", hash, "client_rep");
+        admin = TestApi.loggedIn(port, "+380679940001", PASSWORD);
+        hr = TestApi.loggedIn(port, "+380679940099", PASSWORD);
+        admin.post("/api/v1/asset-types/install-template", Map.of("templateKey", "exploration-drilling"));
+        for (Object c : admin.get("/api/v1/activity-codes").list()) {
+            codes.put((String) ((Map<?, ?>) c).get("code"), (String) ((Map<?, ?>) c).get("id"));
+        }
+        String rigType = admin.get("/api/v1/asset-types").list().stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
+                .filter(t -> "drill_rig".equals(t.get("code"))).findFirst().orElseThrow().get("id").toString();
+        holeType = admin.get("/api/v1/service-types").list().stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
+                .filter(t -> "drill_hole".equals(t.get("code"))).findFirst().orElseThrow().get("id").toString();
+
+        String customer = admin.post("/api/v1/customers", Map.of("name", "Plan Customer")).str("id");
+        Map<String, Object> body = new HashMap<>();
+        body.put("code", "PL-A");
+        body.put("name", "Plan project");
+        body.put("customerId", customer);
+        body.put("timeZone", "UTC");
+        body.put("startDate", today().minusDays(40).toString());
+        body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", DURATION)));
+        project = admin.post("/api/v1/projects", body).str("id");
+        admin.post("/api/v1/projects/" + project + "/activity-codes", Map.of("codeIds", List.copyOf(codes.values())));
+
+        rig = admin.post("/api/v1/assets", Map.of("typeId", rigType, "code", "RIG-PL",
+                "attributes", Map.of("model", "LF90", "engineHours", 1000))).str("id");
+        freeRig = admin.post("/api/v1/assets", Map.of("typeId", rigType, "code", "RIG-FREE",
+                "attributes", Map.of("model", "LF90", "engineHours", 1000))).str("id");
+        admin.post("/api/v1/projects/" + project + "/equipment-assignments",
+                Map.of("assetId", rig, "startDate", today().minusDays(30).toString()));
+
+        driller = person("+380679940002", "Plan Driller", "driller");
+        supervisor = person("+380679940003", "Plan Supervisor", "supervisor");
+        client = TestApi.loggedIn(port, "+380679940004", PASSWORD);
+    }
+
+    @Test
+    void planUpdatesServiceDatesAndWarnsOnOverlap() {
+        Response bh1 = service("PL-BH1");
+        Response bh2 = service("PL-BH2");
+        Response bh3 = service("PL-BH3");
+        LocalDate d = today().plusDays(10);
+
+        Response first = admin.post(plans(), plan(rig, bh1.str("id"), d, d.plusDays(2)));
+        assertThat(first.status()).isEqualTo(201);
+        assertThat((List<?>) first.at("warnings")).isEmpty();
+        assertThat(first.str("item.serviceCode")).isEqualTo("PL-BH1");
+        assertServiceDates(bh1, d, d.plusDays(2));
+
+        Response overlap = admin.post(plans(), plan(rig, bh2.str("id"), d.plusDays(2), d.plusDays(3)));
+        assertThat(overlap.status()).isEqualTo(201);
+        assertThat(overlap.str("warnings[0].code")).isEqualTo("overlap");
+        assertThat(overlap.str("warnings[0].serviceCode")).isEqualTo("PL-BH1");
+
+        // Другий план тієї ж свердловини розширює її дати; після видалення — повертаються
+        Response later = admin.post(plans(), plan(rig, bh1.str("id"), d.plusDays(5), d.plusDays(6)));
+        assertServiceDates(bh1, d, d.plusDays(6));
+        assertThat(admin.delete("/api/v1/plan/" + later.str("item.id")).status()).isEqualTo(204);
+        assertServiceDates(bh1, d, d.plusDays(2));
+
+        // Зміна плану: версія обов'язкова
+        Map<String, Object> moved = plan(rig, bh1.str("id"), d.plusDays(1), d.plusDays(2));
+        moved.put("version", 99);
+        assertThat(admin.put("/api/v1/plan/" + first.str("item.id"), moved).status()).isEqualTo(409);
+        moved.put("version", first.at("item.version"));
+        Response updated = admin.put("/api/v1/plan/" + first.str("item.id"), moved);
+        assertThat(updated.status()).isEqualTo(200);
+        assertServiceDates(bh1, d.plusDays(1), d.plusDays(2));
+
+        Response view = admin.get(plans() + "?from=" + d + "&to=" + d.plusDays(10));
+        assertThat(view.at("canEdit")).isEqualTo(true);
+        assertThat(codesOf(view, "items", "serviceCode")).containsExactly("PL-BH1", "PL-BH2");
+        assertThat(codesOf(view, "rigs", "assetCode")).containsExactly("RIG-PL");
+        assertThat(codesOf(view, "unplanned", "code")).contains("PL-BH3").doesNotContain("PL-BH1", "PL-BH2");
+        assertThat(bh3.status()).isEqualTo(201);
+    }
+
+    @Test
+    void validation() {
+        String hole = service("PL-BH4").str("id");
+        LocalDate d = today().plusDays(20);
+        assertThat(admin.post(plans(), plan(freeRig, hole, d, d)).field("assetId")).isEqualTo("not_assigned");
+        assertThat(admin.post(plans(), plan(rig, hole, d, d.minusDays(1))).field("endDate")).isEqualTo("before_start");
+        assertThat(admin.post(plans(), plan(rig, hole, today().minusDays(50), d)).field("startDate"))
+                .isEqualTo("outside_project");
+        assertThat(admin.post(plans(), plan(rig, UUID.randomUUID().toString(), d, d)).field("serviceId"))
+                .isEqualTo("not_found");
+        assertThat(admin.get(plans() + "?from=" + d + "&to=" + d.plusDays(200)).field("to")).isEqualTo("too_long");
+    }
+
+    @Test
+    void rights() {
+        String hole = service("PL-BH5").str("id");
+        LocalDate d = today().plusDays(30);
+        Response view = driller.get(plans() + "?from=" + d + "&to=" + d.plusDays(6));
+        assertThat(view.status()).isEqualTo(200);
+        assertThat(view.at("canEdit")).isEqualTo(false);
+        assertThat(driller.post(plans(), plan(rig, hole, d, d)).status()).isEqualTo(403);
+        assertThat(supervisor.get(plans() + "?from=" + d + "&to=" + d.plusDays(6)).at("canEdit")).isEqualTo(true);
+        assertThat(supervisor.post(plans(), plan(rig, hole, d, d)).status()).isEqualTo(201);
+        assertThat(client.get(plans() + "?from=" + d + "&to=" + d.plusDays(6)).status()).isIn(403, 404);
+    }
+
+    @Test
+    void factFromReportsAndPrefillFromPlan() {
+        Response bh6 = service("PL-BH6");
+        Response bh7 = service("PL-BH7");
+        LocalDate first = today().minusDays(4);
+        String shiftId = shift(first);
+        Map<String, Object> row = new HashMap<>();
+        row.put("startMinute", 0);
+        row.put("endMinute", DURATION);
+        row.put("activityCodeId", codes.get("DRL"));
+        row.put("taskId", bh6.str("mainTaskId"));
+        row.put("interval", Map.of("depthFrom", 0, "depthTo", 20, "coreSize", "HQ", "coreLength", 19));
+        Map<String, Object> body = new HashMap<>();
+        body.put("times", List.of(row));
+        body.put("quantities", List.of());
+        body.put("consumables", List.of());
+        body.put("meters", List.of());
+        body.put("version", 0);
+        assertThat(admin.put("/api/v1/shifts/" + shiftId + "/report", body).status()).isEqualTo(200);
+
+        Response view = admin.get(plans() + "?from=" + first.minusDays(1) + "&to=" + first.plusDays(1));
+        Map<?, ?> fact = (Map<?, ?>) ((List<?>) view.at("facts")).getFirst();
+        assertThat(fact.get("serviceCode")).isEqualTo("PL-BH6");
+        assertThat(fact.get("date")).isEqualTo(first.toString());
+        assertThat(((Number) fact.get("minutes")).intValue()).isEqualTo(DURATION);
+        assertThat(new BigDecimal(fact.get("meters").toString())).isEqualByComparingTo("20");
+
+        // План на наступний день — PL-BH7: у новому рапорті вона перша, далі PL-BH6 з попередньої зміни
+        LocalDate next = first.plusDays(1);
+        admin.post(plans(), plan(rig, bh7.str("id"), next, next));
+        List<?> prefill = (List<?>) admin.get("/api/v1/shifts/" + shift(next) + "/report").at("prefill");
+        assertThat(prefill).hasSize(2);
+        assertThat(((Map<?, ?>) prefill.get(0)).get("serviceCode")).isEqualTo("PL-BH7");
+        assertThat(((Map<?, ?>) prefill.get(0)).get("taskId")).isEqualTo(bh7.str("mainTaskId"));
+        assertThat(((Map<?, ?>) prefill.get(1)).get("serviceCode")).isEqualTo("PL-BH6");
+        assertThat(new BigDecimal(((Map<?, ?>) prefill.get(1)).get("depthFrom").toString())).isEqualByComparingTo("20");
+    }
+
+    private void assertServiceDates(Response service, LocalDate start, LocalDate end) {
+        Response saved = admin.get("/api/v1/services/" + service.str("id"));
+        assertThat(saved.str("plannedStart")).isEqualTo(start.toString());
+        assertThat(saved.str("plannedEnd")).isEqualTo(end.toString());
+        Response task = admin.get("/api/v1/tasks/" + service.str("mainTaskId"));
+        assertThat(task.str("plannedStart")).isEqualTo(start.toString());
+        assertThat(task.str("plannedEnd")).isEqualTo(end.toString());
+    }
+
+    private static List<Object> codesOf(Response view, String list, String key) {
+        return ((List<?>) view.at(list)).stream().<Map<?, ?>>map(m -> (Map<?, ?>) m).map(m -> (Object) m.get(key)).toList();
+    }
+
+    private TestApi person(String phone, String name, String positionCode) {
+        String position = admin.get("/api/v1/positions").list().stream().<Map<?, ?>>map(p -> (Map<?, ?>) p)
+                .filter(p -> positionCode.equals(p.get("code"))).findFirst().orElseThrow().get("id").toString();
+        Map<String, Object> person = new HashMap<>();
+        person.put("fullName", name);
+        person.put("phone", phone);
+        person.put("positionId", position);
+        String id = hr.post("/api/v1/personnel", person).str("id");
+        hr.post("/api/v1/personnel/" + id + "/login", Map.of());
+        admin.post("/api/v1/projects/" + project + "/personnel-assignments",
+                Map.of("personnelId", id, "startDate", today().minusDays(30).toString()));
+        return TestApi.loggedIn(port, phone, PASSWORD);
+    }
+
+    private Response service(String code) {
+        Response service = admin.post("/api/v1/projects/" + project + "/services", Map.of("typeId", holeType, "code", code,
+                "attributes", Map.of("plannedDepth", 300)));
+        assertThat(service.status()).isEqualTo(201);
+        return service;
+    }
+
+    private String shift(LocalDate date) {
+        Response shift = admin.post("/api/v1/projects/" + project + "/shifts",
+                Map.of("assetId", rig, "date", date.toString(), "shiftCode", "day"));
+        assertThat(shift.status()).isEqualTo(201);
+        return shift.str("id");
+    }
+
+    private String plans() {
+        return "/api/v1/projects/" + project + "/plan";
+    }
+
+    private static Map<String, Object> plan(String asset, String service, LocalDate start, LocalDate end) {
+        Map<String, Object> plan = new HashMap<>();
+        plan.put("assetId", asset);
+        plan.put("serviceId", service);
+        plan.put("startDate", start.toString());
+        plan.put("endDate", end.toString());
+        return plan;
+    }
+
+    private static LocalDate today() {
+        return LocalDate.now(ZoneOffset.UTC);
+    }
+}

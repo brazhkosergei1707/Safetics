@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plan/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_3"];
+        post?: never;
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/personnel/{id}": {
         parameters: {
             query?: never;
@@ -188,7 +204,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_3"];
-        put: operations["update_3"];
+        put: operations["update_4"];
         post?: never;
         delete?: never;
         options?: never;
@@ -204,7 +220,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_4"];
-        put: operations["update_4"];
+        put: operations["update_5"];
         post?: never;
         delete?: never;
         options?: never;
@@ -252,7 +268,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_5"];
-        put: operations["update_5"];
+        put: operations["update_6"];
         post?: never;
         delete?: never;
         options?: never;
@@ -268,9 +284,9 @@ export interface paths {
             cookie?: never;
         };
         get: operations["get_6"];
-        put: operations["update_6"];
+        put: operations["update_7"];
         post?: never;
-        delete: operations["delete"];
+        delete: operations["delete_1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -804,6 +820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["view"];
+        put?: never;
+        post: operations["create_4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/months/{month}/inclusions": {
         parameters: {
             query?: never;
@@ -1037,7 +1069,7 @@ export interface paths {
         };
         get: operations["companies"];
         put?: never;
-        post: operations["create_4"];
+        post: operations["create_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1085,7 +1117,7 @@ export interface paths {
         };
         get: operations["list_4"];
         put?: never;
-        post: operations["create_5"];
+        post: operations["create_6"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1165,7 +1197,7 @@ export interface paths {
         };
         get: operations["list_5"];
         put?: never;
-        post: operations["create_6"];
+        post: operations["create_7"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1421,7 +1453,7 @@ export interface paths {
         };
         get: operations["list_6"];
         put?: never;
-        post: operations["create_7"];
+        post: operations["create_8"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1469,7 +1501,7 @@ export interface paths {
         };
         get: operations["list_7"];
         put?: never;
-        post: operations["create_8"];
+        post: operations["create_9"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2717,6 +2749,52 @@ export interface components {
             supervisorCanAdd: boolean;
             archived: boolean;
         };
+        PlanItemRequest: {
+            /** Format: uuid */
+            assetId: string;
+            /** Format: uuid */
+            serviceId: string;
+            /** Format: date */
+            startDate: string;
+            /** Format: date */
+            endDate: string;
+            note?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        PlanItemView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assetId: string;
+            assetCode: string;
+            /** Format: uuid */
+            serviceId: string;
+            serviceCode: string;
+            serviceName?: string;
+            serviceStatus: string;
+            /** Format: date */
+            startDate: string;
+            /** Format: date */
+            endDate: string;
+            note?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        PlanSaveResult: {
+            item: components["schemas"]["PlanItemView"];
+            warnings: components["schemas"]["PlanWarning"][];
+        };
+        PlanWarning: {
+            code: string;
+            /** Format: uuid */
+            planId: string;
+            serviceCode: string;
+            /** Format: date */
+            startDate: string;
+            /** Format: date */
+            endDate: string;
+        };
         PersonnelRequest: {
             fullName: string;
             phone?: string;
@@ -3558,6 +3636,53 @@ export interface components {
             scheduleShifts: components["schemas"]["Shift"][];
             shifts: components["schemas"]["WorkShiftView"][];
         };
+        PlanFact: {
+            /** Format: uuid */
+            assetId: string;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            serviceId: string;
+            serviceCode: string;
+            /** Format: int32 */
+            minutes: number;
+            meters: number;
+        };
+        PlanPeriod: {
+            /** Format: date */
+            startDate: string;
+            /** Format: date */
+            endDate?: string;
+        };
+        PlanRig: {
+            /** Format: uuid */
+            assetId: string;
+            assetCode: string;
+            assetName?: string;
+            assignments: components["schemas"]["PlanPeriod"][];
+        };
+        PlanView: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            rigs: components["schemas"]["PlanRig"][];
+            items: components["schemas"]["PlanItemView"][];
+            facts: components["schemas"]["PlanFact"][];
+            unplanned: components["schemas"]["UnplannedService"][];
+            canEdit: boolean;
+        };
+        UnplannedService: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name?: string;
+            status: string;
+            /** Format: date */
+            plannedStart?: string;
+            /** Format: date */
+            plannedEnd?: string;
+        };
         ApproverOption: {
             /** Format: uuid */
             userId: string;
@@ -4076,6 +4201,52 @@ export interface operations {
             };
         };
     };
+    update_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlanSaveResult"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_3: {
         parameters: {
             query?: never;
@@ -4098,7 +4269,7 @@ export interface operations {
             };
         };
     };
-    update_3: {
+    update_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -4146,7 +4317,7 @@ export interface operations {
             };
         };
     };
-    update_4: {
+    update_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -4246,7 +4417,7 @@ export interface operations {
             };
         };
     };
-    update_5: {
+    update_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -4294,7 +4465,7 @@ export interface operations {
             };
         };
     };
-    update_6: {
+    update_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -4320,7 +4491,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -5336,6 +5507,57 @@ export interface operations {
             };
         };
     };
+    view: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlanView"];
+                };
+            };
+        };
+    };
+    create_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PlanSaveResult"];
+                };
+            };
+        };
+    };
     include: {
         parameters: {
             query?: never;
@@ -5833,7 +6055,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -5925,7 +6147,7 @@ export interface operations {
             };
         };
     };
-    create_5: {
+    create_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -6086,7 +6308,7 @@ export interface operations {
             };
         };
     };
-    create_6: {
+    create_7: {
         parameters: {
             query?: never;
             header?: never;
@@ -6548,7 +6770,7 @@ export interface operations {
             };
         };
     };
-    create_7: {
+    create_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -6638,7 +6860,7 @@ export interface operations {
             };
         };
     };
-    create_8: {
+    create_9: {
         parameters: {
             query?: never;
             header?: never;

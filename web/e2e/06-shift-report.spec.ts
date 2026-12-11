@@ -12,6 +12,7 @@ import {
   rowTask,
   shiftCell,
   timeRow,
+  typeDate,
 } from './support/shifts.ts'
 import { as, button, choose, dialog, expectMessage, label, openProject, submitAndClose, tab } from './support/ui.ts'
 
@@ -203,6 +204,42 @@ test('6.15 задачі: фільтр за типом, задачі свердл
   const checklists = drawer.locator('.ant-table-row')
   await expect(checklists.first()).toBeVisible()
   await expect(checklists.filter({ hasNotText: 'Чек-лист зміни' })).toHaveCount(0)
+  await page.context().close()
+})
+
+test('6.18 календар: факт з рапортів, план свердловини на бурову, дати послуги з плану', async ({ browser }) => {
+  const s = state()
+  const page = await as(browser, 'manager')
+  await openProject(page, s.projectCode)
+  const projectId = /\/projects\/([0-9a-f-]{36})/.exec(page.url())![1]
+  await tab(page, t('projects.tabs.calendar'))
+  const panel = page.getByRole('tabpanel').filter({ visible: true })
+  await panel.getByText(t('plan.month'), { exact: true }).click()
+  await panel.getByRole('button', { name: t('plan.today'), exact: true }).click()
+  await panel.getByRole('button', { name: t('plan.previous') }).click()
+
+  // Факт: день 3 — свердловина 1 з рапорту
+  await expect(panel.getByTestId(`fact-${s.rig}-${iso(day(3))}`)).toContainText(s.hole1)
+  await expect(panel.getByTestId(`unplanned-${s.hole2}`)).toBeVisible()
+
+  // План: клітинка дня 9 → форма з буровою й датою; свердловина 2 на дні 9–10
+  await panel.getByTestId(`plan-cell-${s.rig}-${iso(day(9))}`).click()
+  const form = dialog(page)
+  await choose(page, form.getByLabel(label(t('plan.service'))), s.hole2)
+  await typeDate(form.getByLabel(label(t('plan.endDate'))), day(10))
+  await submitAndClose(form, t('common.save'))
+  await expect(panel.getByTestId(`plan-${s.rig}-${s.hole2}`)).toBeVisible()
+  await expect(panel.getByTestId(`unplanned-${s.hole2}`)).toHaveCount(0)
+
+  // Планові дати послуги — з плану
+  const services = (await (await page.request.get(`/api/v1/projects/${projectId}/services`)).json()) as {
+    code: string
+    plannedStart?: string
+    plannedEnd?: string
+  }[]
+  const hole2 = services.find((x) => x.code === s.hole2)!
+  expect(hole2.plannedStart).toBe(iso(day(9)))
+  expect(hole2.plannedEnd).toBe(iso(day(10)))
   await page.context().close()
 })
 

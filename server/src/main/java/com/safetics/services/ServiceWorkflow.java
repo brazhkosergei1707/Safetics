@@ -334,6 +334,32 @@ public class ServiceWorkflow {
         return get(existing.id());
     }
 
+    /**
+     * Планові дати з плану обладнання (календар): найраніший початок і найпізніший кінець планів
+     * послуги. Права перевіряє план; закриту послугу не змінює. Головна задача — слідом.
+     */
+    @Transactional
+    public void applyPlanDates(UUID id, LocalDate plannedStart, LocalDate plannedEnd) {
+        ServiceView existing = get(id);
+        boolean open = "planned".equals(existing.status()) || "in_progress".equals(existing.status());
+        if (!open || (Objects.equals(plannedStart, existing.plannedStart())
+                && Objects.equals(plannedEnd, existing.plannedEnd()))) {
+            return;
+        }
+        db.sql("""
+                        update service set planned_start = ?, planned_end = ?, version = version + 1, updated_at = now()
+                        where id = ?
+                        """)
+                .params(plannedStart, plannedEnd, id).update();
+        Map<String, Object> changes = changes(existing, get(id));
+        changes.put("byPlan", true);
+        audit.record("service", id, "update", changes);
+        UUID mainTask = mainTaskId(id);
+        if (mainTask != null) {
+            tasks.syncMainTask(mainTask, plannedStart, plannedEnd, false, null);
+        }
+    }
+
     /** Змінювати можна заплановані й у роботі; планувальнику (замовнику) — лише заплановані. */
     private static void requireEditable(ServiceView service, Actor actor) {
         if (!actor.any()) {
