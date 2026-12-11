@@ -1514,12 +1514,94 @@
         }
       }
     },
+    "/api/v1/shifts/{id}/report/return": {
+      "post": {
+        "tags": [
+          "shifts"
+        ],
+        "operationId": "returnReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftReportView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/shifts/{id}/report/reopen": {
       "post": {
         "tags": [
           "shifts"
         ],
         "operationId": "reopenReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftReportView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/shifts/{id}/report/approve": {
+      "post": {
+        "tags": [
+          "shifts"
+        ],
+        "operationId": "approveReport",
         "parameters": [
           {
             "name": "id",
@@ -1938,7 +2020,7 @@
         "tags": [
           "review"
         ],
-        "operationId": "returnReport",
+        "operationId": "returnReport_1",
         "parameters": [
           {
             "name": "shiftId",
@@ -2061,7 +2143,7 @@
         "tags": [
           "monthly-reports"
         ],
-        "operationId": "returnReport_1",
+        "operationId": "returnReport_2",
         "parameters": [
           {
             "name": "id",
@@ -5070,6 +5152,40 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/approver-options": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "operationId": "approverOptions",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApproverOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/available-equipment": {
       "get": {
         "tags": [
@@ -5595,12 +5711,20 @@
             "type": "object",
             "additionalProperties": {}
           },
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "approverId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "version": {
             "type": "integer",
             "format": "int32"
           }
         },
         "required": [
+          "plannedStart",
           "title",
           "version"
         ]
@@ -5644,6 +5768,7 @@
             "enum": [
               "new",
               "active",
+              "review",
               "done",
               "cancelled"
             ]
@@ -5653,6 +5778,23 @@
             "format": "uuid"
           },
           "assigneeName": {
+            "type": "string"
+          },
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "approverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approverName": {
+            "type": "string"
+          },
+          "performerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "performerName": {
             "type": "string"
           },
           "authorId": {
@@ -5747,6 +5889,7 @@
           "openBlockers",
           "projectCode",
           "projectId",
+          "requiresApproval",
           "status",
           "statusCategory",
           "title",
@@ -5822,6 +5965,7 @@
             "type": "string",
             "enum": [
               "active",
+              "review",
               "done",
               "cancelled"
             ]
@@ -5882,6 +6026,7 @@
             "enum": [
               "new",
               "active",
+              "review",
               "done",
               "cancelled"
             ],
@@ -5954,6 +6099,9 @@
               "none",
               "primary_assignment"
             ]
+          },
+          "requiresApproval": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -6023,6 +6171,9 @@
               "primary_assignment"
             ]
           },
+          "requiresApproval": {
+            "type": "boolean"
+          },
           "templateKey": {
             "type": "string"
           },
@@ -6039,6 +6190,7 @@
           "fields",
           "id",
           "name",
+          "requiresApproval",
           "rules",
           "statuses",
           "subjectKind",
@@ -6675,10 +6827,17 @@
             "items": {
               "$ref": "#/components/schemas/ReportTaskOption"
             }
+          },
+          "canApprove": {
+            "type": "boolean"
+          },
+          "approverName": {
+            "type": "string"
           }
         },
         "required": [
           "canAgree",
+          "canApprove",
           "canEdit",
           "canReopen",
           "consumables",
@@ -8320,6 +8479,9 @@
             "type": "object",
             "additionalProperties": {}
           },
+          "comment": {
+            "type": "string"
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -8429,6 +8591,23 @@
           }
         },
         "required": [
+          "version"
+        ]
+      },
+      "ReportReturnRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "comment",
           "version"
         ]
       },
@@ -8587,23 +8766,6 @@
         },
         "required": [
           "reason"
-        ]
-      },
-      "ReportReturnRequest": {
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "comment": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "comment",
-          "version"
         ]
       },
       "ReviewReportView": {
@@ -9142,9 +9304,17 @@
           "attributes": {
             "type": "object",
             "additionalProperties": {}
+          },
+          "requiresApproval": {
+            "type": "boolean"
+          },
+          "approverId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
+          "plannedStart",
           "title",
           "typeId"
         ]
@@ -10364,6 +10534,26 @@
           "assets",
           "scheduleShifts",
           "shifts"
+        ]
+      },
+      "ApproverOption": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "client": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "client",
+          "fullName",
+          "userId"
         ]
       },
       "AvailableEquipmentView": {

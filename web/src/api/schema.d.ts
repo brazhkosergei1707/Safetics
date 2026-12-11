@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/shifts/{id}/report/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["returnReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shifts/{id}/report/reopen": {
         parameters: {
             query?: never;
@@ -462,6 +478,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reopenReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shifts/{id}/report/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -621,7 +653,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["returnReport"];
+        post: operations["returnReport_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -669,7 +701,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["returnReport_1"];
+        post: operations["returnReport_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1732,6 +1764,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/approver-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["approverOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/available-equipment": {
         parameters: {
             query?: never;
@@ -1967,7 +2015,7 @@ export interface components {
             /** Format: uuid */
             assetId?: string;
             /** Format: date */
-            plannedStart?: string;
+            plannedStart: string;
             /** Format: date */
             plannedEnd?: string;
             /** Format: date */
@@ -1975,6 +2023,9 @@ export interface components {
             attributes?: {
                 [key: string]: unknown;
             };
+            requiresApproval?: boolean;
+            /** Format: uuid */
+            approverId?: string;
             /** Format: int32 */
             version: number;
         };
@@ -1993,10 +2044,17 @@ export interface components {
             description?: string;
             status: string;
             /** @enum {string} */
-            statusCategory: "new" | "active" | "done" | "cancelled";
+            statusCategory: "new" | "active" | "review" | "done" | "cancelled";
             /** Format: uuid */
             assigneeId?: string;
             assigneeName?: string;
+            requiresApproval: boolean;
+            /** Format: uuid */
+            approverId?: string;
+            approverName?: string;
+            /** Format: uuid */
+            performerId?: string;
+            performerName?: string;
             /** Format: uuid */
             authorId?: string;
             authorName?: string;
@@ -2056,7 +2114,7 @@ export interface components {
             /** @enum {string} */
             trigger: "created" | "status_category" | "shift_created";
             /** @enum {string} */
-            category?: "active" | "done" | "cancelled";
+            category?: "active" | "review" | "done" | "cancelled";
             /** @enum {string} */
             action?: "create_subtask";
             taskType: string;
@@ -2074,7 +2132,7 @@ export interface components {
                 [key: string]: string;
             };
             /** @enum {string} */
-            category: "new" | "active" | "done" | "cancelled";
+            category: "new" | "active" | "review" | "done" | "cancelled";
             color?: string;
         };
         TaskTypeRequest: {
@@ -2092,6 +2150,7 @@ export interface components {
             rules?: components["schemas"]["TaskRule"][];
             /** @enum {string} */
             autoCreate?: "none" | "primary_assignment";
+            requiresApproval?: boolean;
         };
         TaskTypeView: {
             /** Format: uuid */
@@ -2110,6 +2169,7 @@ export interface components {
             rules: components["schemas"]["TaskRule"][];
             /** @enum {string} */
             autoCreate: "none" | "primary_assignment";
+            requiresApproval: boolean;
             templateKey?: string;
             archived: boolean;
         };
@@ -2300,6 +2360,8 @@ export interface components {
             correction?: components["schemas"]["CorrectionView"];
             canAgree: boolean;
             taskOptions: components["schemas"]["ReportTaskOption"][];
+            canApprove: boolean;
+            approverName?: string;
         };
         TimeEntryView: {
             /** Format: int32 */
@@ -2824,6 +2886,7 @@ export interface components {
             closingValues?: {
                 [key: string]: unknown;
             };
+            comment?: string;
             /** Format: int32 */
             version: number;
         };
@@ -2853,6 +2916,11 @@ export interface components {
         ReportActionRequest: {
             /** Format: int32 */
             version: number;
+        };
+        ReportReturnRequest: {
+            /** Format: int32 */
+            version: number;
+            comment: string;
         };
         ChecklistAnswer: {
             key: string;
@@ -2902,11 +2970,6 @@ export interface components {
         };
         CancelServiceRequest: {
             reason: string;
-        };
-        ReportReturnRequest: {
-            /** Format: int32 */
-            version: number;
-            comment: string;
         };
         ReviewReportView: {
             report: components["schemas"]["ShiftReportView"];
@@ -3066,12 +3129,15 @@ export interface components {
             /** Format: uuid */
             parentId?: string;
             /** Format: date */
-            plannedStart?: string;
+            plannedStart: string;
             /** Format: date */
             plannedEnd?: string;
             attributes?: {
                 [key: string]: unknown;
             };
+            requiresApproval?: boolean;
+            /** Format: uuid */
+            approverId?: string;
         };
         WorkShiftCreateRequest: {
             /** Format: uuid */
@@ -3439,6 +3505,12 @@ export interface components {
             assets: components["schemas"]["BoardAsset"][];
             scheduleShifts: components["schemas"]["Shift"][];
             shifts: components["schemas"]["WorkShiftView"][];
+        };
+        ApproverOption: {
+            /** Format: uuid */
+            userId: string;
+            fullName: string;
+            client: boolean;
         };
         AvailableEquipmentView: {
             /** Format: uuid */
@@ -4544,7 +4616,59 @@ export interface operations {
             };
         };
     };
+    returnReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShiftReportView"];
+                };
+            };
+        };
+    };
     reopenReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShiftReportView"];
+                };
+            };
+        };
+    };
+    approveReport: {
         parameters: {
             query?: never;
             header?: never;
@@ -4830,7 +4954,7 @@ export interface operations {
             };
         };
     };
-    returnReport: {
+    returnReport_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4908,7 +5032,7 @@ export interface operations {
             };
         };
     };
-    returnReport_1: {
+    returnReport_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -6883,6 +7007,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MonthView"];
+                };
+            };
+        };
+    };
+    approverOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApproverOption"][];
                 };
             };
         };
