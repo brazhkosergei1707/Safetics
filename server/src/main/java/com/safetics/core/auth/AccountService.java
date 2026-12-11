@@ -29,6 +29,11 @@ import com.safetics.core.web.ApiException;
 @Service
 public class AccountService {
 
+    /*
+     * Набори нижче — коди системних ролей. Роль компанії (копія системної або власна) порівнюється за
+     * base_code — «на основі якої системної ролі».
+     */
+
     /** Ролі порталу замовника: видаються лише контактним особам замовника. */
     public static final Set<String> PORTAL_ROLES = Set.of("client_rep", "client_manager");
 
@@ -52,7 +57,15 @@ public class AccountService {
     public record Granted(UUID userId, boolean newAccount) {
     }
 
-    private record Membership(UUID id, String roleCode, String status) {
+    /** Роль поточної компанії: code — код у компанії, baseCode — системна роль, на основі якої вона. */
+    public record RoleRef(UUID id, String code, String baseCode) {
+    }
+
+    /** Дозволи, яких адмін свідомо не має (облік людей, дії замовника), але може видати ролі. */
+    public static final Set<String> ADMIN_GRANTABLE_WITHOUT_OWN = Set.of("personnel.manage", "report.review",
+            "monthly_report.approve");
+
+    private record Membership(UUID id, String baseCode, String status) {
     }
 
     private record UserRow(UUID id, String status) {
@@ -77,9 +90,8 @@ public class AccountService {
         if (phone.length() < 8) {
             throw ApiException.validation("phone", "invalid_format");
         }
-        UUID roleId = db.sql("select id from role where code = ? and company_id is null")
-                .param(roleCode).query(UUID.class).optional()
-                .orElseThrow(() -> ApiException.validation("role", "invalid_option"));
+        RoleRef role = companyRole(roleCode).orElseThrow(() -> ApiException.validation("role", "invalid_option"));
+        UUID roleId = role.id();
 
         Optional<UserRow> existing = db.sql("select id, status from app_user where phone = ?")
                 .param(phone)
@@ -103,12 +115,12 @@ public class AccountService {
         }
 
         Optional<Membership> membership = db.sql("""
-                        select m.id, r.code, m.status
+                        select m.id, r.base_code, m.status
                         from membership m join role r on r.id = m.role_id
                         where m.company_id = ? and m.user_id = ?
                         """)
                 .params(companyId, userId)
-                .query((rs, n) -> new Membership(rs.getObject("id", UUID.class), rs.getString("code"),
+                .query((rs, n) -> new Membership(rs.getObject("id", UUID.class), rs.getString("base_code"),
                         rs.getString("status")))
                 .optional();
 
@@ -118,7 +130,7 @@ public class AccountService {
         } else if (linkActiveMember && "active".equals(membership.get().status())) {
             return new Granted(userId, false);
         } else if ("disabled".equals(membership.get().status())
-                && PORTAL_ROLES.contains(membership.get().roleCode()) == PORTAL_ROLES.contains(roleCode)) {
+                && PORTAL_ROLES.contains(membership.get().baseCode()) == PORTAL_ROLES.contains(role.baseCode())) {
             // Колишній вхід (портал → портал, працівник → працівник) відновлюється з новою роллю
             db.sql("update membership set role_id = ?, status = 'active' where id = ?")
                     .params(roleId, membership.get().id()).update();
@@ -138,25 +150,49 @@ public class AccountService {
                 .params(userId, companyId).update();
     }
 
+    /** Роль поточної компанії за кодом. */
+    public Optional<RoleRef> companyRole(String code) {
+        return db.sql("select id, code, base_code from role where company_id = ? and code = ?")
+                .params(TenantContext.requireCompanyId(), code)
+                .query((rs, n) -> new RoleRef(rs.getObject("id", UUID.class), rs.getString("code"),
+                        rs.getString("base_code")))
+                .optional();
+    }
+
     /**
      * Правило «не більше прав, ніж маєш сам»: усі дозволи ролі мають бути в поточного користувача
-     * (з його токена). Інакше 403 role_exceeds_own. Виняток: адміну не потрібен personnel.manage.
+     * (з його токена). Інакше 403 role_exceeds_own.
      */
     public void requireNotMoreThanOwn(String roleCode) {
-        Set<String> own = currentPermissions();
         List<String> rolePermissions = db.sql("""
                         select rp.permission_code
                         from role r join role_permission rp on rp.role_id = r.id
-                        where r.code = ? and r.company_id is null
+                        where r.code = ? and r.company_id = ?
                         """)
-                .param(roleCode).query(String.class).list();
-        // Адмін (staff.manage) видає будь-яку офісну роль: керування виконавцями — обов'язок менеджерів, а не більші права
-        if (own.contains("staff.manage")) {
-            rolePermissions = rolePermissions.stream().filter(code -> !"personnel.manage".equals(code)).toList();
-        }
-        if (!own.containsAll(rolePermissions)) {
+                .params(roleCode, TenantContext.requireCompanyId()).query(String.class).list();
+        if (!canGrant(rolePermissions)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "role_exceeds_own", Map.of());
         }
+    }
+
+    /**
+     * Чи може поточний користувач видати ці дозволи: усі є в нього самого. Адмін (staff.manage)
+     * видає й ті, яких свідомо не має ({@link #ADMIN_GRANTABLE_WITHOUT_OWN}).
+     */
+    public static boolean canGrant(java.util.Collection<String> permissions) {
+        Set<String> own = currentPermissions();
+        boolean admin = own.contains("staff.manage");
+        return permissions.stream()
+                .allMatch(code -> own.contains(code) || (admin && ADMIN_GRANTABLE_WITHOUT_OWN.contains(code)));
+    }
+
+    /** Системна роль (base_code), на основі якої роль користувача в поточній компанії, якщо членство активне. */
+    public Optional<String> activeBaseRoleOf(UUID userId) {
+        return db.sql("""
+                        select r.base_code from membership m join role r on r.id = m.role_id
+                        where m.company_id = ? and m.user_id = ? and m.status = 'active'
+                        """)
+                .params(TenantContext.requireCompanyId(), userId).query(String.class).optional();
     }
 
     /** Код ролі користувача в поточній компанії, якщо членство активне. */

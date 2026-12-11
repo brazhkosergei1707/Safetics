@@ -90,11 +90,11 @@ export function useArchivePersonnel() {
 export function useGrantLogin() {
   const invalidate = useInvalidate('personnel', 'members', 'project-access')
   return useMutation({
-    mutationFn: ({ id, password }: { id: string; password?: string }) =>
+    mutationFn: ({ id, password, role }: { id: string; password?: string; role?: string }) =>
       unwrap(
         api.POST('/api/v1/personnel/{id}/login', {
           params: { path: { id } },
-          body: { password: password || undefined },
+          body: { password: password || undefined, role: role || undefined },
         }),
       ),
     onSuccess: invalidate,

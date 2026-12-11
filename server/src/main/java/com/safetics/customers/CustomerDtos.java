@@ -5,7 +5,6 @@ import java.util.UUID;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 
 /** Запити й відповіді API замовників і контактних осіб. Поля без @NotNull можуть бути null. */
 public final class CustomerDtos {
@@ -45,7 +44,7 @@ public final class CustomerDtos {
             String jobTitle,
             String phone,
             String email,
-            @Schema(allowableValues = {"client_rep", "client_manager"}) String portalRole,
+            String portalRole,
             @NotNull int version,
             @NotNull boolean archived) {
     }
@@ -63,7 +62,7 @@ public final class CustomerDtos {
      * облікового запису з цим телефоном ще немає (інакше людина входить своїм паролем).
      */
     public record PortalAccessRequest(
-            @NotBlank @Schema(allowableValues = {"client_rep", "client_manager"}) String role,
+            @NotBlank String role,
             String password) {
     }
 

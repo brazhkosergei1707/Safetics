@@ -179,7 +179,7 @@ public class TaskWorkflow {
                                  join role r on r.id = m.role_id
                                  join app_user u on u.id = m.user_id
                         where m.company_id = app_company_id() and m.status = 'active'
-                          and r.code not in ('client_rep', 'client_manager')
+                          and r.base_code not in ('client_rep', 'client_manager')
                           and (exists (select 1 from role_permission rp
                                        where rp.role_id = m.role_id and rp.permission_code = 'project.access_all')
                                or exists (select 1 from project_access pa where pa.project_id = :project and pa.user_id = m.user_id))
@@ -190,7 +190,7 @@ public class TaskWorkflow {
                                  join membership m on m.company_id = cc.company_id and m.user_id = cc.user_id
                                  join role r on r.id = m.role_id
                                  join app_user u on u.id = cc.user_id
-                        where p.id = :project and cc.archived_at is null and m.status = 'active' and r.code = 'client_rep'
+                        where p.id = :project and cc.archived_at is null and m.status = 'active' and r.base_code = 'client_rep'
                         order by client, full_name
                         """)
                 .param("project", projectId)
@@ -1157,7 +1157,7 @@ public class TaskWorkflow {
                                      join membership m on m.company_id = cc.company_id and m.user_id = cc.user_id
                                      join role r on r.id = m.role_id
                             where p.id = :project and cc.user_id = :user and cc.archived_at is null
-                              and m.status = 'active' and r.code = 'client_rep')
+                              and m.status = 'active' and r.base_code = 'client_rep')
                         """)
                 .param("project", project.id()).param("user", approverId).query(Boolean.class).single());
         if (Boolean.TRUE.equals(client)) {
@@ -1173,7 +1173,7 @@ public class TaskWorkflow {
     /** Погоджувач задачі — працівник підрядника (не портал замовника). Порожньо, якщо погоджувача немає. */
     public Optional<Boolean> approverIsContractor(UUID taskId) {
         return asSystem(() -> db.sql("""
-                        select r.code not in ('client_rep', 'client_manager')
+                        select r.base_code not in ('client_rep', 'client_manager')
                         from task t
                                  join membership m on m.company_id = t.company_id and m.user_id = t.approver_id
                                  join role r on r.id = m.role_id
@@ -1339,7 +1339,7 @@ public class TaskWorkflow {
                             where m.company_id = app_company_id()
                               and m.user_id = :user
                               and m.status = 'active'
-                              and r.code not in ('client_rep', 'client_manager')
+                              and r.base_code not in ('client_rep', 'client_manager')
                               and (exists (select 1 from role_permission rp
                                            where rp.role_id = m.role_id and rp.permission_code = 'project.access_all')
                                    or exists (select 1 from project_access pa

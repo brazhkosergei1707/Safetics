@@ -253,7 +253,7 @@ public class ProjectService {
         }
         Boolean ok = db.sql("""
                         select exists (select 1
-                                       from membership m join role r on r.id = m.role_id and r.code = 'manager'
+                                       from membership m join role r on r.id = m.role_id and r.base_code = 'manager'
                                        where m.company_id = ? and m.user_id = ? and m.status = 'active')
                         """)
                 .params(TenantContext.requireCompanyId(), managerId).query(Boolean.class).single();

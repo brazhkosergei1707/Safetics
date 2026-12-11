@@ -15,7 +15,7 @@ export function CustomersPage() {
   const customers = useCustomers({ q: query, includeArchived })
   const canEdit = hasPermission(session, 'client.edit')
   // Створювати й архівувати замовників — головний менеджер і вище (client.view_all)
-  const canCreate = canEdit && hasPermission(session, 'client.view_all')
+  const canCreate = hasPermission(session, 'client.create')
 
   return (
     <>

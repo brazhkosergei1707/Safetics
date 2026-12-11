@@ -194,15 +194,20 @@ public class PersonnelService {
         if (person.loginRole() != null) {
             throw ApiException.conflict("already_has_access");
         }
-        // Вхід виконавця — завжди роль «Виконавець»; інші ролі дає адмін на екрані «Користувачі»
-        accounts.requireNotMoreThanOwn(WORKER_ROLE);
+        // Вхід виконавця — роль «Виконавець» або власна роль компанії на її основі; офісні ролі дає адмін
+        String role = request.role() == null || request.role().isBlank() ? WORKER_ROLE : request.role();
+        boolean workerRole = accounts.companyRole(role).map(r -> WORKER_ROLE.equals(r.baseCode())).orElse(false);
+        if (!workerRole) {
+            throw ApiException.validation("role", "invalid_option");
+        }
+        accounts.requireNotMoreThanOwn(role);
         if (person.phone() == null) {
             throw ApiException.validation("phone", "required");
         }
         AccountService.Granted granted = accounts.grant(person.phone(), person.fullName(), request.password(),
-                WORKER_ROLE, true);
+                role, true);
         Optional<String> actualRole = accounts.activeRoleOf(granted.userId());
-        if (actualRole.isPresent() && AccountService.PORTAL_ROLES.contains(actualRole.get())) {
+        if (accounts.activeBaseRoleOf(granted.userId()).map(AccountService.PORTAL_ROLES::contains).orElse(false)) {
             throw ApiException.conflict("already_member");
         }
         db.sql("update personnel set user_id = ?, version = version + 1, updated_at = now() where id = ?")
@@ -217,7 +222,7 @@ public class PersonnelService {
                         """)
                 .params(granted.userId(), currentUserId(), id).update();
         audit.record("personnel", id, "grant_login",
-                Map.of("role", actualRole.orElse(WORKER_ROLE), "userId", granted.userId(), "newAccount", granted.newAccount()));
+                Map.of("role", actualRole.orElse(role), "userId", granted.userId(), "newAccount", granted.newAccount()));
         return new PersonnelLoginResponse(get(id), granted.newAccount());
     }
 

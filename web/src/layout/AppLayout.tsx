@@ -22,11 +22,13 @@ import { AlertsBell } from './AlertsBell'
 import { hasPermission, useLogout, useSession, useSwitchCompany } from '../api/auth'
 import { LANGUAGES } from '../i18n'
 import { localized } from '../i18n/localized'
+import { useRoleLabel } from '../api/roles'
 
 const { Header, Sider, Content } = Layout
 
 export function AppLayout() {
   const { t, i18n } = useTranslation()
+  const roleLabel = useRoleLabel()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const { data: session } = useSession()
@@ -100,7 +102,7 @@ export function AppLayout() {
               <Typography.Text>{session?.user.fullName}</Typography.Text>
               <Typography.Text type="secondary" style={{ fontSize: 12 }} data-testid="header-role">
                 {[
-                  session?.company?.role ? t(`roles.${session.company.role}`, { defaultValue: session.company.role }) : null,
+                  session?.company?.role ? roleLabel(session.company.role) : null,
                   session?.position ? localized(session.position, i18n.language) : null,
                   session?.platformAdmin ? t('platform.platformAdmin') : null,
                 ]

@@ -26,7 +26,7 @@ import com.safetics.monthly.MonthlyDtos.MonthlyReturnRequest;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Місячний звіт: підрядник (перегляд — task.view, дії — project.manage у сервісі) і портал
+ * Місячний звіт: підрядник (перегляд — task.view, дії — monthly_report.manage) і портал
  * замовника (перегляд — ролі порталу, затвердження / повернення — monthly_report.approve).
  */
 @RestController
@@ -47,27 +47,27 @@ public class MonthlyReportController {
     }
 
     @PostMapping("/projects/{projectId}/months/{month}/generate")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('monthly_report.manage')")
     public MonthlyReportView generate(@PathVariable("projectId") UUID projectId, @PathVariable("month") String month) {
         return monthly.generate(projectId, parse(month));
     }
 
     @PostMapping("/projects/{projectId}/months/{month}/inclusions")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('monthly_report.manage')")
     public MonthView include(@PathVariable("projectId") UUID projectId, @PathVariable("month") String month,
                              @Valid @RequestBody InclusionRequest request) {
         return monthly.include(projectId, parse(month), request.shiftId(), request.included());
     }
 
     @PostMapping("/projects/{projectId}/months/{month}/adjustments")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('monthly_report.manage')")
     public MonthView addAdjustment(@PathVariable("projectId") UUID projectId, @PathVariable("month") String month,
                                    @Valid @RequestBody AdjustmentRequest request) {
         return monthly.addAdjustment(projectId, parse(month), request);
     }
 
     @DeleteMapping("/projects/{projectId}/months/{month}/adjustments/{adjustmentId}")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('monthly_report.manage')")
     public MonthView deleteAdjustment(@PathVariable("projectId") UUID projectId, @PathVariable("month") String month,
                                       @PathVariable("adjustmentId") UUID adjustmentId) {
         return monthly.deleteAdjustment(projectId, parse(month), adjustmentId);
@@ -80,7 +80,7 @@ public class MonthlyReportController {
     }
 
     @PostMapping("/monthly-reports/{id}/send")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('monthly_report.manage')")
     public MonthlyReportView send(@PathVariable("id") UUID id) {
         return monthly.send(id);
     }

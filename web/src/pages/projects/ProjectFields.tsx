@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { hasPermission, useSession } from '../../api/auth'
 import { useCustomers } from '../../api/customers'
 import { useMembers } from '../../api/projects'
+import { useRoleLabel } from '../../api/roles'
 
 /** Часові пояси IANA з браузера + UTC. */
 function timeZones(): string[] {
@@ -14,13 +15,14 @@ function timeZones(): string[] {
 /** Спільні поля проєкту для створення й редагування. Дати — dayjs (перетворює власник форми). */
 export function ProjectFields() {
   const { t } = useTranslation()
+  const roleLabel = useRoleLabel()
   const { data: session } = useSession()
   const customers = useCustomers({}, hasPermission(session, 'client.view'))
   // Відповідального менеджера призначає той, хто створює проєкти
   const assignsManager = hasPermission(session, 'project.create')
   const members = useMembers(assignsManager)
   const managers = (members.data ?? []).filter(
-    (m) => !m.portal && m.status === 'active' && m.role === 'manager',
+    (m) => !m.portal && m.status === 'active' && m.baseRole === 'manager',
   )
   const zones = useMemo(() => timeZones(), [])
   const required = [{ required: true, message: t('validation.required') }]
@@ -47,7 +49,7 @@ export function ProjectFields() {
             allowClear
             showSearch={{ optionFilterProp: 'label' }}
             loading={members.isPending}
-            options={managers.map((m) => ({ value: m.userId, label: `${m.fullName} · ${t(`roles.${m.role}`)}` }))}
+            options={managers.map((m) => ({ value: m.userId, label: `${m.fullName} · ${roleLabel(m.role)}` }))}
           />
         </Form.Item>
       )}

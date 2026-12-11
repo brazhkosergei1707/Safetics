@@ -121,20 +121,20 @@ public class ProjectController {
     // ---------------------------------------------------------------- доступ
 
     @GetMapping("/{id}/access")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.access')")
     public List<ProjectAccessView> access(@PathVariable("id") UUID id) {
         return access.list(id);
     }
 
     @PostMapping("/{id}/access")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.access')")
     public List<ProjectAccessView> grantAccess(@PathVariable("id") UUID id,
                                                @Valid @RequestBody GrantAccessRequest request) {
         return access.grant(id, request.userId());
     }
 
     @DeleteMapping("/{id}/access/{userId}")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.access')")
     public List<ProjectAccessView> revokeAccess(@PathVariable("id") UUID id, @PathVariable("userId") UUID userId) {
         return access.revoke(id, userId);
     }
@@ -148,14 +148,14 @@ public class ProjectController {
 
     @PostMapping("/{id}/personnel-assignments")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.assign')")
     public PersonnelAssignmentView assignPersonnel(@PathVariable("id") UUID id,
                                                    @Valid @RequestBody PersonnelAssignmentRequest request) {
         return assignments.assignPersonnel(id, request);
     }
 
     @PutMapping("/{id}/personnel-assignments/{assignmentId}")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.assign')")
     public PersonnelAssignmentView updatePersonnelAssignment(@PathVariable("id") UUID id,
                                                              @PathVariable("assignmentId") UUID assignmentId,
                                                              @Valid @RequestBody PersonnelAssignmentUpdateRequest request) {
@@ -164,13 +164,13 @@ public class ProjectController {
 
     @DeleteMapping("/{id}/personnel-assignments/{assignmentId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.assign')")
     public void deletePersonnelAssignment(@PathVariable("id") UUID id, @PathVariable("assignmentId") UUID assignmentId) {
         assignments.deletePersonnelAssignment(id, assignmentId);
     }
 
     /**
-     * Нова людина без входу + призначення. Менеджер (project.manage і personnel.manage) — будь-яка
+     * Нова людина без входу + призначення. Менеджер (project.assign і personnel.manage) — будь-яка
      * посада; супервайзер проєкту — лише посади «може додавати супервайзер».
      */
     @PostMapping("/{id}/crew")
@@ -179,7 +179,7 @@ public class ProjectController {
                                                  @Valid @RequestBody CrewMemberRequest request,
                                                  Authentication authentication) {
         boolean canManage = authentication.getAuthorities().stream().map(a -> a.getAuthority())
-                .filter(a -> a.equals("project.manage") || a.equals("personnel.manage")).distinct().count() == 2;
+                .filter(a -> a.equals("project.assign") || a.equals("personnel.manage")).distinct().count() == 2;
         return assignments.addCrewMember(id, request, canManage);
     }
 
@@ -192,7 +192,7 @@ public class ProjectController {
 
     /** Обладнання для вибору: вільне чи зайняте на дати (за замовчуванням — з сьогодні, безстроково). */
     @GetMapping("/{id}/available-equipment")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.assign')")
     public List<AvailableEquipmentView> availableEquipment(
             @PathVariable("id") UUID id,
             @RequestParam(name = "startDate", required = false) java.time.LocalDate startDate,
@@ -202,14 +202,14 @@ public class ProjectController {
 
     @PostMapping("/{id}/equipment-assignments")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.assign')")
     public EquipmentAssignmentView assignEquipment(@PathVariable("id") UUID id,
                                                    @Valid @RequestBody EquipmentAssignmentRequest request) {
         return assignments.assignEquipment(id, request);
     }
 
     @PutMapping("/{id}/equipment-assignments/{assignmentId}")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.assign')")
     public EquipmentAssignmentView updateEquipmentAssignment(@PathVariable("id") UUID id,
                                                              @PathVariable("assignmentId") UUID assignmentId,
                                                              @Valid @RequestBody AssignmentDatesRequest request) {
@@ -218,7 +218,7 @@ public class ProjectController {
 
     @DeleteMapping("/{id}/equipment-assignments/{assignmentId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('project.assign')")
     public void deleteEquipmentAssignment(@PathVariable("id") UUID id, @PathVariable("assignmentId") UUID assignmentId) {
         assignments.deleteEquipmentAssignment(id, assignmentId);
     }

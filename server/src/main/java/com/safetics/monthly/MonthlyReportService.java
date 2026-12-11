@@ -92,7 +92,7 @@ public class MonthlyReportService {
                         rs.getString("code") + " · " + rs.getObject("shift_date", LocalDate.class) + " · " + rs.getString("shift_name")))
                 .list());
         return new MonthView(project.id(), first, closes.isClosed(projectId, first), asSystem(() -> compute(projectId, month)),
-                versions(projectId, first), hasAuthority("project.manage"), correctable);
+                versions(projectId, first), hasAuthority("monthly_report.manage"), correctable);
     }
 
     /** Нова версія зі знімком поточних даних; попередня чернетка — «замінено». */
@@ -140,7 +140,7 @@ public class MonthlyReportService {
                         select distinct c.user_id
                         from customer_contact c
                                  join membership m on m.company_id = c.company_id and m.user_id = c.user_id and m.status = 'active'
-                                 join role r on r.id = m.role_id and r.code = 'client_manager'
+                                 join role r on r.id = m.role_id and r.base_code = 'client_manager'
                         where c.customer_id = ? and c.user_id is not null
                         """).param(project.customerId()).query(UUID.class).list());
         alerts.notifyUsers(project.id(), "monthly_sent", label(report) + " — v" + report.version(), null, clientManagers);
@@ -489,7 +489,7 @@ public class MonthlyReportService {
 
     private ProjectView requireManage(UUID projectId) {
         ProjectView project = projects.get(projectId);
-        if (!hasAuthority("project.manage")) {
+        if (!hasAuthority("monthly_report.manage")) {
             throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "forbidden", Map.of());
         }
         return project;

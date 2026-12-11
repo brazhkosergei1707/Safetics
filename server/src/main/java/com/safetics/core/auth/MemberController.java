@@ -31,6 +31,7 @@ public class MemberController {
             @NotNull String fullName,
             @NotNull String phone,
             @NotNull String role,
+            @NotNull String baseRole,
             @NotNull String status,
             @NotNull boolean portal,
             @NotNull boolean allProjects) {
@@ -43,10 +44,10 @@ public class MemberController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('project.manage') or hasAuthority('staff.manage')")
+    @PreAuthorize("hasAuthority('project.manage') or hasAuthority('project.access') or hasAuthority('staff.manage')")
     public List<MemberView> list() {
         return db.sql("""
-                        select u.id, u.full_name, u.phone, r.code as role, m.status,
+                        select u.id, u.full_name, u.phone, r.code as role, r.base_code, m.status,
                                exists (select 1 from role_permission rp
                                        where rp.role_id = m.role_id and rp.permission_code = 'project.access_all') as all_projects
                         from membership m
@@ -60,8 +61,9 @@ public class MemberController {
                         rs.getString("full_name"),
                         rs.getString("phone"),
                         rs.getString("role"),
+                        rs.getString("base_code"),
                         rs.getString("status"),
-                        AccountService.PORTAL_ROLES.contains(rs.getString("role")),
+                        AccountService.PORTAL_ROLES.contains(rs.getString("base_code")),
                         rs.getBoolean("all_projects")))
                 .list();
     }

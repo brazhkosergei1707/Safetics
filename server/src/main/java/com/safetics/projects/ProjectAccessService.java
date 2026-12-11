@@ -60,12 +60,12 @@ public class ProjectAccessService {
     public List<ProjectAccessView> grant(UUID projectId, UUID userId) {
         projects.get(projectId);
         Member member = db.sql("""
-                        select r.code, m.status
+                        select r.base_code, m.status
                         from membership m join role r on r.id = m.role_id
                         where m.company_id = app_company_id() and m.user_id = ?
                         """)
                 .param(userId)
-                .query((rs, n) -> new Member(rs.getString("code"), rs.getString("status")))
+                .query((rs, n) -> new Member(rs.getString("base_code"), rs.getString("status")))
                 .optional()
                 .orElseThrow(() -> ApiException.validation("userId", "not_member"));
         if (!"active".equals(member.status())) {

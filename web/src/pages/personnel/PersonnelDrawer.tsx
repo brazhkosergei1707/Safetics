@@ -17,6 +17,7 @@ import {
   useSavePersonnel,
 } from '../../api/personnel'
 import { formatPeriod, useProjects } from '../../api/projects'
+import { useRoleLabel, useRoleNames } from '../../api/roles'
 import { localized } from '../../i18n/localized'
 
 interface Props {
@@ -28,6 +29,7 @@ interface Props {
 
 export function PersonnelDrawer({ open, person, onClose }: Props) {
   const { t, i18n } = useTranslation()
+  const roleLabel = useRoleLabel()
   const { message } = App.useApp()
   const [form] = Form.useForm<PersonnelRequest>()
   const save = useSavePersonnel()
@@ -128,7 +130,7 @@ export function PersonnelDrawer({ open, person, onClose }: Props) {
           {person.loginRole ? (
             <Flex gap={8} align="center" justify="space-between">
               <Tag icon={<KeyOutlined />} color="blue">
-                {t(`roles.${person.loginRole}`, { defaultValue: person.loginRole })}
+                {roleLabel(person.loginRole)}
               </Tag>
               <Popconfirm
                 title={t('personnel.revokeLoginConfirm')}
@@ -173,6 +175,7 @@ export function PersonnelDrawer({ open, person, onClose }: Props) {
 }
 
 interface LoginValues {
+  role?: string
   password?: string
 }
 
@@ -181,6 +184,9 @@ function LoginModal({ person, onClose }: { person?: Personnel; onClose: () => vo
   const { message } = App.useApp()
   const [form] = Form.useForm<LoginValues>()
   const grant = useGrantLogin()
+  const roleLabel = useRoleLabel()
+  // «Виконавець» і власні ролі компанії на його основі
+  const workerRoles = (useRoleNames(!!person).data ?? []).filter((r) => r.baseCode === 'worker')
 
   const onFinish = (values: LoginValues) => {
     if (!person) return
@@ -210,10 +216,16 @@ function LoginModal({ person, onClose }: { person?: Personnel; onClose: () => vo
       destroyOnHidden
     >
       <Typography.Paragraph type="secondary">{t('personnel.loginHint', { phone: person?.phone ?? '—' })}</Typography.Paragraph>
-      <Form<LoginValues> name="login" form={form} layout="vertical" onFinish={onFinish}>
-        <Form.Item label={t('session.role')}>
-          <Typography.Text>{t('roles.worker')}</Typography.Text>
-        </Form.Item>
+      <Form<LoginValues> name="login" form={form} layout="vertical" onFinish={onFinish} initialValues={{ role: 'worker' }}>
+        {workerRoles.length > 1 ? (
+          <Form.Item name="role" label={t('session.role')}>
+            <Select options={workerRoles.map((r) => ({ value: r.code, label: r.custom ? r.name : roleLabel(r.code) }))} />
+          </Form.Item>
+        ) : (
+          <Form.Item label={t('session.role')}>
+            <Typography.Text>{t('roles.worker')}</Typography.Text>
+          </Form.Item>
+        )}
         <Form.Item name="password" label={t('customers.initialPassword')} extra={t('customers.initialPasswordHint')}>
           <Input.Password autoComplete="new-password" />
         </Form.Item>

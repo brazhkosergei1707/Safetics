@@ -394,6 +394,69 @@
         }
       }
     },
+    "/api/v1/roles/{id}": {
+      "put": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "update_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}": {
       "get": {
         "tags": [
@@ -428,7 +491,7 @@
         "tags": [
           "projects"
         ],
-        "operationId": "update_2",
+        "operationId": "update_3",
         "parameters": [
           {
             "name": "id",
@@ -672,7 +735,7 @@
         "tags": [
           "plans"
         ],
-        "operationId": "update_3",
+        "operationId": "update_4",
         "parameters": [
           {
             "name": "id",
@@ -711,7 +774,7 @@
         "tags": [
           "plans"
         ],
-        "operationId": "delete",
+        "operationId": "delete_1",
         "parameters": [
           {
             "name": "id",
@@ -764,7 +827,7 @@
         "tags": [
           "personnel"
         ],
-        "operationId": "update_4",
+        "operationId": "update_5",
         "parameters": [
           {
             "name": "id",
@@ -834,7 +897,7 @@
         "tags": [
           "customers"
         ],
-        "operationId": "update_5",
+        "operationId": "update_6",
         "parameters": [
           {
             "name": "id",
@@ -986,7 +1049,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "update_6",
+        "operationId": "update_7",
         "parameters": [
           {
             "name": "id",
@@ -1056,7 +1119,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "update_7",
+        "operationId": "update_8",
         "parameters": [
           {
             "name": "id",
@@ -1095,7 +1158,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "delete_1",
+        "operationId": "delete_2",
         "parameters": [
           {
             "name": "id",
@@ -2078,6 +2141,57 @@
         }
       }
     },
+    "/api/v1/roles": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "list_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoleView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/review/reports/{shiftId}/return": {
       "post": {
         "tags": [
@@ -2278,7 +2392,7 @@
         "tags": [
           "projects"
         ],
-        "operationId": "list_1",
+        "operationId": "list_2",
         "parameters": [
           {
             "name": "status",
@@ -2326,7 +2440,7 @@
         "tags": [
           "projects"
         ],
-        "operationId": "create",
+        "operationId": "create_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2356,7 +2470,7 @@
         "tags": [
           "tasks"
         ],
-        "operationId": "list_2",
+        "operationId": "list_3",
         "parameters": [
           {
             "name": "projectId",
@@ -2423,7 +2537,7 @@
         "tags": [
           "tasks"
         ],
-        "operationId": "create_1",
+        "operationId": "create_2",
         "parameters": [
           {
             "name": "projectId",
@@ -2464,7 +2578,7 @@
         "tags": [
           "shifts"
         ],
-        "operationId": "create_2",
+        "operationId": "create_3",
         "parameters": [
           {
             "name": "projectId",
@@ -2546,7 +2660,7 @@
         "tags": [
           "services"
         ],
-        "operationId": "list_3",
+        "operationId": "list_4",
         "parameters": [
           {
             "name": "projectId",
@@ -2595,7 +2709,7 @@
         "tags": [
           "services"
         ],
-        "operationId": "create_3",
+        "operationId": "create_4",
         "parameters": [
           {
             "name": "projectId",
@@ -2683,7 +2797,7 @@
         "tags": [
           "plans"
         ],
-        "operationId": "create_4",
+        "operationId": "create_5",
         "parameters": [
           {
             "name": "projectId",
@@ -3483,7 +3597,7 @@
         "tags": [
           "platform"
         ],
-        "operationId": "create_5",
+        "operationId": "create_6",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3575,7 +3689,7 @@
         "tags": [
           "personnel"
         ],
-        "operationId": "list_4",
+        "operationId": "list_5",
         "parameters": [
           {
             "name": "q",
@@ -3624,7 +3738,7 @@
         "tags": [
           "personnel"
         ],
-        "operationId": "create_6",
+        "operationId": "create_7",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3817,7 +3931,7 @@
         "tags": [
           "customers"
         ],
-        "operationId": "list_5",
+        "operationId": "list_6",
         "parameters": [
           {
             "name": "q",
@@ -3857,7 +3971,7 @@
         "tags": [
           "customers"
         ],
-        "operationId": "create_7",
+        "operationId": "create_8",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4445,7 +4559,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "list_6",
+        "operationId": "list_7",
         "parameters": [
           {
             "name": "typeId",
@@ -4528,7 +4642,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "create_8",
+        "operationId": "create_9",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4620,7 +4734,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "list_7",
+        "operationId": "list_8",
         "parameters": [
           {
             "name": "includeArchived",
@@ -4652,7 +4766,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "create_9",
+        "operationId": "create_10",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5094,12 +5208,35 @@
         }
       }
     },
+    "/api/v1/role-names": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "names",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoleNameView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/review/reports": {
       "get": {
         "tags": [
           "review"
         ],
-        "operationId": "list_8",
+        "operationId": "list_9",
         "parameters": [
           {
             "name": "projectId",
@@ -5556,6 +5693,29 @@
         }
       }
     },
+    "/api/v1/permissions": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "permissions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PermissionView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/monthly-reports/{id}": {
       "get": {
         "tags": [
@@ -5592,7 +5752,7 @@
         "tags": [
           "members"
         ],
-        "operationId": "list_9",
+        "operationId": "list_10",
         "responses": {
           "200": {
             "description": "OK",
@@ -7680,6 +7840,92 @@
           "taskTypeId"
         ]
       },
+      "RoleRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "baseCode": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "permissions"
+        ]
+      },
+      "RoleMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fullName",
+          "status",
+          "userId"
+        ]
+      },
+      "RoleView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseCode": {
+            "type": "string"
+          },
+          "custom": {
+            "type": "boolean"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleMember"
+            }
+          }
+        },
+        "required": [
+          "baseCode",
+          "code",
+          "custom",
+          "editable",
+          "id",
+          "members",
+          "name",
+          "permissions"
+        ]
+      },
       "ProjectUpdateRequest": {
         "type": "object",
         "properties": {
@@ -8426,11 +8672,7 @@
             "type": "string"
           },
           "portalRole": {
-            "type": "string",
-            "enum": [
-              "client_rep",
-              "client_manager"
-            ]
+            "type": "string"
           },
           "version": {
             "type": "integer",
@@ -10297,6 +10539,9 @@
         "properties": {
           "password": {
             "type": "string"
+          },
+          "role": {
+            "type": "string"
           }
         }
       },
@@ -10320,10 +10565,6 @@
         "properties": {
           "role": {
             "type": "string",
-            "enum": [
-              "client_rep",
-              "client_manager"
-            ],
             "minLength": 1
           },
           "password": {
@@ -10611,6 +10852,29 @@
           "action",
           "createdAt",
           "id"
+        ]
+      },
+      "RoleNameView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "baseCode": {
+            "type": "string"
+          },
+          "custom": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "baseCode",
+          "code",
+          "custom",
+          "name"
         ]
       },
       "ReviewListItem": {
@@ -11248,6 +11512,34 @@
           "name"
         ]
       },
+      "PermissionView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "staff",
+              "portal",
+              "both"
+            ]
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "description",
+          "group",
+          "scope"
+        ]
+      },
       "MemberView": {
         "type": "object",
         "properties": {
@@ -11264,6 +11556,9 @@
           "role": {
             "type": "string"
           },
+          "baseRole": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
@@ -11276,6 +11571,7 @@
         },
         "required": [
           "allProjects",
+          "baseRole",
           "fullName",
           "phone",
           "portal",

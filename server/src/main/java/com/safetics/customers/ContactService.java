@@ -151,7 +151,7 @@ public class ContactService {
         if (contact.archived()) {
             throw ApiException.conflict("contact_archived");
         }
-        if (!AccountService.PORTAL_ROLES.contains(request.role())) {
+        if (!accounts.companyRole(request.role()).map(r -> AccountService.PORTAL_ROLES.contains(r.baseCode())).orElse(false)) {
             throw ApiException.validation("role", "invalid_option");
         }
         if (linkedUser(id).isPresent()) {

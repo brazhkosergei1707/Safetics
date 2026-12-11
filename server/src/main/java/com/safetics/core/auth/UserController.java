@@ -70,7 +70,7 @@ public class UserController {
     @GetMapping
     public List<CompanyUserView> list() {
         // Лише офісні ролі: виконавці — на екрані «Виконавці», портал — у контактах замовника
-        return db.sql(SELECT + " and r.code in ('admin', 'director', 'head_manager', 'manager') order by m.status, u.full_name")
+        return db.sql(SELECT + " and r.base_code in ('admin', 'director', 'head_manager', 'manager') order by m.status, u.full_name")
                 .query(UserController::map).list();
     }
 
@@ -93,10 +93,11 @@ public class UserController {
         accounts.requireNotMoreThanOwn(user.role());
         accounts.requireNotMoreThanOwn(request.role());
         withLastAdminCheck(() -> db.sql("""
-                        update membership set role_id = (select id from role where code = ? and company_id is null)
+                        update membership set role_id = (select id from role where code = ? and company_id = ?)
                         where company_id = ? and user_id = ?
                         """)
-                .params(request.role(), TenantContext.requireCompanyId(), userId).update());
+                .params(request.role(), TenantContext.requireCompanyId(), TenantContext.requireCompanyId(), userId)
+                .update());
         audit.record("user", userId, "change_role", Map.of("before", user.role(), "after", request.role()));
         return get(userId);
     }
@@ -128,7 +129,7 @@ public class UserController {
     // ---------------------------------------------------------------- допоміжне
 
     private static final String SELECT = """
-            select u.id, u.full_name, u.phone, r.code as role, m.status
+            select u.id, u.full_name, u.phone, r.code as role, r.base_code, m.status
             from membership m
                      join app_user u on u.id = m.user_id
                      join role r on r.id = m.role_id
@@ -152,8 +153,11 @@ public class UserController {
         return user;
     }
 
-    private static void requireStaffRole(String role) {
-        if (!AccountService.OFFICE_ROLES.contains(role)) {
+    /** Лише офісні ролі компанії (зокрема власні ролі на основі офісних). */
+    private void requireStaffRole(String role) {
+        boolean office = accounts.companyRole(role).map(r -> AccountService.OFFICE_ROLES.contains(r.baseCode()))
+                .orElse(false);
+        if (!office) {
             throw ApiException.validation("role", "invalid_option");
         }
     }
@@ -172,6 +176,6 @@ public class UserController {
     private static CompanyUserView map(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         String role = rs.getString("role");
         return new CompanyUserView(rs.getObject("id", UUID.class), rs.getString("full_name"), rs.getString("phone"), role,
-                rs.getString("status"), AccountService.PORTAL_ROLES.contains(role));
+                rs.getString("status"), AccountService.PORTAL_ROLES.contains(rs.getString("base_code")));
     }
 }

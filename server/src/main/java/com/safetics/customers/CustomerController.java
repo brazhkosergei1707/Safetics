@@ -29,7 +29,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Замовники і контактні особи. Читання — client.view, зміни — client.edit.
- * Вхід контактної особи в портал видає той, хто веде проєкти (project.manage).
+ * Вхід контактної особи в портал видає той, хто веде проєкти (portal.manage).
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -62,7 +62,7 @@ public class CustomerController {
 
     @PostMapping("/customers")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('client.edit') and hasAuthority('client.view_all')")
+    @PreAuthorize("hasAuthority('client.create')")
     public CustomerView create(@Valid @RequestBody CustomerRequest request) {
         return customers.create(request);
     }
@@ -74,13 +74,13 @@ public class CustomerController {
     }
 
     @PostMapping("/customers/{id}/archive")
-    @PreAuthorize("hasAuthority('client.edit') and hasAuthority('client.view_all')")
+    @PreAuthorize("hasAuthority('client.create')")
     public CustomerView archive(@PathVariable("id") UUID id) {
         return customers.archive(id);
     }
 
     @PostMapping("/customers/{id}/restore")
-    @PreAuthorize("hasAuthority('client.edit') and hasAuthority('client.view_all')")
+    @PreAuthorize("hasAuthority('client.create')")
     public CustomerView restore(@PathVariable("id") UUID id) {
         return customers.restore(id);
     }
@@ -121,14 +121,14 @@ public class CustomerController {
     }
 
     @PostMapping("/customer-contacts/{id}/portal-access")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('portal.manage')")
     public PortalAccessResponse grantPortalAccess(@PathVariable("id") UUID id,
                                                   @Valid @RequestBody PortalAccessRequest request) {
         return contacts.grantPortalAccess(id, request);
     }
 
     @DeleteMapping("/customer-contacts/{id}/portal-access")
-    @PreAuthorize("hasAuthority('project.manage')")
+    @PreAuthorize("hasAuthority('portal.manage')")
     public ContactView revokePortalAccess(@PathVariable("id") UUID id) {
         return contacts.revokePortalAccess(id);
     }

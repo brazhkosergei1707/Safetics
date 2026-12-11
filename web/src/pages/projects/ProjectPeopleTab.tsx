@@ -43,7 +43,7 @@ export function ProjectPeopleTab({ project }: { project: Project }) {
   const { data: session } = useSession()
   const assignments = useProjectPersonnel(project.id)
   const positions = usePositions()
-  const canManage = hasPermission(session, 'project.manage')
+  const canManage = hasPermission(session, 'project.assign')
   const canManagePeople = canManage && hasPermission(session, 'personnel.manage')
   const personnel = usePersonnel({}, canManagePeople)
   const assign = useAssignPersonnel(project.id)

@@ -96,8 +96,10 @@ class PersonnelApiTest extends AbstractIntegrationTest {
                 .as("виконавцями керують менеджери").isEqualTo(403);
         assertThat(admin.get("/api/v1/personnel").status()).isEqualTo(403);
 
-        // Роль із запиту ігнорується: вхід виконавця — завжди «Виконавець»
-        Response granted = manager.post(path, Map.of("role", "director", "password", "login-password"));
+        // Вхід виконавця — лише роль на основі «Виконавця»
+        assertThat(manager.post(path, Map.of("role", "director", "password", "login-password")).field("role"))
+                .isEqualTo("invalid_option");
+        Response granted = manager.post(path, Map.of("password", "login-password"));
         assertThat(granted.status()).isEqualTo(200);
         assertThat(granted.at("newAccount")).isEqualTo(true);
         assertThat(granted.str("personnel.loginRole")).isEqualTo("worker");

@@ -192,8 +192,13 @@ test('6.15 задачі: фільтр за типом, задачі свердл
   // Назва — Typography.Link без href, тож не role=link: шукаємо за текстом
   await serviceTasks.getByText(/^Змінний рапорт: /).first().click()
   await expect(dialog(page)).toContainText(t('reports.open'))
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
+  // Закрити обидві картки (задачу й послугу) хрестиком: Escape приходить у картку з фокусом, а це може
+  // бути нижня (послуга), і тоді верхня лишається відкритою
+  const open = page.getByRole('dialog').filter({ visible: true })
+  await expect(async () => {
+    if ((await open.count()) > 0) await open.last().locator('.ant-drawer-close').dispatchEvent('click')
+    await expect(open).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
 
   // Обладнання → бурова: лише чек-листи
   await tab(page, t('projects.tabs.equipment'))

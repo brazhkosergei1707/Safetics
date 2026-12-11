@@ -69,7 +69,8 @@ public final class PersonnelDtos {
      * лише для нового облікового запису. Якщо людина вже працює в компанії, її роль не змінюється.
      */
     /** Роль завжди worker. */
-    public record PersonnelLoginRequest(String password) {
+    /** role — код ролі компанії на основі «Виконавця»; порожньо — «Виконавець». */
+    public record PersonnelLoginRequest(String password, String role) {
     }
 
     public record PersonnelLoginResponse(@NotNull PersonnelView personnel, @NotNull boolean newAccount) {

@@ -25,7 +25,6 @@ export function ProjectDetailPage() {
   const { data: session } = useSession()
   const project = useProject(id)
   const close = useCloseProject()
-  const canManage = hasPermission(session, 'project.manage')
 
   if (project.isPending) return <Spin />
   if (project.isError || !project.data) {
@@ -91,7 +90,7 @@ export function ProjectDetailPage() {
           ...(hasPermission(session, 'asset.view')
             ? [{ key: 'equipment', label: t('projects.tabs.equipment'), children: <ProjectEquipmentTab project={p} /> }]
             : []),
-          ...(canManage
+          ...(hasPermission(session, 'project.access')
             ? [{ key: 'access', label: t('projects.tabs.access'), children: <ProjectAccessTab project={p} /> }]
             : []),
         ]}

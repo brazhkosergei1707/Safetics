@@ -11,6 +11,7 @@ import {
   useProjectAccess,
   useRevokeProjectAccess,
 } from '../../api/projects'
+import { useRoleLabel } from '../../api/roles'
 
 /**
  * Хто бачить проєкт. Адмін і керівник бачать усі проєкти без окремого доступу; представники
@@ -18,6 +19,7 @@ import {
  */
 export function ProjectAccessTab({ project }: { project: Project }) {
   const { t } = useTranslation()
+  const roleLabel = useRoleLabel()
   const { message } = App.useApp()
   const access = useProjectAccess(project.id, true)
   const members = useMembers(true)
@@ -54,7 +56,7 @@ export function ProjectAccessTab({ project }: { project: Project }) {
           loading={members.isPending}
           options={candidates.map((m) => ({
             value: m.userId,
-            label: `${m.fullName} · ${t(`roles.${m.role}`, { defaultValue: m.role })}`,
+            label: `${m.fullName} · ${roleLabel(m.role)}`,
           }))}
         />
         <Button
@@ -84,7 +86,7 @@ export function ProjectAccessTab({ project }: { project: Project }) {
           {
             title: t('session.role'),
             dataIndex: 'role',
-            render: (role: string) => t(`roles.${role}`, { defaultValue: role }),
+            render: (role: string) => roleLabel(role),
           },
           {
             title: t('projects.grantedBy'),

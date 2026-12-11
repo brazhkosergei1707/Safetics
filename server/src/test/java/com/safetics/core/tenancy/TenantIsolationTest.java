@@ -51,7 +51,7 @@ class TenantIsolationTest extends AbstractIntegrationTest {
         admin.sql("insert into membership (company_id, user_id, role_id) values (?, ?, ?)")
                 .params(companyB, userB, adminRole).update();
 
-        admin.sql("insert into role (company_id, code, name) values (?, 'storekeeper', 'Комірник')")
+        admin.sql("insert into role (company_id, code, name, base_code) values (?, 'storekeeper', 'Комірник', 'worker')")
                 .param(companyA).update();
 
         for (UUID company : List.of(companyA, companyA, companyB)) {

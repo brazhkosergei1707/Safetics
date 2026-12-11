@@ -38,7 +38,7 @@ export function ProjectEquipmentTab({ project }: { project: Project }) {
   const { message } = App.useApp()
   const { data: session } = useSession()
   const equipment = useProjectEquipment(project.id)
-  const canManage = hasPermission(session, 'project.manage') && project.status === 'active'
+  const canManage = hasPermission(session, 'project.assign') && project.status === 'active'
   const [editing, setEditing] = useState<{ open: boolean; assignment?: EquipmentAssignment }>({ open: false })
   const [form] = Form.useForm<FormValues>()
   const startDate = Form.useWatch('startDate', form)

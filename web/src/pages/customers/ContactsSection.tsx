@@ -15,6 +15,7 @@ import {
   useSaveContact,
 } from '../../api/customers'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
+import { PORTAL_BASES, useRoleLabel, useRoleNames } from '../../api/roles'
 
 /**
  * Контактні особи замовника. Вхід у портал видає той, хто веде проєкти (project.manage):
@@ -22,6 +23,7 @@ import { applyFieldErrors, errorMessage } from '../../api/formErrors'
  */
 export function ContactsSection({ customer, canEdit }: { customer: Customer; canEdit: boolean }) {
   const { t } = useTranslation()
+  const roleLabel = useRoleLabel()
   const { message } = App.useApp()
   const { data: session } = useSession()
   const contacts = useContacts(customer.id)
@@ -31,7 +33,7 @@ export function ContactsSection({ customer, canEdit }: { customer: Customer; can
   const [contactForm] = Form.useForm<ContactRequest>()
   const [editing, setEditing] = useState<{ open: boolean; contact?: Contact }>({ open: false })
   const [portalFor, setPortalFor] = useState<Contact>()
-  const canGrant = hasPermission(session, 'project.manage')
+  const canGrant = hasPermission(session, 'portal.manage')
 
   const openContact = (contact?: Contact) => {
     contactForm.resetFields()
@@ -97,7 +99,7 @@ export function ContactsSection({ customer, canEdit }: { customer: Customer; can
                   ) : (
                     contact.fullName
                   )}
-                  {contact.portalRole && <Tag color="blue">{t(`roles.${contact.portalRole}`)}</Tag>}
+                  {contact.portalRole && <Tag color="blue">{roleLabel(contact.portalRole)}</Tag>}
                 </Flex>
               }
               description={[contact.jobTitle, contact.phone, contact.email].filter(Boolean).join(' · ')}
@@ -156,6 +158,9 @@ function PortalAccessModal({ contact, onClose }: { contact?: Contact; onClose: (
   const { message } = App.useApp()
   const [form] = Form.useForm<PortalValues>()
   const grant = useGrantPortalAccess()
+  const roleLabel = useRoleLabel()
+  // Стандартні ролі порталу з підказками + власні ролі компанії на їх основі
+  const customPortal = (useRoleNames(!!contact).data ?? []).filter((r) => r.custom && PORTAL_BASES.includes(r.baseCode))
 
   const onFinish = (values: PortalValues) => {
     if (!contact) return
@@ -193,6 +198,7 @@ function PortalAccessModal({ contact, onClose }: { contact?: Contact; onClose: (
             options={[
               { value: 'client_rep', label: `${t('roles.client_rep')} — ${t('customers.clientRepHint')}` },
               { value: 'client_manager', label: `${t('roles.client_manager')} — ${t('customers.clientManagerHint')}` },
+              ...customPortal.map((r) => ({ value: r.code, label: `${r.name} (${roleLabel(r.baseCode)})` })),
             ]}
           />
         </Form.Item>

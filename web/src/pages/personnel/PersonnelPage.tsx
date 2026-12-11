@@ -7,10 +7,12 @@ import { type Personnel, usePersonnel, usePositions } from '../../api/personnel'
 import { localized } from '../../i18n/localized'
 import { PersonnelDrawer } from './PersonnelDrawer'
 import { PositionsTab } from './PositionsTab'
+import { useRoleLabel } from '../../api/roles'
 
 /** Виконавці компанії і довідник посад. */
 export function PersonnelPage() {
   const { t, i18n } = useTranslation()
+  const roleLabel = useRoleLabel()
   const { data: session } = useSession()
   const [query, setQuery] = useState('')
   const [includeArchived, setIncludeArchived] = useState(false)
@@ -52,7 +54,7 @@ export function PersonnelPage() {
                 <Typography.Link onClick={() => setEditing({ open: true, person })}>{name}</Typography.Link>
                 {person.loginRole && (
                   <Tag icon={<KeyOutlined />} color="blue">
-                    {t(`roles.${person.loginRole}`, { defaultValue: person.loginRole })}
+                    {roleLabel(person.loginRole)}
                   </Tag>
                 )}
                 {person.archived && <Tag>{t('validation.archived')}</Tag>}

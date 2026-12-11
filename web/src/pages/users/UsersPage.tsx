@@ -1,11 +1,12 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Table, Tag, Typography } from 'antd'
+import { App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Table, Tabs, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../../api/auth'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
-import { OFFICE_ROLES } from '../../api/personnel'
+import { OFFICE_BASES, useRoleLabel, useRoles } from '../../api/roles'
 import { type CompanyUser, useAddUser, useChangeRole, useSetUserEnabled, useUsers } from '../../api/users'
+import { RolesTab } from './RolesTab'
 
 interface AddValues {
   phone: string
@@ -16,7 +17,7 @@ interface AddValues {
 
 /**
  * Користувачі компанії: хто може входити і з якою роллю. Роль не може бути ширшою за вашу.
- * Представники замовника керуються в картці замовника.
+ * Представники замовника керуються в картці замовника. Вкладка «Ролі» — дозволи ролей компанії.
  */
 export function UsersPage() {
   const { t } = useTranslation()
@@ -29,7 +30,17 @@ export function UsersPage() {
   const [form] = Form.useForm<AddValues>()
   const [open, setOpen] = useState(false)
 
-  const roleOptions = OFFICE_ROLES.map((r) => ({ value: r, label: t(`roles.${r}`) }))
+  const roles = useRoles()
+  const label = useRoleLabel()
+  // Як раніше: від найменших прав до найбільших, далі власні ролі
+  const order = (code: string) => {
+    const i = ['manager', 'head_manager', 'director', 'admin'].indexOf(code)
+    return i < 0 ? 99 : i
+  }
+  const roleOptions = (roles.data ?? [])
+    .filter((r) => OFFICE_BASES.includes(r.baseCode))
+    .sort((a, b) => order(a.code) - order(b.code))
+    .map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
   const onError = (error: Error) => message.error(errorMessage(error, t))
 
   const onFinish = (values: AddValues) => {
@@ -44,12 +55,10 @@ export function UsersPage() {
     })
   }
 
-  return (
+  const usersTab = (
     <>
-      <Flex justify="space-between" align="center" style={{ marginBottom: 8 }}>
-        <Typography.Title level={2} style={{ margin: 0 }}>
-          {t('nav.users')}
-        </Typography.Title>
+      <Flex justify="space-between" align="center" style={{ marginBottom: 8 }} wrap gap={8}>
+        <Typography.Text type="secondary">{t('users.hint')}</Typography.Text>
         <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -62,7 +71,6 @@ export function UsersPage() {
           {t('users.add')}
         </Button>
       </Flex>
-      <Typography.Paragraph type="secondary">{t('users.hint')}</Typography.Paragraph>
 
       <Table<CompanyUser>
         rowKey="userId"
@@ -88,7 +96,7 @@ export function UsersPage() {
             key: 'role',
             render: (_, u) =>
               u.portal || u.userId === session?.user.id || u.status === 'disabled' ? (
-                t(`roles.${u.role}`, { defaultValue: u.role })
+                label(u.role)
               ) : (
                 <Select
                   size="small"
@@ -150,6 +158,20 @@ export function UsersPage() {
           </Form.Item>
         </Form>
       </Modal>
+    </>
+  )
+
+  return (
+    <>
+      <Typography.Title level={2} style={{ marginTop: 0 }}>
+        {t('nav.users')}
+      </Typography.Title>
+      <Tabs
+        items={[
+          { key: 'users', label: t('rolesAdmin.usersTab'), children: usersTab },
+          { key: 'roles', label: t('rolesAdmin.rolesTab'), children: <RolesTab /> },
+        ]}
+      />
     </>
   )
 }

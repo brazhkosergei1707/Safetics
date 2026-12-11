@@ -2,9 +2,11 @@ import { Card, Descriptions, Flex, Tag, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../api/auth'
 import { useBackendHealth } from '../api/health'
+import { useRoleLabel } from '../api/roles'
 
 export function DashboardPage() {
   const { t } = useTranslation()
+  const roleLabel = useRoleLabel()
   const health = useBackendHealth()
   const { data: session } = useSession()
 
@@ -24,7 +26,7 @@ export function DashboardPage() {
           <Descriptions column={1} size="small">
             <Descriptions.Item label={t('session.user')}>{session?.user.fullName}</Descriptions.Item>
             <Descriptions.Item label={t('session.company')}>{session?.company?.name}</Descriptions.Item>
-            <Descriptions.Item label={t('session.role')}>{role ? t(`roles.${role}`, role) : '—'}</Descriptions.Item>
+            <Descriptions.Item label={t('session.role')}>{role ? roleLabel(role) : '—'}</Descriptions.Item>
             <Descriptions.Item label={t('session.permissions')}>{session?.permissions.length ?? 0}</Descriptions.Item>
           </Descriptions>
         </Card>

@@ -70,7 +70,7 @@ public class PlatformService {
                         from membership m
                                  join role r on r.id = m.role_id
                                  join app_user u on u.id = m.user_id
-                        where r.code = 'admin' and r.company_id is null and m.status = 'active'
+                        where r.base_code = 'admin' and m.status = 'active'
                         order by u.full_name
                         """)
                 .query((rs, n) -> {
