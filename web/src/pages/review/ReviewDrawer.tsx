@@ -349,7 +349,7 @@ function CorrectionModal({ data, startsAt, onCancel, onDone }: {
         <Divider titlePlacement="start">{t('reports.timeLog')}</Divider>
         <TimeLogFields
           form={form}
-          codes={codes.data ?? []}
+          codes={(codes.data ?? []).filter((c) => report.activityCodeIds.includes(c.id))}
           taskOptions={report.taskOptions}
           prefill={[]}
           editable

@@ -159,7 +159,8 @@ public class ShiftReportService {
                 "corrected".equals(status) && correctionId != null ? correction(correctionId) : null,
                 open && "corrected".equals(status) && (onSite || assignee), taskOptions(shift.projectId(), times),
                 open && "submitted".equals(status) && approver,
-                task.filter(TaskView::requiresApproval).map(TaskView::approverName).orElse(null));
+                task.filter(TaskView::requiresApproval).map(TaskView::approverName).orElse(null),
+                allowedCodes(shift));
     }
 
     // ---------------------------------------------------------------- зміни
@@ -579,6 +580,7 @@ public class ShiftReportService {
 
     private void validate(WorkShiftView shift, ShiftReportRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
+        Set<UUID> allowed = new HashSet<>(allowedCodes(shift));
         for (int i = 0; i < request.times().size(); i++) {
             TimeEntryRequest time = request.times().get(i);
             String prefix = "times[" + i + "].";
@@ -597,6 +599,8 @@ public class ShiftReportService {
                 errors.put(prefix + "activityCodeId", "not_found");
             } else if (code.get()[0]) {
                 errors.put(prefix + "activityCodeId", "archived");
+            } else if (!allowed.contains(time.activityCodeId())) {
+                errors.put(prefix + "activityCodeId", "not_in_project");
             }
             boolean drilling = code.map(c -> c[1]).orElse(false);
             // Задачі проєкту — від імені системи: відповідальний виконавець не бачить задач свердловин (RLS), але пише на них час.
@@ -1050,6 +1054,20 @@ public class ShiftReportService {
                           and coalesce((a.attributes ->> 'engineHours')::numeric, 0) < m.end_value
                         """)
                 .param(reportId).update();
+    }
+
+    /**
+     * Коди, які можна обрати в рапорті: коди проєкту + коди, уже збережені в цьому рапорті (код могли
+     * прибрати з проєкту — старі рядки лишаються).
+     */
+    private List<UUID> allowedCodes(WorkShiftView shift) {
+        return db.sql("""
+                        select activity_code_id from project_activity_code where project_id = ?
+                        union
+                        select t.activity_code_id from shift_report_time t join shift_report r on r.id = t.report_id
+                        where r.shift_id = ?
+                        """)
+                .params(shift.projectId(), shift.id()).query(UUID.class).list();
     }
 
     /** Задача рапорту ↔ задачі з журналу часу (свердловини, бурова на проєкті). */

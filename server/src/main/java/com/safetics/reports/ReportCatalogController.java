@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,10 +18,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.safetics.core.web.ApiException;
+import com.safetics.projects.ProjectDtos.ProjectView;
+import com.safetics.projects.ProjectService;
 import com.safetics.reports.ReportCatalogDtos.ActivityCodeRequest;
 import com.safetics.reports.ReportCatalogDtos.ActivityCodeView;
 import com.safetics.reports.ReportCatalogDtos.ConsumableItemRequest;
 import com.safetics.reports.ReportCatalogDtos.ConsumableItemView;
+import com.safetics.reports.ReportCatalogDtos.ProjectCodesRequest;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -32,10 +37,47 @@ public class ReportCatalogController {
 
     private final ActivityCodeService codes;
     private final ConsumableItemService items;
+    private final ProjectService projects;
 
-    public ReportCatalogController(ActivityCodeService codes, ConsumableItemService items) {
+    public ReportCatalogController(ActivityCodeService codes, ConsumableItemService items, ProjectService projects) {
         this.codes = codes;
         this.items = items;
+        this.projects = projects;
+    }
+
+    // ---------------------------------------------------------------- коди операцій проєкту
+
+    /** Коди проєкту: їх можна обирати в рапортах проєкту. Бачать усі, хто бачить проєкт. */
+    @GetMapping("/projects/{projectId}/activity-codes")
+    public List<ActivityCodeView> projectCodes(@PathVariable("projectId") UUID projectId) {
+        projects.get(projectId);
+        return codes.listForProject(projectId);
+    }
+
+    /** Додати коди з довідника компанії: ті, хто керує проєктом (менеджер свого проєкту, ГМ, керівник, адмін). */
+    @PostMapping("/projects/{projectId}/activity-codes")
+    @PreAuthorize("hasAuthority('project.manage')")
+    public List<ActivityCodeView> addProjectCodes(@PathVariable("projectId") UUID projectId,
+                                                  @Valid @RequestBody ProjectCodesRequest request) {
+        openProject(projectId);
+        codes.addToProject(projectId, request.codeIds());
+        return codes.listForProject(projectId);
+    }
+
+    @DeleteMapping("/projects/{projectId}/activity-codes/{codeId}")
+    @PreAuthorize("hasAuthority('project.manage')")
+    public List<ActivityCodeView> removeProjectCode(@PathVariable("projectId") UUID projectId,
+                                                    @PathVariable("codeId") UUID codeId) {
+        openProject(projectId);
+        codes.removeFromProject(projectId, codeId);
+        return codes.listForProject(projectId);
+    }
+
+    private void openProject(UUID projectId) {
+        ProjectView project = projects.get(projectId);
+        if ("closed".equals(project.status())) {
+            throw ApiException.conflict("project_closed");
+        }
     }
 
     @GetMapping("/activity-codes")

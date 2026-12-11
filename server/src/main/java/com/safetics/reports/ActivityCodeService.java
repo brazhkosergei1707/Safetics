@@ -50,6 +50,43 @@ public class ActivityCodeService {
                 .query(this::map).list();
     }
 
+    /** Коди проєкту (у порядку довідника компанії), зокрема архівні, якщо їх не прибрали з проєкту. */
+    public List<ActivityCodeView> listForProject(UUID projectId) {
+        return db.sql(SELECT + " where id in (select activity_code_id from project_activity_code where project_id = ?)"
+                        + " order by sort_order, code")
+                .param(projectId).query(this::map).list();
+    }
+
+    /** Додати коди в проєкт (наявні пропускаються); архівний чи чужий код — помилка. */
+    @org.springframework.transaction.annotation.Transactional
+    public void addToProject(UUID projectId, List<UUID> codeIds) {
+        for (UUID codeId : codeIds) {
+            ActivityCodeView code = db.sql(SELECT + " where id = ?").param(codeId).query(this::map).optional()
+                    .orElseThrow(() -> ApiException.validation("codeIds", "not_found"));
+            if (code.archived()) {
+                throw ApiException.validation("codeIds", "archived");
+            }
+            db.sql("""
+                            insert into project_activity_code (company_id, project_id, activity_code_id, created_by)
+                            values (?, ?, ?, ?)
+                            on conflict do nothing
+                            """)
+                    .params(TenantContext.requireCompanyId(), projectId, codeId,
+                            TenantContext.current().map(TenantContext.Tenant::userId).orElse(null))
+                    .update();
+        }
+        audit.record("project", projectId, "activity_codes_add", Map.of("codes", codeIds.size()));
+    }
+
+    /** Прибрати код з проєкту: у нових рядках рапортів його не буде, збережені рядки лишаються. */
+    public void removeFromProject(UUID projectId, UUID codeId) {
+        int removed = db.sql("delete from project_activity_code where project_id = ? and activity_code_id = ?")
+                .params(projectId, codeId).update();
+        if (removed > 0) {
+            audit.record("project", projectId, "activity_codes_remove", Map.of("codeId", codeId));
+        }
+    }
+
     public ActivityCodeView get(UUID id) {
         return db.sql(SELECT + " where id = ?").param(id).query(this::map).optional().orElseThrow(ApiException::notFound);
     }

@@ -74,6 +74,8 @@ class ReportReviewTest extends AbstractIntegrationTest {
 
         String customer = admin.post("/api/v1/customers", Map.of("name", "Review Customer")).str("id");
         project = admin.post("/api/v1/projects", projectBody("RV-A", customer)).str("id");
+        // Новий проєкт — без кодів операцій: додаємо всі коди компанії
+        admin.post("/api/v1/projects/" + project + "/activity-codes", Map.of("codeIds", List.copyOf(codes.values())));
         String otherCustomer = admin.post("/api/v1/customers", Map.of("name", "Other Customer")).str("id");
         admin.post("/api/v1/projects", projectBody("RV-B", otherCustomer));
 

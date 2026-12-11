@@ -351,9 +351,13 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
           )}
 
           <Divider titlePlacement="start">{t('reports.timeLog')}</Divider>
+          {editable && data.activityCodeIds.length === 0 && (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }} title={t('projectCodes.emptyInReport')} />
+          )}
           <TimeLogFields
             form={form}
-            codes={codes.data ?? []}
+            // Лише коди проєкту (+ уже збережені в рапорті)
+            codes={(codes.data ?? []).filter((c) => data.activityCodeIds.includes(c.id))}
             taskOptions={data.taskOptions}
             prefill={data.prefill}
             editable={editable}

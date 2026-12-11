@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
 import { PASSWORD, PEOPLE, type Person, phone, save, state } from './support/state.ts'
-import { as, choose, dialog, firstOfLastMonth, openProject, pickDate, row, tab, label, submitAndClose } from './support/ui.ts'
+import { as, button, choose, dialog, firstOfLastMonth, openProject, pickDate, row, tab, label, submitAndClose } from './support/ui.ts'
 
 // Розділ 4 регресійного плану: виконавці, призначення людей і обладнання, послуги.
 test.describe.configure({ mode: 'serial' })
@@ -91,4 +91,28 @@ test('4.6 бурильник: без замовників і користува�
   await expect(page.getByRole('menuitem', { name: t('nav.customers') })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: t('nav.users') })).toHaveCount(0)
   await page.context().close()
+})
+
+test('4.10 коди операцій проєкту: новий проєкт порожній, менеджер додає; супервайзер лише бачить', async ({ browser }) => {
+  const page = await as(browser, 'manager')
+  await openProject(page, state().projectCode)
+  await tab(page, t('projects.tabs.codes'))
+  const panel = page.getByRole('tabpanel').filter({ visible: true }).first()
+  await expect(panel).toContainText(t('projectCodes.empty'))
+  // Спершу один код вибором, потім решту — «Додати всі»
+  await choose(page, panel.getByTestId('project-codes-select'), /^DRL · /, 'DRL')
+  await page.keyboard.press('Escape')
+  await panel.getByRole('button', { name: button(t('projectCodes.add')) }).click()
+  await expect(row(panel, /^DRL/)).toBeVisible()
+  await panel.getByRole('button', { name: button(t('projectCodes.addAll')) }).click()
+  await expect(row(panel, /^MAINT/)).toBeVisible()
+  await page.context().close()
+
+  const supervisor = await as(browser, 'supervisor')
+  await openProject(supervisor, state().projectCode)
+  await tab(supervisor, t('projects.tabs.codes'))
+  const view = supervisor.getByRole('tabpanel').filter({ visible: true }).first()
+  await expect(row(view, /^DRL/)).toBeVisible()
+  await expect(view.getByRole('button', { name: button(t('projectCodes.addAll')) })).toHaveCount(0)
+  await supervisor.context().close()
 })

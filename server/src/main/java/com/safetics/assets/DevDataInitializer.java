@@ -99,6 +99,23 @@ class DevDataInitializer implements ApplicationRunner {
         TenantContext.runAs(DEMO_DRILLING, DEMO_ADMIN, this::seedServices);
         TenantContext.runAs(DEMO_DRILLING, DEMO_ADMIN, this::seedTasks);
         TenantContext.runAs(DEMO_DRILLING, DEMO_ADMIN, this::seedShifts);
+        TenantContext.runAs(DEMO_DRILLING, DEMO_ADMIN, this::seedProjectCodes);
+        TenantContext.runAs(DEMO_COMPANIES.get(1), DEMO_MULTI, this::seedProjectCodes);
+    }
+
+    /** Демо-проєкти без кодів операцій отримують усі коди компанії (проєкт створено до шаблону). */
+    private void seedProjectCodes() {
+        int added = db.sql("""
+                        insert into project_activity_code (company_id, project_id, activity_code_id)
+                        select p.company_id, p.id, ac.id
+                        from project p join activity_code ac on ac.company_id = p.company_id and ac.archived_at is null
+                        where not exists (select 1 from project_activity_code x where x.project_id = p.id)
+                        on conflict do nothing
+                        """)
+                .update();
+        if (added > 0) {
+            log.info("Added {} activity codes to demo projects", added);
+        }
     }
 
     private void seed(UUID companyId) {

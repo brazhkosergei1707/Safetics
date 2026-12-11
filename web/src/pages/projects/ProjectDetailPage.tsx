@@ -7,6 +7,7 @@ import { ApiError } from '../../api/client'
 import { errorMessage } from '../../api/formErrors'
 import { useCloseProject, useProject } from '../../api/projects'
 import { ProjectAccessTab } from './ProjectAccessTab'
+import { ProjectCodesTab } from './ProjectCodesTab'
 import { ProjectEquipmentTab } from './ProjectEquipmentTab'
 import { ProjectGeneralTab } from './ProjectGeneralTab'
 import { ProjectPeopleTab } from './ProjectPeopleTab'
@@ -79,6 +80,9 @@ export function ProjectDetailPage() {
             : []),
           { key: 'general', label: t('projects.tabs.general'), children: <ProjectGeneralTab project={p} /> },
           { key: 'shifts', label: t('projects.tabs.shifts'), children: <ShiftSchedulesTab project={p} /> },
+          ...(hasPermission(session, 'task.view')
+            ? [{ key: 'codes', label: t('projects.tabs.codes'), children: <ProjectCodesTab project={p} /> }]
+            : []),
           { key: 'people', label: t('projects.tabs.people'), children: <ProjectPeopleTab project={p} /> },
           ...(hasPermission(session, 'asset.view')
             ? [{ key: 'equipment', label: t('projects.tabs.equipment'), children: <ProjectEquipmentTab project={p} /> }]

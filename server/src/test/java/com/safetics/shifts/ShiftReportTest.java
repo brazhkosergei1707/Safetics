@@ -84,6 +84,8 @@ class ShiftReportTest extends AbstractIntegrationTest {
         body.put("startDate", today().minusDays(40).toString());
         body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", DURATION)));
         project = admin.post("/api/v1/projects", body).str("id");
+        // Новий проєкт — без кодів операцій: додаємо всі коди компанії
+        admin.post("/api/v1/projects/" + project + "/activity-codes", Map.of("codeIds", List.copyOf(codes.values())));
         admin.post("/api/v1/projects/" + project + "/access", Map.of("userId", otherId.toString()));
 
         rig = admin.post("/api/v1/assets", Map.of("typeId", rigType, "code", "RIG-RP",
@@ -278,6 +280,24 @@ class ShiftReportTest extends AbstractIntegrationTest {
         Map<String, Object> body = body(times, intervals, version);
         body.put("meters", List.of());
         return body;
+    }
+
+    @Test
+    void reportUsesOnlyProjectCodes() {
+        String codesUrl = "/api/v1/projects/" + project + "/activity-codes";
+        assertThat(driller.post(codesUrl, Map.of("codeIds", List.of(codes.get("MAINT")))).status())
+                .as("коди проєкту додає лише той, хто керує проєктом").isEqualTo(403);
+        assertThat(admin.delete(codesUrl + "/" + codes.get("MAINT")).status()).isEqualTo(200);
+        try {
+            String shiftId = shift(today().minusDays(26)).str("id");
+            List<Object> allowed = List.copyOf((List<?>) admin.get(report(shiftId)).at("activityCodeIds"));
+            assertThat(allowed).doesNotContain(codes.get("MAINT"));
+            Response rejected = admin.put(report(shiftId), body(List.of(time(0, DURATION, "MAINT", null)), List.of(), 0));
+            assertThat(rejected.field("times[0].activityCodeId")).isEqualTo("not_in_project");
+        } finally {
+            admin.post(codesUrl, Map.of("codeIds", List.of(codes.get("MAINT"))));
+        }
+        assertThat(admin.get(codesUrl).list()).extracting(c -> (Object) ((Map<?, ?>) c).get("code")).contains("MAINT");
     }
 
     private List<Object> related(String taskId) {

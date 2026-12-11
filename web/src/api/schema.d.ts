@@ -852,6 +852,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/activity-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["projectCodes"];
+        put?: never;
+        post: operations["addProjectCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/shift-schedules": {
         parameters: {
             query?: never;
@@ -1972,6 +1988,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/activity-codes/{codeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeProjectCode"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/shift-schedules/{scheduleId}": {
         parameters: {
             query?: never;
@@ -2378,6 +2410,7 @@ export interface components {
             taskOptions: components["schemas"]["ReportTaskOption"][];
             canApprove: boolean;
             approverName?: string;
+            activityCodeIds: string[];
         };
         TimeEntryView: {
             /** Format: int32 */
@@ -3223,6 +3256,9 @@ export interface components {
             comment: string;
             /** Format: uuid */
             correctsShiftId?: string;
+        };
+        ProjectCodesRequest: {
+            codeIds: string[];
         };
         ShiftScheduleRequest: {
             /** Format: date */
@@ -5377,6 +5413,54 @@ export interface operations {
             };
         };
     };
+    projectCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivityCodeView"][];
+                };
+            };
+        };
+    };
+    addProjectCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCodesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivityCodeView"][];
+                };
+            };
+        };
+    };
     schedules: {
         parameters: {
             query?: never;
@@ -7305,6 +7389,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MonthView"];
+                };
+            };
+        };
+    };
+    removeProjectCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                codeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivityCodeView"][];
                 };
             };
         };

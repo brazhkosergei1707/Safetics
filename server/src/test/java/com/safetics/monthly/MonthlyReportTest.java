@@ -77,6 +77,8 @@ class MonthlyReportTest extends AbstractIntegrationTest {
 
         String customer = admin.post("/api/v1/customers", Map.of("name", "Monthly Customer")).str("id");
         project = admin.post("/api/v1/projects", projectBody("MR-A", customer, start)).str("id");
+        // Новий проєкт — без кодів операцій: додаємо всі коди компанії
+        admin.post("/api/v1/projects/" + project + "/activity-codes", Map.of("codeIds", List.copyOf(codes.values())));
         String otherCustomer = admin.post("/api/v1/customers", Map.of("name", "Monthly Other")).str("id");
         admin.post("/api/v1/projects", projectBody("MR-B", otherCustomer, start));
 

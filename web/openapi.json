@@ -2705,6 +2705,82 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/activity-codes": {
+      "get": {
+        "tags": [
+          "report-catalogs"
+        ],
+        "operationId": "projectCodes",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityCodeView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "report-catalogs"
+        ],
+        "operationId": "addProjectCodes",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCodesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityCodeView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/shift-schedules": {
       "get": {
         "tags": [
@@ -5569,6 +5645,49 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/activity-codes/{codeId}": {
+      "delete": {
+        "tags": [
+          "report-catalogs"
+        ],
+        "operationId": "removeProjectCode",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "codeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityCodeView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/shift-schedules/{scheduleId}": {
       "delete": {
         "tags": [
@@ -6867,9 +6986,17 @@
           },
           "approverName": {
             "type": "string"
+          },
+          "activityCodeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
+          "activityCodeIds",
           "canAgree",
           "canApprove",
           "canEdit",
@@ -9563,6 +9690,21 @@
           "amount",
           "comment",
           "kind"
+        ]
+      },
+      "ProjectCodesRequest": {
+        "type": "object",
+        "properties": {
+          "codeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "codeIds"
         ]
       },
       "ShiftScheduleRequest": {

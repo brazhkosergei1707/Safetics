@@ -69,6 +69,8 @@ class SummaryTest extends AbstractIntegrationTest {
         body.put("startDate", "2025-01-01");
         body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", DURATION)));
         project = admin.post("/api/v1/projects", body).str("id");
+        // Новий проєкт — без кодів операцій: додаємо всі коди компанії
+        admin.post("/api/v1/projects/" + project + "/activity-codes", Map.of("codeIds", List.copyOf(codes.values())));
         rig = admin.post("/api/v1/assets", Map.of("typeId", rigType, "code", "RIG-SM", "attributes", Map.of("model", "LF90")))
                 .str("id");
         admin.post("/api/v1/projects/" + project + "/equipment-assignments", Map.of("assetId", rig, "startDate", "2025-01-01"));

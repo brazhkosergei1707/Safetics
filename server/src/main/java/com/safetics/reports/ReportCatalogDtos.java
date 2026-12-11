@@ -1,5 +1,6 @@
 package com.safetics.reports;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -60,5 +61,9 @@ public final class ReportCatalogDtos {
             @NotNull Map<String, String> name,
             @NotBlank String unit,
             Boolean serialTracked) {
+    }
+
+    /** Коди операцій, які додаються в проєкт. */
+    public record ProjectCodesRequest(@NotNull List<UUID> codeIds) {
     }
 }

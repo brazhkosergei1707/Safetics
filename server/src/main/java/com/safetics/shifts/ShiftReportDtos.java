@@ -184,7 +184,8 @@ public final class ShiftReportDtos {
             @NotNull boolean canAgree,
             @NotNull List<ReportTaskOption> taskOptions,
             @NotNull boolean canApprove,
-            String approverName) {
+            String approverName,
+            @NotNull List<UUID> activityCodeIds) {
     }
 
     /** interval — лише для коду «Буріння» (без нього — попередження); свердловина — із задачі рядка. */

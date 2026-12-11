@@ -16,6 +16,41 @@ export function useActivityCodes(includeArchived = false, enabled = true) {
   })
 }
 
+/** Коди операцій проєкту: лише їх можна обрати в рапортах проєкту. */
+export function useProjectActivityCodes(projectId: string) {
+  return useQuery({
+    queryKey: ['activity-codes', 'project', projectId],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/projects/{projectId}/activity-codes', { params: { path: { projectId } } })),
+  })
+}
+
+export function useAddProjectCodes(projectId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (codeIds: string[]) =>
+      unwrap(api.POST('/api/v1/projects/{projectId}/activity-codes', { params: { path: { projectId } }, body: { codeIds } })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['activity-codes', 'project', projectId] })
+      void client.invalidateQueries({ queryKey: ['shifts'] })
+    },
+  })
+}
+
+export function useRemoveProjectCode(projectId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (codeId: string) =>
+      unwrap(
+        api.DELETE('/api/v1/projects/{projectId}/activity-codes/{codeId}', { params: { path: { projectId, codeId } } }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['activity-codes', 'project', projectId] })
+      void client.invalidateQueries({ queryKey: ['shifts'] })
+    },
+  })
+}
+
 export function useConsumableItems(includeArchived = false, enabled = true) {
   return useQuery({
     queryKey: ['consumable-items', includeArchived],
