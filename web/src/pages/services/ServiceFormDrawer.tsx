@@ -1,4 +1,4 @@
-import { App, Alert, Button, DatePicker, Descriptions, Drawer, Flex, Form, Input, Select } from 'antd'
+import { App, Alert, Button, DatePicker, Descriptions, Divider, Drawer, Flex, Form, Input, Select, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,8 +8,10 @@ import { useCustomers } from '../../api/customers'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import type { Project } from '../../api/projects'
 import { type ServiceItem, type ServiceType, useCreateService, useUpdateService } from '../../api/services'
+import { useServiceTasks, useTaskTypes } from '../../api/tasks'
 import { AttributeField } from '../../components/AttributeField'
 import { localized } from '../../i18n/localized'
+import { TaskTable } from '../tasks/TaskTable'
 import { useAssigneeOptions } from '../tasks/taskRights'
 
 interface FormValues {
@@ -33,10 +35,12 @@ interface Props {
   /** Менеджер або супервайзер: обирає відповідального (замовник — ні, буде супервайзер) */
   canAssign: boolean
   onClose: () => void
+  /** Відкрити задачу з блоку «Задачі» (без нього блок не показується — напр. картка послуги поверх задачі) */
+  onOpenTask?: (id: string) => void
 }
 
 /** Форма послуги: поля будуються з типу послуги, як у обладнання. */
-export function ServiceFormDrawer({ open, project, type, service, editable, canAssign, onClose }: Props) {
+export function ServiceFormDrawer({ open, project, type, service, editable, canAssign, onClose, onOpenTask }: Props) {
   const { t, i18n } = useTranslation()
   const { message } = App.useApp()
   const { data: session } = useSession()
@@ -47,6 +51,10 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
   const ownCustomer = !project.customerId
   const customers = useCustomers({}, open && ownCustomer && hasPermission(session, 'client.view'))
   const assignees = useAssigneeOptions(project, open && canAssign)
+  // Задачі — внутрішня робота підрядника: портал їх не бачить
+  const showTasks = open && !!service && !!onOpenTask && hasPermission(session, 'task.view')
+  const serviceTasks = useServiceTasks(service?.id, showTasks)
+  const taskTypes = useTaskTypes(true, showTasks)
 
   useEffect(() => {
     if (!open) return
@@ -106,7 +114,7 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
     <Drawer
       open={open}
       onClose={onClose}
-      size={480}
+      size={showTasks ? 760 : 480}
       destroyOnHidden
       title={service ? `${typeName} ${service.code}` : t('services.new', { type: typeName })}
       footer={
@@ -179,6 +187,19 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
           <AttributeField key={field.key} field={field} language={i18n.language} />
         ))}
       </Form>
+      {showTasks && (
+        <>
+          <Divider titlePlacement="start">{t('tasks.serviceTasks')}</Divider>
+          <Typography.Paragraph type="secondary">{t('tasks.serviceTasksHint')}</Typography.Paragraph>
+          <TaskTable
+            testId="service-tasks"
+            tasks={serviceTasks.data ?? []}
+            types={taskTypes.data ?? []}
+            loading={serviceTasks.isPending}
+            onOpen={onOpenTask!}
+          />
+        </>
+      )}
     </Drawer>
   )
 }

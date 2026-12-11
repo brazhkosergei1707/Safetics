@@ -228,8 +228,9 @@ class ShiftReportTest extends AbstractIntegrationTest {
     void depthContinuesFromLastShiftAndReportLinksTasks() {
         String holeType = admin.get("/api/v1/service-types").list().stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
                 .filter(t -> "drill_hole".equals(t.get("code"))).findFirst().orElseThrow().get("id").toString();
-        String hole2Task = admin.post("/api/v1/projects/" + project + "/services", Map.of("typeId", holeType, "code", "RP-BH2",
-                "attributes", Map.of("plannedDepth", 300))).str("mainTaskId");
+        Response hole2 = admin.post("/api/v1/projects/" + project + "/services", Map.of("typeId", holeType, "code", "RP-BH2",
+                "attributes", Map.of("plannedDepth", 300)));
+        String hole2Task = hole2.str("mainTaskId");
         String hole3Task = admin.post("/api/v1/projects/" + project + "/services", Map.of("typeId", holeType, "code", "RP-BH3",
                 "attributes", Map.of("plannedDepth", 300))).str("mainTaskId");
 
@@ -253,6 +254,11 @@ class ShiftReportTest extends AbstractIntegrationTest {
         assertThat(related(reportTask)).contains(hole2Task, hole3Task);
         assertThat(related(hole2Task)).contains(admin.get(report(first)).str("reportTaskId"),
                 admin.get(report(second)).str("reportTaskId"), reportTask);
+        // Задачі послуги: першою — головна, далі рапорти з часом на неї
+        List<Object> serviceTasks = admin.get("/api/v1/services/" + hole2.str("id") + "/tasks").list().stream()
+                .map(t -> (Object) ((Map<?, ?>) t).get("id")).toList();
+        assertThat(serviceTasks.getFirst()).isEqualTo(hole2Task);
+        assertThat(serviceTasks).contains(admin.get(report(first)).str("reportTaskId"), reportTask);
         // Рядок свердловини 3 прибрали — зв'язок теж зникає
         admin.put(report(third), noMeters(List.of(time(0, DURATION, "DRL", hole2Task)), List.of(interval(50, 70, 19)),
                 saved.at("version")));

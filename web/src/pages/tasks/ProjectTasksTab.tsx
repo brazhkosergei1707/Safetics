@@ -27,7 +27,9 @@ export function ProjectTasksTab({ project }: { project: Project }) {
   const types = useTaskTypes(true)
   const rights = useTaskRights(project)
   const [filter, setFilter] = useState<Filter>('open')
-  const [onlyMine, setOnlyMine] = useState(false)
+  /** 'all' — усі, 'mine' — мені, інакше id виконавця */
+  const [assignee, setAssignee] = useState<string>('all')
+  const [typeIds, setTypeIds] = useState<string[]>([])
   const [drawer, setDrawer] = useState<TaskDrawerState>({ open: false })
 
   const typeList = useMemo(() => types.data ?? [], [types.data])
@@ -38,8 +40,11 @@ export function ProjectTasksTab({ project }: { project: Project }) {
     const matches = (task: Task) =>
       (filter === 'all' ||
         (filter === 'open' ? task.statusCategory === 'new' || task.statusCategory === 'active' || task.statusCategory === 'review' : task.statusCategory === filter)) &&
-      (!onlyMine || task.assigneeId === rights.userId)
+      (assignee === 'all' || task.assigneeId === (assignee === 'mine' ? rights.userId : assignee)) &&
+      (typeIds.length === 0 || typeIds.includes(task.typeId))
     const all = tasks.data ?? []
+    // Фільтр за типом чи виконавцем — плаский список: батьківські задачі, що не підходять, не показуємо
+    if (typeIds.length > 0 || assignee !== 'all') return all.filter(matches).map((task) => ({ ...task }))
     const byParent = new Map<string, Task[]>()
     for (const task of all) {
       if (task.parentId) byParent.set(task.parentId, [...(byParent.get(task.parentId) ?? []), task])
@@ -55,7 +60,17 @@ export function ProjectTasksTab({ project }: { project: Project }) {
       .filter((task) => !task.parentId || !ids.has(task.parentId))
       .map(build)
       .filter((r): r is Row => r !== null)
-  }, [tasks.data, filter, onlyMine, rights.userId])
+  }, [tasks.data, filter, assignee, typeIds, rights.userId])
+
+  // Варіанти фільтрів — з тих задач, що є в проєкті
+  const presentTypes = useMemo(() => [...new Set((tasks.data ?? []).map((task) => task.typeId))], [tasks.data])
+  const assignees = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const task of tasks.data ?? []) {
+      if (task.assigneeId && task.assigneeName) names.set(task.assigneeId, task.assigneeName)
+    }
+    return [...names.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [tasks.data])
 
   const statusTag = (task: Task) => {
     const status = typeById.get(task.typeId)?.statuses.find((s) => s.code === task.status)
@@ -97,12 +112,25 @@ export function ProjectTasksTab({ project }: { project: Project }) {
             ]}
           />
           <Select
-            value={onlyMine ? 'mine' : 'all'}
-            onChange={(v) => setOnlyMine(v === 'mine')}
-            style={{ width: 160 }}
+            mode="multiple"
+            allowClear
+            data-testid="tasks-type-filter"
+            placeholder={t('tasks.allTypes')}
+            value={typeIds}
+            onChange={setTypeIds}
+            style={{ minWidth: 220 }}
+            options={presentTypes.map((id) => ({ value: id, label: localized(typeById.get(id)?.name, lang) }))}
+          />
+          <Select
+            value={assignee}
+            onChange={setAssignee}
+            showSearch={{ optionFilterProp: 'label' }}
+            data-testid="tasks-assignee-filter"
+            style={{ width: 220 }}
             options={[
-              { value: 'all', label: t('tasks.everyone') },
+              { value: 'all', label: t('tasks.allAssignees') },
               { value: 'mine', label: t('tasks.mineOnly') },
+              ...assignees.map(([id, name]) => ({ value: id, label: name })),
             ]}
           />
         </Flex>

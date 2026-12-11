@@ -1,5 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Flex, Form, Modal, Popconfirm, Select, Table, Tag, Typography } from 'antd'
+import { App, Button, Drawer, Flex, Form, Modal, Popconfirm, Select, Table, Tag, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +16,11 @@ import {
   useProjectEquipment,
   useUpdateEquipmentAssignment,
 } from '../../api/projects'
+import { useProjectTasks, useTaskTypes } from '../../api/tasks'
 import { localized } from '../../i18n/localized'
+import type { TaskDrawerState } from '../tasks/ProjectTasksTab'
+import { TaskDrawer } from '../tasks/TaskDrawer'
+import { TaskTable } from '../tasks/TaskTable'
 import { AssignmentDates } from './AssignmentDates'
 
 interface FormValues {
@@ -38,6 +42,12 @@ export function ProjectEquipmentTab({ project }: { project: Project }) {
   const [editing, setEditing] = useState<{ open: boolean; assignment?: EquipmentAssignment }>({ open: false })
   const [form] = Form.useForm<FormValues>()
   const startDate = Form.useWatch('startDate', form)
+  // Задачі обладнання (лише самого обладнання; вкладене — на його сторінці)
+  const canSeeTasks = hasPermission(session, 'task.view')
+  const [tasksOf, setTasksOf] = useState<EquipmentAssignment>()
+  const [taskDrawer, setTaskDrawer] = useState<TaskDrawerState>({ open: false })
+  const projectTasks = useProjectTasks(project.id, !!tasksOf)
+  const taskTypes = useTaskTypes(true, canSeeTasks)
   const endDate = Form.useWatch('endDate', form)
   const available = useAvailableEquipment(
     project.id,
@@ -103,7 +113,18 @@ export function ProjectEquipmentTab({ project }: { project: Project }) {
         dataSource={equipment.data ?? []}
         locale={{ emptyText: t('assignments.noEquipment') }}
         columns={[
-          { title: t('assets.code'), dataIndex: 'assetCode' },
+          {
+            title: t('assets.code'),
+            key: 'code',
+            render: (_, a) =>
+              canSeeTasks ? (
+                <Typography.Link data-testid={`equipment-${a.assetCode}`} onClick={() => setTasksOf(a)}>
+                  {a.assetCode}
+                </Typography.Link>
+              ) : (
+                a.assetCode
+              ),
+          },
           { title: t('assets.name'), dataIndex: 'assetName' },
           {
             title: t('assignments.type'),
@@ -194,6 +215,33 @@ export function ProjectEquipmentTab({ project }: { project: Project }) {
           )}
         </Form>
       </Modal>
+      <Drawer
+        open={!!tasksOf}
+        onClose={() => setTasksOf(undefined)}
+        size={900}
+        destroyOnHidden
+        title={t('tasks.equipmentTasks', { code: tasksOf?.assetCode ?? '' })}
+      >
+        <TaskTable
+          filters
+          testId="equipment-tasks"
+          tasks={(projectTasks.data ?? []).filter((task) => task.assetId === tasksOf?.assetId)}
+          types={taskTypes.data ?? []}
+          loading={projectTasks.isPending}
+          onOpen={(id) => setTaskDrawer({ open: true, taskId: id })}
+        />
+      </Drawer>
+      <TaskDrawer
+        open={taskDrawer.open}
+        project={project}
+        types={taskTypes.data ?? []}
+        taskId={taskDrawer.taskId}
+        newType={taskDrawer.newType}
+        parentId={taskDrawer.parentId}
+        onClose={() => setTaskDrawer({ open: false })}
+        onOpenTask={(id) => setTaskDrawer({ open: true, taskId: id })}
+        onAddChild={(parent, childType) => setTaskDrawer({ open: true, parentId: parent.id, newType: childType })}
+      />
     </>
   )
 }

@@ -36,6 +36,15 @@ export function useProjectTasks(projectId: string, enabled = true) {
   })
 }
 
+/** Задачі послуги: головна, інші задачі послуги і змінні рапорти з часом на неї. */
+export function useServiceTasks(serviceId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['tasks', 'service', serviceId],
+    queryFn: () => unwrap(api.GET('/api/v1/services/{serviceId}/tasks', { params: { path: { serviceId: serviceId! } } })),
+    enabled: enabled && !!serviceId,
+  })
+}
+
 /** Можливі погоджувачі задач проєкту: працівники з доступом і представники замовника (client). */
 export function useApproverOptions(projectId: string, enabled = true) {
   return useQuery({

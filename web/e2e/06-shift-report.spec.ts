@@ -13,7 +13,7 @@ import {
   shiftCell,
   timeRow,
 } from './support/shifts.ts'
-import { as, button, choose, dialog, expectMessage, label, submitAndClose } from './support/ui.ts'
+import { as, button, choose, dialog, expectMessage, label, openProject, submitAndClose, tab } from './support/ui.ts'
 
 // Розділ 6 регресійного плану: змінний рапорт з інтервалами буріння в журналі часу.
 // День 3 — повний рапорт у вебі, 4 — без чек-листа, 5 — у вебі із заповненням з попередньої зміни,
@@ -167,6 +167,43 @@ test('6.12 погоджувач-супервайзер: повертає й пе
   await expectMessage(again, t('reports.approvedMessage'))
   await expectStatus(report, t('reports.status.accepted'))
   await again.context().close()
+})
+
+test('6.15 задачі: фільтр за типом, задачі свердловини, чек-листи бурової', async ({ browser }) => {
+  const page = await as(browser, 'manager')
+  await openProject(page, state().projectCode)
+
+  // Проєкт → Задачі: лише змінні рапорти
+  await tab(page, t('projects.tabs.tasks'))
+  await choose(page, page.getByTestId('tasks-type-filter'), 'Змінний рапорт')
+  await page.keyboard.press('Escape')
+  const rows = page.getByRole('tabpanel').filter({ visible: true }).locator('.ant-table-row')
+  await expect(rows.first()).toBeVisible()
+  await expect(rows.filter({ hasNotText: 'Змінний рапорт' })).toHaveCount(0)
+
+  // Послуги → свердловина: першою головна задача, далі рапорти
+  await tab(page, t('projects.tabs.services'))
+  await page.getByRole('tabpanel').filter({ visible: true }).getByText(state().hole1, { exact: true }).click()
+  const serviceTasks = dialog(page).getByTestId('service-tasks')
+  await expect(serviceTasks.locator('.ant-table-row').first()).toContainText(state().hole1)
+  await expect(serviceTasks).toContainText('Змінний рапорт')
+  // Задача рапорту відкривається поверх; з неї — назад до послуги
+  // Назва — Typography.Link без href, тож не role=link: шукаємо за текстом
+  await serviceTasks.getByText(/^Змінний рапорт: /).first().click()
+  await expect(dialog(page)).toContainText(t('reports.open'))
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+
+  // Обладнання → бурова: лише чек-листи
+  await tab(page, t('projects.tabs.equipment'))
+  await page.getByTestId(`equipment-${state().rig}`).click()
+  const drawer = dialog(page)
+  await choose(page, drawer.getByTestId('equipment-tasks-type'), 'Чек-лист зміни')
+  await page.keyboard.press('Escape')
+  const checklists = drawer.locator('.ant-table-row')
+  await expect(checklists.first()).toBeVisible()
+  await expect(checklists.filter({ hasNotText: 'Чек-лист зміни' })).toHaveCount(0)
+  await page.context().close()
 })
 
 // ---------------------------------------------------------------- API-допоміжні (дані, не перевірки інтерфейсу)

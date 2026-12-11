@@ -29,7 +29,7 @@ import { useAssets } from '../../api/assets'
 import { ApiError } from '../../api/client'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import type { Project } from '../../api/projects'
-import { useProjectServices } from '../../api/services'
+import { useProjectServices, useServiceTypes } from '../../api/services'
 import {
   CATEGORY_COLORS,
   type Task,
@@ -50,6 +50,7 @@ import { AttributeField } from '../../components/AttributeField'
 import { localized } from '../../i18n/localized'
 import { ShiftChecklistDrawer } from '../shifts/ShiftChecklistDrawer'
 import { ShiftReportDrawer } from '../shifts/ShiftReportDrawer'
+import { ServiceFormDrawer } from '../services/ServiceFormDrawer'
 import { useAssigneeOptions, useTaskRights } from './taskRights'
 
 interface FormValues {
@@ -114,6 +115,8 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
   const [checklistShift, setChecklistShift] = useState<string>()
   const type = current ? types.find((tt) => tt.id === current.typeId) : newType
   const services = useProjectServices(project.id)
+  const serviceTypes = useServiceTypes(true)
+  const [serviceOpen, setServiceOpen] = useState(false)
   const assets = useAssets({}, open && type?.subjectKind === 'asset')
   const projectTasks = useProjectTasks(project.id, linking)
 
@@ -380,10 +383,23 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
             <Select allowClear showSearch={{ optionFilterProp: 'label' }} options={assignees} disabled={!!current && !fullEdit} />
           </Form.Item>
           {type.subjectKind === 'service' && (
-            <Form.Item name="serviceId" label={t('tasks.service')} rules={[{ required: true, message: t('validation.required') }]} style={{ minWidth: 200 }}>
+            <Form.Item
+              name="serviceId"
+              label={t('tasks.service')}
+              rules={[{ required: true, message: t('validation.required') }]}
+              style={{ minWidth: 200 }}
+              extra={
+                current?.serviceId && (
+                  <Typography.Link onClick={() => setServiceOpen(true)} data-testid="task-open-service">
+                    {t('tasks.openService')}
+                  </Typography.Link>
+                )
+              }
+            >
               <Select
                 showSearch={{ optionFilterProp: 'label' }}
-                disabled={!!current && !fullEdit}
+                // Послугу обирають лише при створенні задачі
+                disabled={!!current}
                 options={(services.data ?? [])
                   .filter((s) => s.status !== 'cancelled' || s.id === current?.serviceId)
                   .map((s) => ({ value: s.id, label: s.code }))}
@@ -633,6 +649,19 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
         title={current?.title}
         onClose={() => setReportShift(undefined)}
       />
+      {current?.serviceId && (
+        <ServiceFormDrawer
+          open={serviceOpen}
+          project={project}
+          service={(services.data ?? []).find((x) => x.id === current.serviceId)}
+          type={(serviceTypes.data ?? []).find(
+            (st) => st.id === (services.data ?? []).find((x) => x.id === current.serviceId)?.typeId,
+          )}
+          editable={false}
+          canAssign={false}
+          onClose={() => setServiceOpen(false)}
+        />
+      )}
     </Drawer>
   )
 }

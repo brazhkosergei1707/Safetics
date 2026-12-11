@@ -82,6 +82,12 @@ public class TaskController {
 
     // ---------------------------------------------------------------- задачі
 
+    /** Задачі послуги: головна, інші задачі послуги, змінні рапорти з часом на неї. */
+    @GetMapping("/services/{serviceId}/tasks")
+    public List<TaskView> serviceTasks(@PathVariable("serviceId") UUID serviceId) {
+        return tasks.forService(serviceId);
+    }
+
     /** Кого можна обрати погоджувачем задачі цього проєкту. */
     @GetMapping("/projects/{projectId}/approver-options")
     public List<TaskDtos.ApproverOption> approverOptions(@PathVariable("projectId") UUID projectId) {

@@ -20,6 +20,8 @@ import { type TaskType, useTaskTypes } from '../../api/tasks'
 import { AttributeField } from '../../components/AttributeField'
 import { formatAttribute } from '../../components/attributes'
 import { localized } from '../../i18n/localized'
+import { TaskDrawer } from '../tasks/TaskDrawer'
+import type { TaskDrawerState } from '../tasks/ProjectTasksTab'
 import { ServiceFormDrawer } from './ServiceFormDrawer'
 
 const STATUS_COLORS: Record<ServiceStatus, string | undefined> = {
@@ -50,6 +52,8 @@ export function ProjectServicesTab({ project }: { project: Project }) {
   const [filter, setFilter] = useState<Filter>('open')
   const [editing, setEditing] = useState<{ open: boolean; type?: ServiceType; service?: ServiceItem }>({ open: false })
   const [cancelling, setCancelling] = useState<ServiceItem>()
+  // Задача з картки послуги (відкривається поверх неї)
+  const [taskDrawer, setTaskDrawer] = useState<TaskDrawerState>({ open: false })
   const [cancelForm] = Form.useForm<{ reason: string }>()
   const taskTypes = useTaskTypes(true, hasPermission(session, 'task.view'))
   const [completing, setCompleting] = useState<{ service: ServiceItem; type: TaskType }>()
@@ -250,6 +254,18 @@ export function ProjectServicesTab({ project }: { project: Project }) {
         editable={editing.service ? canEdit(editing.service) : canCreate}
         canAssign={onSite}
         onClose={() => setEditing({ open: false })}
+        onOpenTask={(id) => setTaskDrawer({ open: true, taskId: id })}
+      />
+      <TaskDrawer
+        open={taskDrawer.open}
+        project={project}
+        types={taskTypes.data ?? []}
+        taskId={taskDrawer.taskId}
+        newType={taskDrawer.newType}
+        parentId={taskDrawer.parentId}
+        onClose={() => setTaskDrawer({ open: false })}
+        onOpenTask={(id) => setTaskDrawer({ open: true, taskId: id })}
+        onAddChild={(parent, childType) => setTaskDrawer({ open: true, parentId: parent.id, newType: childType })}
       />
 
       <Modal

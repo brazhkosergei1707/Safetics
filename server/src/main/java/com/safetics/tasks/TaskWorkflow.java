@@ -150,6 +150,25 @@ public class TaskWorkflow {
         return find(id).orElseThrow(ApiException::notFound);
     }
 
+    /**
+     * Задачі послуги: головна, інші задачі з цією послугою і змінні рапорти, у журналі яких є час на
+     * задачі цієї послуги (зв'язки рапорту). Лише ті, що користувач бачить.
+     */
+    public List<TaskView> forService(UUID serviceId) {
+        UUID mainTask = db.sql("select main_task_id from service where id = ?").param(serviceId)
+                .query((rs, n) -> Optional.ofNullable(rs.getObject("main_task_id", UUID.class))).optional()
+                .orElseThrow(ApiException::notFound).orElse(null);
+        return db.sql(SELECT + """
+                         where t.service_id = :service
+                            or exists (select 1 from task_link l join task st on st.id = l.to_task
+                                       where l.from_task = t.id and l.kind = 'relates' and l.origin = 'report'
+                                         and st.service_id = :service)
+                         order by (t.id = cast(:main as uuid)) desc, (t.service_id is null), t.number
+                        """)
+                .param("service", serviceId).param("main", mainTask)
+                .query(this::map).list();
+    }
+
     /** Можливі погоджувачі проєкту: учасники компанії, які бачать проєкт, і представники його замовника з входом. */
     @Transactional(readOnly = true)
     public List<TaskDtos.ApproverOption> approverOptions(UUID projectId) {
@@ -309,6 +328,10 @@ public class TaskWorkflow {
             if (other) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "assignee_dates_only", Map.of());
             }
+        }
+        // Послугу задачі не змінити: задача створюється для конкретної послуги
+        if (existing.serviceId() != null && !Objects.equals(serviceId, existing.serviceId())) {
+            throw ApiException.validation("serviceId", "immutable");
         }
         if (!Objects.equals(serviceId, existing.serviceId()) || !Objects.equals(assetId, existing.assetId())) {
             checkSubject(type, project, serviceId, assetId);

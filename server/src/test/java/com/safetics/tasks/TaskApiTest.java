@@ -262,6 +262,11 @@ class TaskApiTest extends AbstractIntegrationTest {
         assertThat(admin.post(tasks(projectB), body).field("serviceId")).isEqualTo("other_project");
         String id = admin.post(tasks(projectA), body).str("id");
 
+        // Послугу задачі не змінити
+        Response created = admin.get("/api/v1/tasks/" + id);
+        Map<String, Object> noService = update(created, created.str("title"));
+        assertThat(admin.put("/api/v1/tasks/" + id, noService).field("serviceId")).isEqualTo("immutable");
+
         supervisor.post(status(id), Map.of("status", "in_progress", "version", 1));
         assertThat(admin.get("/api/v1/services/" + serviceId).str("status")).isEqualTo("in_progress");
 
