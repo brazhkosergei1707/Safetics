@@ -17,6 +17,7 @@ import {
   Modal,
   Select,
   Space,
+  Switch,
   Tag,
   Timeline,
   Typography,
@@ -35,6 +36,7 @@ import {
   type TaskRef,
   type TaskType,
   useAddTaskLink,
+  useApproverOptions,
   useChangeTaskStatus,
   useCreateTask,
   useProjectTasks,
@@ -60,7 +62,12 @@ interface FormValues {
   plannedEnd?: Dayjs
   forecastEnd?: Dayjs
   attributes: Record<string, unknown>
+  requiresApproval?: boolean
+  approverId?: string
 }
+
+/** Статус задач документів (чек-лист, змінний рапорт) змінює сам документ. */
+const DOCUMENT_TYPES = new Set(['shift_checklist', 'shift_report'])
 
 interface Props {
   open: boolean
@@ -97,6 +104,9 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
   const [closing, setClosing] = useState<{ status: string } | null>(null)
   const [closingForm] = Form.useForm<{ closingValues: Record<string, unknown> }>()
   const [linking, setLinking] = useState(false)
+  const [returning, setReturning] = useState<{ status: string } | null>(null)
+  const [returnForm] = Form.useForm<{ comment: string }>()
+  const approvers = useApproverOptions(project.id, open)
   const [linkForm] = Form.useForm<{ taskId: string; kind: string }>()
 
   const current = task.data
@@ -110,7 +120,10 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
   const closed = current ? current.statusCategory === 'done' || current.statusCategory === 'cancelled' : false
   const fullEdit = !closed && rights.full
   const datesEdit = !closed && (rights.full || rights.isAssignee(current))
-  const statusEdit = current ? rights.canWork(current) : false
+  const statusEdit = current ? rights.canWork(current) && !DOCUMENT_TYPES.has(current.typeCode) : false
+  const hasReviewStatus = !!type?.statuses.some((s) => s.category === 'review')
+  const requiresApproval = Form.useWatch('requiresApproval', form)
+  const inReview = current?.statusCategory === 'review'
 
   useEffect(() => {
     if (!open) return
@@ -126,11 +139,13 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
         plannedEnd: current.plannedEnd ? dayjs(current.plannedEnd) : undefined,
         forecastEnd: current.forecastEnd ? dayjs(current.forecastEnd) : undefined,
         attributes: current.attributes,
+        requiresApproval: current.requiresApproval,
+        approverId: current.approverId ?? undefined,
       })
     } else {
-      form.setFieldsValue({ attributes: {} })
+      form.setFieldsValue({ attributes: {}, plannedStart: dayjs(), requiresApproval: !!newType?.requiresApproval })
     }
-  }, [open, current, form])
+  }, [open, current, form, newType])
 
   if (!type) return null
 
@@ -143,8 +158,12 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
       Object.entries(values.attributes ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''),
     )
     const dates = {
-      plannedStart: values.plannedStart?.format('YYYY-MM-DD'),
+      plannedStart: values.plannedStart!.format('YYYY-MM-DD'),
       plannedEnd: values.plannedEnd?.format('YYYY-MM-DD'),
+    }
+    const approval = {
+      requiresApproval: !!values.requiresApproval,
+      approverId: values.requiresApproval ? values.approverId : undefined,
     }
     if (current) {
       update.mutate(
@@ -159,6 +178,7 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
             ...dates,
             forecastEnd: values.forecastEnd?.format('YYYY-MM-DD'),
             attributes,
+            ...approval,
             version: current.version,
           },
         },
@@ -182,6 +202,7 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
           parentId,
           ...dates,
           attributes,
+          ...approval,
         },
         {
           onSuccess: (created) => {
@@ -194,12 +215,17 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
     }
   }
 
-  const moveTo = (status: string, closingValues?: Record<string, unknown>) => {
+  const moveTo = (status: string, closingValues?: Record<string, unknown>, comment?: string) => {
     if (!current) return
     changeStatus.mutate(
-      { id: current.id, body: { status, closingValues, version: current.version } },
+      { id: current.id, body: { status, closingValues, comment, version: current.version } },
       {
-        onSuccess: () => setClosing(null),
+        onSuccess: (saved) => {
+          setClosing(null)
+          setReturning(null)
+          // Задача пішла до погоджувача — виконавець її більше не бачить
+          if (!rights.full && saved.assigneeId !== rights.userId && saved.approverId !== rights.userId) onClose()
+        },
         onError: (e) => (closingValues ? onError(e, closingForm) : message.error(errorMessage(e, t))),
       },
     )
@@ -207,7 +233,14 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
 
   const onStatusSelect = (status: string) => {
     const target = type.statuses.find((s) => s.code === status)
-    if (target?.category === 'done' && type.closingFields.length > 0) {
+    // Погоджувач повертає з перевірки — з коментарем
+    if (current?.requiresApproval && inReview && (target?.category === 'new' || target?.category === 'active')) {
+      returnForm.resetFields()
+      setReturning({ status })
+      return
+    }
+    // Форму закриття заповнює виконавець; з перевірки — уже заповнена
+    if (target?.category === 'done' && type.closingFields.length > 0 && !inReview) {
       closingForm.resetFields()
       setClosing({ status })
     } else {
@@ -273,16 +306,24 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
                 style={{ minWidth: 180 }}
                 loading={changeStatus.isPending}
                 onChange={onStatusSelect}
-                options={type.statuses.map((s) => ({
-                  value: s.code,
-                  label: localized(s.label, lang),
-                  disabled:
-                    (!rights.full && (s.category === 'cancelled' || (closed && s.category !== 'done'))) ||
-                    (current.openBlockers > 0 && (s.category === 'active' || s.category === 'done')),
-                }))}
+                options={type.statuses
+                  // «На перевірці» обирає система, коли виконавець закриває задачу
+                  .filter((s) => s.category !== 'review' || s.code === current.status)
+                  .map((s) => ({
+                    value: s.code,
+                    label: localized(s.label, lang),
+                    disabled:
+                      (!rights.full && (s.category === 'cancelled' || (closed && s.category !== 'done'))) ||
+                      (current.openBlockers > 0 && (s.category === 'active' || s.category === 'done')) ||
+                      // На перевірці рішення — за погоджувачем (або менеджером)
+                      (inReview && current.requiresApproval && !rights.isApprover(current) && !rights.manage),
+                  }))}
               />
             ) : (
-              statusTag(current.status, current.statusCategory)
+              <Flex gap={8} align="center">
+                {statusTag(current.status, current.statusCategory)}
+                {DOCUMENT_TYPES.has(current.typeCode) && <Typography.Text type="secondary">{t('tasks.documentStatus')}</Typography.Text>}
+              </Flex>
             )}
             {current.openBlockers > 0 && <Tag color="red">{t('tasks.blockedCount', { count: current.openBlockers })}</Tag>}
             {current.childrenTotal > 0 && (
@@ -308,6 +349,7 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
               { label: t('services.actualStart'), children: current.actualStart ? dayjs(current.actualStart).format('DD.MM.YYYY HH:mm') : '—' },
               { label: t('tasks.created'), children: dayjs(current.createdAt).format('DD.MM.YYYY') },
               { label: t('services.actualEnd'), children: current.actualEnd ? dayjs(current.actualEnd).format('DD.MM.YYYY HH:mm') : '—' },
+              ...(current.performerName ? [{ label: t('tasks.performer'), children: current.performerName }] : []),
             ]}
           />
           {current.closingValues && type.closingFields.length > 0 && (
@@ -360,7 +402,7 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
           )}
         </Flex>
         <Flex gap={12} wrap>
-          <Form.Item name="plannedStart" label={t('services.plannedStart')}>
+          <Form.Item name="plannedStart" label={t('services.plannedStart')} rules={[{ required: true, message: t('validation.required') }]}>
             <DatePicker format="DD.MM.YYYY" disabled={!!current && !datesEdit} />
           </Form.Item>
           <Form.Item name="plannedEnd" label={t('services.plannedEnd')}>
@@ -369,6 +411,35 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
           {current && (
             <Form.Item name="forecastEnd" label={t('tasks.forecastEnd')}>
               <DatePicker format="DD.MM.YYYY" disabled={!datesEdit} />
+            </Form.Item>
+          )}
+        </Flex>
+        <Flex gap={12} wrap align="start">
+          <Form.Item
+            name="requiresApproval"
+            label={t('tasks.requiresApproval')}
+            valuePropName="checked"
+            tooltip={t('tasks.approvalHint')}
+          >
+            <Switch disabled={(!!current && !fullEdit) || (!hasReviewStatus && !current?.requiresApproval)} />
+          </Form.Item>
+          {requiresApproval && (
+            <Form.Item
+              name="approverId"
+              label={t('tasks.approver')}
+              rules={current ? [{ required: true, message: t('validation.required') }] : []}
+              style={{ minWidth: 260, flex: 1 }}
+            >
+              <Select
+                allowClear
+                showSearch={{ optionFilterProp: 'label' }}
+                disabled={!!current && !fullEdit}
+                loading={approvers.isPending}
+                options={(approvers.data ?? []).map((a) => ({
+                  value: a.userId,
+                  label: a.client ? `${a.fullName} · ${t('roles.client_rep')}` : a.fullName,
+                }))}
+              />
             </Form.Item>
           )}
         </Flex>
@@ -485,6 +556,25 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
           {type.closingFields.map((field) => (
             <AttributeField key={field.key} field={field} language={lang} namePrefix="closingValues" />
           ))}
+        </Form>
+      </Modal>
+      <Modal
+        open={!!returning}
+        title={t('tasks.returnTitle')}
+        okText={t('review.return')}
+        okButtonProps={{ danger: true, loading: changeStatus.isPending }}
+        onOk={() => returnForm.submit()}
+        onCancel={() => setReturning(null)}
+        destroyOnHidden
+      >
+        <Form form={returnForm} layout="vertical" onFinish={(v) => returning && moveTo(returning.status, undefined, v.comment)}>
+          <Form.Item
+            name="comment"
+            label={t('tasks.returnComment')}
+            rules={[{ required: true, whitespace: true, message: t('validation.required') }]}
+          >
+            <Input.TextArea rows={3} />
+          </Form.Item>
         </Form>
       </Modal>
 

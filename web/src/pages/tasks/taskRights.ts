@@ -20,7 +20,10 @@ export function useTaskRights(project: Project) {
     manage,
     userId: session?.user.id,
     isAssignee: (task?: Task) => !!task && !!session && task.assigneeId === session.user.id,
-    canWork: (task?: Task) => open && (full || (!!task && !!session && task.assigneeId === session.user.id)),
+    isApprover: (task?: Task) => !!task && !!session && task.approverId === session.user.id,
+    canWork: (task?: Task) =>
+      open &&
+      (full || (!!task && !!session && (task.assigneeId === session.user.id || task.approverId === session.user.id))),
   }
 }
 

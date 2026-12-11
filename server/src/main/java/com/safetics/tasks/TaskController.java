@@ -82,7 +82,13 @@ public class TaskController {
 
     // ---------------------------------------------------------------- задачі
 
-    /** category: new / active / done / cancelled / open (new + active). */
+    /** Кого можна обрати погоджувачем задачі цього проєкту. */
+    @GetMapping("/projects/{projectId}/approver-options")
+    public List<TaskDtos.ApproverOption> approverOptions(@PathVariable("projectId") UUID projectId) {
+        return tasks.approverOptions(projectId);
+    }
+
+    /** category: new / active / review / done / cancelled / open (new + active + review). */
     @GetMapping("/projects/{projectId}/tasks")
     public List<TaskView> list(
             @PathVariable("projectId") UUID projectId,

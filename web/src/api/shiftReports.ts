@@ -34,9 +34,26 @@ export function useSaveShiftReport() {
 export function useShiftReportAction() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: ({ shiftId, action, version }: { shiftId: string; action: 'submit' | 'reopen' | 'agree'; version: number }) => {
+    mutationFn: ({
+      shiftId,
+      action,
+      version,
+      comment,
+    }: {
+      shiftId: string
+      action: 'submit' | 'reopen' | 'agree' | 'approve' | 'return'
+      version: number
+      /** Обов'язковий для «return» (погоджувач повертає рапорт) */
+      comment?: string
+    }) => {
       const options = { params: { path: { id: shiftId } }, body: { version } }
       if (action === 'agree') return unwrap(api.POST('/api/v1/shifts/{id}/report/agree', options))
+      if (action === 'approve') return unwrap(api.POST('/api/v1/shifts/{id}/report/approve', options))
+      if (action === 'return') {
+        return unwrap(
+          api.POST('/api/v1/shifts/{id}/report/return', { params: { path: { id: shiftId } }, body: { version, comment: comment ?? '' } }),
+        )
+      }
       return action === 'submit'
         ? unwrap(api.POST('/api/v1/shifts/{id}/report/submit', options))
         : unwrap(api.POST('/api/v1/shifts/{id}/report/reopen', options))

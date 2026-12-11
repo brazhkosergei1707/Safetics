@@ -38,6 +38,7 @@ class ReportReviewTest extends AbstractIntegrationTest {
     PasswordEncoder passwordEncoder;
 
     TestApi admin;
+    UUID adminId;
     TestApi hr;
     TestApi driller;
     TestApi client;
@@ -55,7 +56,7 @@ class ReportReviewTest extends AbstractIntegrationTest {
     void setUp() {
         UUID company = addCompany("Review Co");
         String hash = passwordEncoder.encode(PASSWORD);
-        addMember(company, "+380674200001", hash, "admin");
+        adminId = addMember(company, "+380674200001", hash, "admin");
         addMember(company, "+380674200099", hash, "head_manager");
         addMember(company, "+380674200002", hash, "worker");
         admin = TestApi.loggedIn(port, "+380674200001", PASSWORD);
@@ -197,6 +198,54 @@ class ReportReviewTest extends AbstractIntegrationTest {
         assertThat(client.get(review(draft)).status()).isEqualTo(404);
         assertThat(client.get("/api/v1/review/reports").list()).extracting(r -> (Object) ((Map<?, ?>) r).get("shiftId"))
                 .doesNotContain(draft);
+    }
+
+    @Test
+    void contractorApproverReviewsInsteadOfClient() {
+        String shiftId = shift(today().minusDays(20));
+        String reportTask = admin.get(report(shiftId)).str("reportTaskId");
+        Response task = admin.get("/api/v1/tasks/" + reportTask);
+        assertThat(task.at("requiresApproval")).as("тип «Змінний рапорт» потребує підтвердження").isEqualTo(true);
+        Map<String, Object> update = new HashMap<>();
+        update.put("title", task.str("title"));
+        update.put("assigneeId", task.str("assigneeId"));
+        update.put("assetId", task.str("assetId"));
+        update.put("plannedStart", task.str("plannedStart"));
+        update.put("requiresApproval", true);
+        update.put("approverId", adminId.toString());
+        update.put("version", task.at("version"));
+        assertThat(admin.put("/api/v1/tasks/" + reportTask, update).status()).isEqualTo(200);
+        // Наступна зміна копіює погоджувача з попередньої
+        String next = shift(today().minusDays(19));
+        String nextTask = admin.get(report(next)).str("reportTaskId");
+        assertThat(admin.get("/api/v1/tasks/" + nextTask).str("approverId")).isEqualTo(adminId.toString());
+
+        Response draft = driller.put(report(shiftId), body(List.of(time(0, 600, "DRL", holeTask), time(600, DURATION, "MAINT", null)),
+                List.of(interval(35.5, 40, 4)), 0));
+        closeChecklist(shiftId);
+        driller.post(report(shiftId) + "/submit", Map.of("version", draft.at("version")));
+        Response inReview = admin.get("/api/v1/tasks/" + reportTask);
+        assertThat(inReview.str("statusCategory")).isEqualTo("review");
+        assertThat(inReview.str("assigneeId")).as("задача — на погоджувачі").isEqualTo(adminId.toString());
+
+        // Замовник лише переглядає
+        Response forClient = client.get(review(shiftId));
+        assertThat(forClient.at("canReview")).isEqualTo(false);
+        assertThat(client.post(review(shiftId) + "/accept", Map.of("version", forClient.at("report.version"))).str("error"))
+                .isEqualTo("approver_is_contractor");
+        assertThat(driller.get(report(shiftId)).at("canApprove")).isEqualTo(false);
+
+        Response mine = admin.get(report(shiftId));
+        assertThat(mine.at("canApprove")).isEqualTo(true);
+        Response returned = admin.post(report(shiftId) + "/return", Map.of("version", mine.at("version"), "comment", "Check core"));
+        assertThat(returned.str("status")).isEqualTo("returned");
+        assertThat(admin.get("/api/v1/tasks/" + reportTask).str("assigneeId"))
+                .as("повернуто — до того, хто виконав").isEqualTo(inReview.str("performerId"));
+
+        Response resubmitted = driller.post(report(shiftId) + "/submit", Map.of("version", returned.at("version")));
+        Response accepted = admin.post(report(shiftId) + "/approve", Map.of("version", resubmitted.at("version")));
+        assertThat(accepted.str("status")).isEqualTo("accepted");
+        assertThat(admin.get("/api/v1/tasks/" + reportTask).str("statusCategory")).isEqualTo("done");
     }
 
     // ---------------------------------------------------------------- допоміжне

@@ -77,7 +77,7 @@ class TaskAutomationTest extends AbstractIntegrationTest {
     @Test
     void orderCreatesChainOfSubtasks() {
         String service = order(projectWithCrew, "2026-014");
-        Response order = admin.post(tasks(projectWithCrew), Map.of("typeId", typeIds.get("order"), "title", "School furniture",
+        Response order = admin.post(tasks(projectWithCrew), Map.of("plannedStart", "2026-12-01", "typeId", typeIds.get("order"), "title", "School furniture",
                 "serviceId", service));
         assertThat(order.status()).isEqualTo(201);
         assertThat(order.at("childrenTotal")).isEqualTo(3);
@@ -106,7 +106,7 @@ class TaskAutomationTest extends AbstractIntegrationTest {
     @Test
     void withoutSupervisorSubtasksHaveNoAssignee() {
         String service = order(projectEmpty, "2026-015");
-        String id = admin.post(tasks(projectEmpty), Map.of("typeId", typeIds.get("order"), "title", "Kitchen",
+        String id = admin.post(tasks(projectEmpty), Map.of("plannedStart", "2026-12-01", "typeId", typeIds.get("order"), "title", "Kitchen",
                 "serviceId", service)).str("id");
         List<?> children = (List<?>) admin.get("/api/v1/tasks/" + id + "/links").at("children");
         assertThat(children).hasSize(3);
@@ -120,7 +120,7 @@ class TaskAutomationTest extends AbstractIntegrationTest {
         Map<String, Object> type = taskType("inspection", List.of(Map.of("trigger", "status_category", "category", "done",
                 "taskType", "general", "title", "Follow-up after {number}", "assignTo", "author")));
         String typeId = admin.post("/api/v1/task-types", type).str("id");
-        Response task = admin.post(tasks(projectWithCrew), Map.of("typeId", typeId, "title", "Inspect workshop"));
+        Response task = admin.post(tasks(projectWithCrew), Map.of("plannedStart", "2026-12-01", "typeId", typeId, "title", "Inspect workshop"));
         assertThat(task.at("childrenTotal")).isEqualTo(0);
         Response done = admin.post("/api/v1/tasks/" + task.str("id") + "/status", Map.of("status", "done", "version", 1));
         assertThat(done.at("childrenTotal")).isEqualTo(1);
@@ -132,7 +132,7 @@ class TaskAutomationTest extends AbstractIntegrationTest {
     void depthIsLimited() {
         Map<String, Object> type = taskType("loop", List.of(Map.of("trigger", "created", "taskType", "loop")));
         String typeId = admin.post("/api/v1/task-types", type).str("id");
-        admin.post(tasks(projectEmpty), Map.of("typeId", typeId, "title", "Root"));
+        admin.post(tasks(projectEmpty), Map.of("plannedStart", "2026-12-01", "typeId", typeId, "title", "Root"));
         long loops = admin.get(tasks(projectEmpty)).list().stream().map(t -> (Map<?, ?>) t)
                 .filter(t -> "loop".equals(t.get("typeCode"))).count();
         assertThat(loops).as("корінь + %d рівні", TaskWorkflow.MAX_RULE_DEPTH).isEqualTo(1 + TaskWorkflow.MAX_RULE_DEPTH);

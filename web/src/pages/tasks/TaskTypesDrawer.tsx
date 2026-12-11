@@ -15,7 +15,7 @@ import { FieldsEditor } from '../../components/FieldsEditor'
 import { type FieldFormValues, fieldsFromForm, fieldsToForm } from '../../components/fieldsForm'
 import { localized } from '../../i18n/localized'
 
-const CATEGORIES: TaskCategory[] = ['new', 'active', 'done', 'cancelled']
+const CATEGORIES: TaskCategory[] = ['new', 'active', 'review', 'done', 'cancelled']
 const COLORS = ['default', 'blue', 'orange', 'green', 'red', 'purple']
 
 interface StatusValues {
@@ -32,6 +32,7 @@ interface FormValues {
   subjectKind: TaskType['subjectKind']
   syncService: boolean
   childrenBlockClose: boolean
+  requiresApproval: boolean
   statuses: StatusValues[]
   fields: FieldFormValues[]
   closingFields: FieldFormValues[]
@@ -63,6 +64,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
             subjectKind: type.subjectKind,
             syncService: type.syncService,
             childrenBlockClose: type.childrenBlockClose,
+            requiresApproval: type.requiresApproval,
             statuses: type.statuses.map((s) => ({
               code: s.code,
               label: localized(s.label, lang),
@@ -78,9 +80,11 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
             subjectKind: 'none',
             syncService: false,
             childrenBlockClose: false,
+            requiresApproval: false,
             statuses: [
               { code: 'new', label: t('tasks.defaultStatuses.new'), category: 'new', color: 'default' },
               { code: 'in_progress', label: t('tasks.defaultStatuses.in_progress'), category: 'active', color: 'blue' },
+              { code: 'review', label: t('tasks.defaultStatuses.review'), category: 'review', color: 'orange' },
               { code: 'done', label: t('tasks.defaultStatuses.done'), category: 'done', color: 'green' },
               { code: 'cancelled', label: t('tasks.defaultStatuses.cancelled'), category: 'cancelled', color: 'default' },
             ],
@@ -102,6 +106,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
           subjectKind: values.subjectKind,
           syncService: values.subjectKind === 'service' && values.syncService,
           childrenBlockClose: values.childrenBlockClose,
+          requiresApproval: values.requiresApproval,
           // Задається шаблоном («Бурова на проєкті»), у редакторі не змінюється
           autoCreate: editing?.type?.autoCreate,
           statuses: values.statuses.map((s) => ({
@@ -216,6 +221,14 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
             <Form.Item name="childrenBlockClose" label={t('taskTypes.childrenBlockClose')} valuePropName="checked">
               <Switch />
             </Form.Item>
+            <Form.Item
+              name="requiresApproval"
+              label={t('taskTypes.requiresApproval')}
+              valuePropName="checked"
+              extra={t('taskTypes.requiresApprovalHint')}
+            >
+              <Switch />
+            </Form.Item>
           </Flex>
 
           <Divider titlePlacement="start">{t('assetTypes.statuses')}</Divider>
@@ -288,7 +301,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
                           <Form.Item name={[item.name, 'category']} rules={required} label={t('taskTypes.toCategory')}>
                             <Select
                               style={{ width: 150 }}
-                              options={(['active', 'done', 'cancelled'] as const).map((c) => ({ value: c, label: t(`tasks.category.${c}`) }))}
+                              options={(['active', 'review', 'done', 'cancelled'] as const).map((c) => ({ value: c, label: t(`tasks.category.${c}`) }))}
                             />
                           </Form.Item>
                         )}

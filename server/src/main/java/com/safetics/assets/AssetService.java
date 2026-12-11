@@ -58,7 +58,7 @@ public class AssetService {
                          select max(case st.attributes ->> 'criticality' when 'high' then 3 when 'low' then 1 else 2 end) as level,
                                 count(*) as open
                          from task st join task_type stt on stt.id = st.task_type_id
-                         where st.asset_id = a.id and stt.code = 'service' and st.status_category in ('new', 'active')
+                         where st.asset_id = a.id and stt.code = 'service' and st.status_category in ('new', 'active', 'review')
                          ) sv on true
             """;
 

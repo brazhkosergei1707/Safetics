@@ -199,6 +199,52 @@ class TaskApiTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void plannedStartIsRequired() {
+        Map<String, Object> body = general("No start", null);
+        body.remove("plannedStart");
+        assertThat(admin.post(tasks(projectA), body).field("plannedStart")).isEqualTo("required");
+    }
+
+    @Test
+    void approvalGoesToApproverAndBack() {
+        Map<String, Object> body = general("Needs approval", assigneeId);
+        body.put("requiresApproval", true);
+        assertThat(admin.post(tasks(projectA), Map.of("typeId", typeIds.get("general"), "title", "Outsider approves",
+                "plannedStart", LocalDate.now().toString(), "requiresApproval", true, "approverId", outsiderId.toString()))
+                .field("approverId")).isEqualTo("no_project_access");
+        Response task = admin.post(tasks(projectA), body);
+        assertThat(task.status()).isEqualTo(201);
+        assertThat(task.at("requiresApproval")).isEqualTo(true);
+        String supervisorName = task.str("approverName");
+        assertThat(supervisorName).as("за замовчуванням — супервайзер проєкту").isNotNull();
+        String id = task.str("id");
+
+        // Виконавець закриває — задача «На перевірці» на погоджувачі
+        Response review = assignee.post(status(id), Map.of("status", "done", "version", task.at("version")));
+        assertThat(review.str("status")).isEqualTo("review");
+        assertThat(review.str("statusCategory")).isEqualTo("review");
+        assertThat(review.str("assigneeName")).isEqualTo(supervisorName);
+        assertThat(review.str("performerId")).isEqualTo(assigneeId.toString());
+        assertThat(supervisor.get("/api/v1/tasks/my").list()).extracting(t -> (Object) ((Map<?, ?>) t).get("id")).contains(id);
+
+        // Повернути — лише з коментарем; задача знову на виконавці
+        assertThat(supervisor.post(status(id), Map.of("status", "in_progress", "version", review.at("version")))
+                .field("comment")).isEqualTo("required");
+        Response returned = supervisor.post(status(id), Map.of("status", "in_progress", "comment", "Add photos",
+                "version", review.at("version")));
+        assertThat(returned.str("statusCategory")).isEqualTo("active");
+        assertThat(returned.str("assigneeId")).isEqualTo(assigneeId.toString());
+        assertThat(admin.get("/api/v1/tasks/" + id + "/history").list().toString()).contains("Add photos");
+
+        Response again = assignee.post(status(id), Map.of("status", "done", "version", returned.at("version")));
+        assertThat(again.str("status")).isEqualTo("review");
+        assertThat(assignee.post(status(id), Map.of("status", "done", "version", again.at("version"))).str("error"))
+                .as("на перевірці задача в погоджувача — виконавець її вже не бачить").isEqualTo("not_found");
+        Response accepted = supervisor.post(status(id), Map.of("status", "done", "version", again.at("version")));
+        assertThat(accepted.str("status")).isEqualTo("done");
+    }
+
+    @Test
     void closingFormCompletesService() {
         Map<String, Object> hole = new HashMap<>();
         hole.put("typeId", holeType);
@@ -245,6 +291,7 @@ class TaskApiTest extends AbstractIntegrationTest {
         body.put("typeId", typeIds.get("general"));
         body.put("title", title);
         body.put("assigneeId", assignee == null ? null : assignee.toString());
+        body.put("plannedStart", LocalDate.now().toString());
         return body;
     }
 

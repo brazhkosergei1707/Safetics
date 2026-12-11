@@ -118,7 +118,7 @@ public class WorkShiftService {
                                (select max(case st.attributes ->> 'criticality' when 'high' then 3 when 'low' then 1 else 2 end)
                                 from task st join task_type stt on stt.id = st.task_type_id
                                 where st.asset_id = a.id and stt.code = 'service'
-                                  and st.status_category in ('new', 'active')) as service_level
+                                  and st.status_category in ('new', 'active', 'review')) as service_level
                         from equipment_assignment ea join asset a on a.id = ea.asset_id
                         where ea.project_id = ? and ea.exclusive
                           and ea.start_date <= ? and (ea.end_date is null or ea.end_date >= ?)
@@ -384,7 +384,7 @@ public class WorkShiftService {
             }
             for (UUID assignment : db.sql("""
                             select ea.id from equipment_assignment ea join task t on t.id = ea.task_id
-                            where ea.project_id = ? and ea.end_date < ? and t.status_category in ('new', 'active')
+                            where ea.project_id = ? and ea.end_date < ? and t.status_category in ('new', 'active', 'review')
                             """)
                     .params(p.id(), today).query(UUID.class).list()) {
                 rigTasks.syncFor(assignment);

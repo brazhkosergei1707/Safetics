@@ -141,8 +141,11 @@ public class ShiftReportService {
         // Закритий місяць (звіт затверджено) — рапорт лише для читання
         boolean open = "active".equals(project.status()) && !months.isClosed(shift.projectId(), shift.date());
         boolean onSite = manage() || roles.isSupervisor(project);
-        boolean assignee = reportTask != null && tasks.find(reportTask)
-                .map(t -> t.assigneeId() != null && t.assigneeId().equals(currentUserId())).orElse(false);
+        Optional<TaskView> task = reportTask == null ? Optional.empty() : tasks.find(reportTask);
+        boolean assignee = task.map(t -> t.assigneeId() != null && t.assigneeId().equals(currentUserId())).orElse(false);
+        boolean approver = task.map(t -> t.requiresApproval() && currentUserId() != null
+                && currentUserId().equals(t.approverId())).orElse(false)
+                && tasks.approverIsContractor(reportTask).orElse(false);
         boolean editable = "new".equals(status) || EDITABLE.contains(status);
         UUID correctionId = report.map(ReportRow::correctionId).orElse(null);
         return new ShiftReportView(shiftId, reportId, status, shift.date(), shift.startsAt(), shift.durationMinutes(),
@@ -154,7 +157,9 @@ public class ShiftReportService {
                 report.map(ReportRow::submittedByName).orElse(null), report.map(ReportRow::version).orElse(0),
                 report.map(ReportRow::acceptedAt).orElse(null), reportId == null ? List.of() : events(reportId),
                 "corrected".equals(status) && correctionId != null ? correction(correctionId) : null,
-                open && "corrected".equals(status) && (onSite || assignee), taskOptions(shift.projectId(), times));
+                open && "corrected".equals(status) && (onSite || assignee), taskOptions(shift.projectId(), times),
+                open && "submitted".equals(status) && approver,
+                task.filter(TaskView::requiresApproval).map(TaskView::approverName).orElse(null));
     }
 
     // ---------------------------------------------------------------- зміни
@@ -237,7 +242,8 @@ public class ShiftReportService {
                         """)
                 .params(currentUserId(), report.id()).update();
         event(report.id(), "submitted", null, snapshot(report.id()));
-        reportTask.ifPresent(task -> tasks.moveToStatus(task, "submitted", "active", true));
+        // Задача рапорту — «Подано» (на перевірці) і на погоджувача
+        reportTask.ifPresent(task -> tasks.moveToStatus(task, "submitted", "review", true));
         updateEngineHours(report.id());
         audit.record("shift_report", report.id(), "submit", Map.of("shiftId", shiftId));
         return get(shiftId);
@@ -282,6 +288,40 @@ public class ShiftReportService {
     }
 
     // ---------------------------------------------------------------- перевірка замовником (6а)
+
+    /**
+     * Погоджувач рапорту — працівник підрядника (супервайзер): тоді перевіряє він, а не замовник. Порожньо,
+     * якщо підтвердження не потрібне або погоджувач — представник замовника.
+     */
+    public boolean contractorApproves(UUID shiftId) {
+        return reportTaskId(shiftId).flatMap(tasks::approverIsContractor).orElse(false);
+    }
+
+    /** Погоджувач-підрядник (супервайзер) приймає поданий рапорт: «Перевірено» остаточно. */
+    @Transactional
+    public ShiftReportView approve(UUID shiftId, int version) {
+        requireContractorApprover(shiftId);
+        accept(shiftId, version);
+        return get(shiftId);
+    }
+
+    /** Погоджувач-підрядник повертає рапорт з коментарем. */
+    @Transactional
+    public ShiftReportView returnByApprover(UUID shiftId, int version, String comment) {
+        requireContractorApprover(shiftId);
+        returnReport(shiftId, version, comment);
+        return get(shiftId);
+    }
+
+    private void requireContractorApprover(UUID shiftId) {
+        UUID taskId = reportTaskId(shiftId).orElseThrow(() -> forbidden());
+        boolean approver = tasks.find(taskId)
+                .map(t -> t.requiresApproval() && currentUserId() != null && currentUserId().equals(t.approverId()))
+                .orElse(false);
+        if (!approver || !tasks.approverIsContractor(taskId).orElse(false)) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "approver_only", Map.of());
+        }
+    }
 
     /** Замовник прийняв подане: «Перевірено», задача рапорту закривається. Права — у ReportReviewService. */
     @Transactional

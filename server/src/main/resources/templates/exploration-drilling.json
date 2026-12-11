@@ -744,7 +744,7 @@
             "uk": "Подано",
             "pt": "Enviado"
           },
-          "category": "active",
+          "category": "review",
           "color": "orange"
         },
         {
@@ -777,7 +777,8 @@
           "category": "cancelled"
         }
       ],
-      "subjectKind": "asset"
+      "subjectKind": "asset",
+      "requiresApproval": true
     },
     {
       "code": "drilling",
@@ -806,6 +807,16 @@
           },
           "category": "active",
           "color": "blue"
+        },
+        {
+          "code": "review",
+          "label": {
+            "en": "In review",
+            "uk": "На перевірці",
+            "pt": "Em revisão"
+          },
+          "category": "review",
+          "color": "orange"
         },
         {
           "code": "done",
@@ -889,6 +900,16 @@
           },
           "category": "active",
           "color": "blue"
+        },
+        {
+          "code": "review",
+          "label": {
+            "en": "In review",
+            "uk": "На перевірці",
+            "pt": "Em revisão"
+          },
+          "category": "review",
+          "color": "orange"
         },
         {
           "code": "done",
@@ -985,6 +1006,16 @@
           },
           "category": "active",
           "color": "blue"
+        },
+        {
+          "code": "review",
+          "label": {
+            "en": "In review",
+            "uk": "На перевірці",
+            "pt": "Em revisão"
+          },
+          "category": "review",
+          "color": "orange"
         },
         {
           "code": "done",

@@ -169,12 +169,14 @@ class PermissionMatrixTest extends AbstractIntegrationTest {
     void drillerSeesOwnWork() {
         Map<String, Object> service = new HashMap<>();
         service.put("typeId", taskTypes.get("service"));
+        service.put("plannedStart", "2026-12-01");
         service.put("title", "Replace hose on MX-RIG-A");
         service.put("assetId", rigA);
         service.put("attributes", Map.of("criticality", "medium"));
         String serviceTask = admin.post("/api/v1/projects/" + projectA + "/tasks", service).str("id");
         Map<String, Object> general = new HashMap<>();
         general.put("typeId", taskTypes.get("general"));
+        general.put("plannedStart", "2026-12-01");
         general.put("title", "Office paperwork");
         String officeTask = admin.post("/api/v1/projects/" + projectA + "/tasks", general).str("id");
 

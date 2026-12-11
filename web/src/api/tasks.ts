@@ -14,6 +14,7 @@ export type TaskHistoryEntry = Schemas['TaskHistoryEntry']
 export const CATEGORY_COLORS: Record<TaskCategory, string | undefined> = {
   new: undefined,
   active: 'blue',
+  review: 'orange',
   done: 'green',
   cancelled: undefined,
 }
@@ -32,6 +33,17 @@ export function useProjectTasks(projectId: string, enabled = true) {
     queryKey: ['tasks', 'project', projectId],
     queryFn: () => unwrap(api.GET('/api/v1/projects/{projectId}/tasks', { params: { path: { projectId } } })),
     enabled,
+  })
+}
+
+/** Можливі погоджувачі задач проєкту: працівники з доступом і представники замовника (client). */
+export function useApproverOptions(projectId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['tasks', 'approvers', projectId],
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/projects/{projectId}/approver-options', { params: { path: { projectId } } })),
+    enabled,
+    staleTime: 60_000,
   })
 }
 

@@ -109,6 +109,7 @@ public class ReportReviewService {
         List<UUID> visible = visibleProjects();
         return asSystem(() -> {
             view(shiftId, visible);
+            requireClientReview(shiftId);
             reports.accept(shiftId, version);
             return view(shiftId, visible);
         });
@@ -119,6 +120,7 @@ public class ReportReviewService {
         List<UUID> visible = visibleProjects();
         return asSystem(() -> {
             view(shiftId, visible);
+            requireClientReview(shiftId);
             reports.returnReport(shiftId, version, comment);
             return view(shiftId, visible);
         });
@@ -129,12 +131,20 @@ public class ReportReviewService {
         List<UUID> visible = visibleProjects();
         return asSystem(() -> {
             view(shiftId, visible);
+            requireClientReview(shiftId);
             reports.correct(shiftId, request);
             return view(shiftId, visible);
         });
     }
 
     // ---------------------------------------------------------------- допоміжне
+
+    /** Погоджувач рапорту — супервайзер підрядника: замовник лише переглядає. */
+    private void requireClientReview(UUID shiftId) {
+        if (reports.contractorApproves(shiftId)) {
+            throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "approver_is_contractor", java.util.Map.of());
+        }
+    }
 
     /** Рапорт для замовника: лише подані й далі, без витрат і лічильників. Чужий проєкт або чернетка — 404. */
     private ReviewReportView view(UUID shiftId, List<UUID> visible) {
@@ -152,9 +162,11 @@ public class ReportReviewService {
                 full.submittedAt(), full.submittedByName(), full.version(), full.acceptedAt(), full.events(),
                 full.correction(), false,
                 // Для правки замовника — лише задачі свердловин (рядок буріння обирає свердловину)
-                full.taskOptions().stream().filter(o -> o.serviceId() != null).toList());
+                full.taskOptions().stream().filter(o -> o.serviceId() != null).toList(),
+                false, full.approverName());
         ProjectView project = projects.get(shift.projectId());
-        boolean canReview = "submitted".equals(full.status()) && "active".equals(project.status()) && hasAuthority("report.review");
+        boolean canReview = "submitted".equals(full.status()) && "active".equals(project.status()) && hasAuthority("report.review")
+                && !reports.contractorApproves(shiftId);
         return new ReviewReportView(report, project.id(), project.code(), project.name(), shift.assetCode(), shift.shiftName(),
                 shift.crew(), canReview);
     }

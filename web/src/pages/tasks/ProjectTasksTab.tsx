@@ -37,7 +37,7 @@ export function ProjectTasksTab({ project }: { project: Project }) {
   const rows = useMemo(() => {
     const matches = (task: Task) =>
       (filter === 'all' ||
-        (filter === 'open' ? task.statusCategory === 'new' || task.statusCategory === 'active' : task.statusCategory === filter)) &&
+        (filter === 'open' ? task.statusCategory === 'new' || task.statusCategory === 'active' || task.statusCategory === 'review' : task.statusCategory === filter)) &&
       (!onlyMine || task.assigneeId === rights.userId)
     const all = tasks.data ?? []
     const byParent = new Map<string, Task[]>()
@@ -144,7 +144,7 @@ export function ProjectTasksTab({ project }: { project: Project }) {
             render: (_, task) => {
               if (!task.plannedEnd) return ''
               const overdue =
-                (task.statusCategory === 'new' || task.statusCategory === 'active') && dayjs(task.plannedEnd).isBefore(dayjs(), 'day')
+                (task.statusCategory === 'new' || task.statusCategory === 'active' || task.statusCategory === 'review') && dayjs(task.plannedEnd).isBefore(dayjs(), 'day')
               return <Typography.Text type={overdue ? 'danger' : undefined}>{dayjs(task.plannedEnd).format('DD.MM.YYYY')}</Typography.Text>
             },
           },

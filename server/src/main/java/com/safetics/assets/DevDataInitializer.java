@@ -296,7 +296,7 @@ class DevDataInitializer implements ApplicationRunner {
                         returning id
                         """)
                 .params(DEMO_DRILLING, VALE_PROJECT, type, number, title, status, category, assignee, DEMO_ADMIN,
-                        serviceId, assetId, attributes, serviceId == null ? null : LocalDate.of(2026, 10, 1),
+                        serviceId, assetId, attributes, LocalDate.of(2026, 10, 1),
                         "new".equals(category) ? null : java.time.OffsetDateTime.parse("2026-10-05T07:00:00-03:00"),
                         "done".equals(category) ? java.time.OffsetDateTime.parse("2026-10-20T19:00:00-03:00") : null)
                 .query(UUID.class).single();

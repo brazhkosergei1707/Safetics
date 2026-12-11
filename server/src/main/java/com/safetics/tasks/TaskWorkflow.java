@@ -62,6 +62,12 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Права: менеджер (project.manage) і супервайзер проєкту — усе; виконавець — статус, дати
  * (план / прогноз) і форма закриття своїх задач; решта з task.view — перегляд.
+ *
+ * <p>Підтвердження (requires_approval): закриття виконавцем переводить задачу в перший статус категорії
+ * review («На перевірці») і на погоджувача (approver_id), хто виконав — у performer_id. З перевірки
+ * переводить лише погоджувач (або менеджер): у done — «Перевірено», назад у new / active — повернуто з
+ * коментарем, задача знову на виконавці. Погоджувач за замовчуванням — з попередньої задачі того ж типу
+ * (та сама бурова), інакше супервайзер проєкту.
  */
 @Service
 public class TaskWorkflow {
@@ -69,10 +75,14 @@ public class TaskWorkflow {
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {
     };
     private static final Set<String> CLOSED = Set.of("done", "cancelled");
+    /** Категорії, де задача ще потребує дії (і для «блокує»). */
+    private static final Set<String> WORKING = Set.of("active", "review", "done");
 
     private static final String SELECT = """
             select t.id, t.number, t.project_id, p.code as project_code, t.task_type_id, tt.code as type_code, t.title,
                    t.description, t.status, t.status_category, t.assignee_id, au.full_name as assignee_name,
+                   t.requires_approval, t.approver_id, vu.full_name as approver_name, t.performer_id,
+                   eu.full_name as performer_name,
                    t.author_id, ou.full_name as author_name, t.service_id, s.code as service_code, t.asset_id, a.code as asset_code,
                    t.parent_id, pt.number as parent_number, t.work_shift_id, t.planned_start, t.planned_end, t.forecast_end,
                    t.actual_start, t.actual_end, t.attributes, t.closing_values, t.version, t.created_at,
@@ -85,6 +95,8 @@ public class TaskWorkflow {
                      join project p on p.id = t.project_id
                      join task_type tt on tt.id = t.task_type_id
                      left join app_user au on au.id = t.assignee_id
+                     left join app_user vu on vu.id = t.approver_id
+                     left join app_user eu on eu.id = t.performer_id
                      left join app_user ou on ou.id = t.author_id
                      left join service s on s.id = t.service_id
                      left join asset a on a.id = t.asset_id
@@ -130,12 +142,42 @@ public class TaskWorkflow {
     /** Задачі поточного користувача з усіх видимих проєктів; за замовчуванням — відкриті. */
     public List<TaskView> mine(boolean includeClosed) {
         String where = " where t.assignee_id = app_user_id()"
-                + (includeClosed ? "" : " and t.status_category in ('new', 'active')");
+                + (includeClosed ? "" : " and t.status_category in ('new', 'active', 'review')");
         return db.sql(SELECT + where + " order by t.planned_end nulls last, t.number").query(this::map).list();
     }
 
     public TaskView get(UUID id) {
         return find(id).orElseThrow(ApiException::notFound);
+    }
+
+    /** Можливі погоджувачі проєкту: учасники компанії, які бачать проєкт, і представники його замовника з входом. */
+    @Transactional(readOnly = true)
+    public List<TaskDtos.ApproverOption> approverOptions(UUID projectId) {
+        projects.get(projectId);
+        return asSystem(() -> db.sql("""
+                        select u.id, u.full_name, false as client
+                        from membership m
+                                 join role r on r.id = m.role_id
+                                 join app_user u on u.id = m.user_id
+                        where m.company_id = app_company_id() and m.status = 'active'
+                          and r.code not in ('client_rep', 'client_manager')
+                          and (exists (select 1 from role_permission rp
+                                       where rp.role_id = m.role_id and rp.permission_code = 'project.access_all')
+                               or exists (select 1 from project_access pa where pa.project_id = :project and pa.user_id = m.user_id))
+                        union
+                        select u.id, u.full_name, true as client
+                        from customer_contact cc
+                                 join project p on p.customer_id = cc.customer_id
+                                 join membership m on m.company_id = cc.company_id and m.user_id = cc.user_id
+                                 join role r on r.id = m.role_id
+                                 join app_user u on u.id = cc.user_id
+                        where p.id = :project and cc.archived_at is null and m.status = 'active' and r.code = 'client_rep'
+                        order by client, full_name
+                        """)
+                .param("project", projectId)
+                .query((rs, n) -> new TaskDtos.ApproverOption(rs.getObject("id", UUID.class), rs.getString("full_name"),
+                        rs.getBoolean("client")))
+                .list());
     }
 
     public Optional<TaskView> find(UUID id) {
@@ -208,10 +250,20 @@ public class TaskWorkflow {
         checkDates(request.plannedStart(), request.plannedEnd());
         Map<String, Object> attributes = validAttributes(type.fields(), request.attributes(), "attributes");
         TaskStatusDefinition initial = type.statuses().getFirst();
+        boolean requiresApproval = request.requiresApproval() != null ? request.requiresApproval() : type.requiresApproval();
+        UUID approverId = null;
+        if (requiresApproval) {
+            requireReviewStatus(type);
+            approverId = request.approverId() != null ? request.approverId() : roleHolder("supervisor", project);
+            if (approverId == null) {
+                throw ApiException.validation("approverId", "required");
+            }
+            checkApprover(project, approverId);
+        }
 
         UUID id = insertTask(projectId, type, initial, request.title().trim(), blankToNull(request.description()),
                 request.assigneeId(), actor.userId(), request.serviceId(), request.assetId(), request.parentId(),
-                request.plannedStart(), request.plannedEnd(), attributes);
+                request.plannedStart(), request.plannedEnd(), attributes, null, new Approval(requiresApproval, approverId));
         history(id, "create", Map.of("type", type.code(), "title", request.title().trim(), "status", initial.code()));
         audit.record("task", id, "create", Map.of("projectId", projectId));
         runRules(get(id), type, project, "created", null, 0);
@@ -239,6 +291,10 @@ public class TaskWorkflow {
                 : validAttributes(type.fields(), request.attributes(), "attributes");
         UUID serviceId = "service".equals(type.subjectKind()) ? request.serviceId() : null;
         UUID assetId = "asset".equals(type.subjectKind()) ? request.assetId() : null;
+        boolean requiresApproval = request.requiresApproval() != null ? request.requiresApproval() : existing.requiresApproval();
+        UUID approverId = requiresApproval
+                ? (request.approverId() != null ? request.approverId() : existing.approverId())
+                : null;
 
         if (!actor.full()) {
             // Виконавець змінює лише дати своєї задачі
@@ -247,6 +303,8 @@ public class TaskWorkflow {
                     || !Objects.equals(request.assigneeId(), existing.assigneeId())
                     || !Objects.equals(serviceId, existing.serviceId())
                     || !Objects.equals(assetId, existing.assetId())
+                    || requiresApproval != existing.requiresApproval()
+                    || !Objects.equals(approverId, existing.approverId())
                     || !sameMaps(attributes, existing.attributes());
             if (other) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "assignee_dates_only", Map.of());
@@ -259,17 +317,33 @@ public class TaskWorkflow {
             checkAssignee(project, request.assigneeId());
         }
         checkDates(request.plannedStart(), request.plannedEnd());
+        boolean inReview = "review".equals(existing.statusCategory());
+        if (requiresApproval) {
+            if (!existing.requiresApproval()) {
+                requireReviewStatus(type);
+            }
+            if (approverId == null) {
+                throw ApiException.validation("approverId", "required");
+            }
+            if (!Objects.equals(approverId, existing.approverId())) {
+                checkApprover(project, approverId);
+            }
+        } else if (inReview && existing.requiresApproval()) {
+            throw ApiException.conflict("task_in_review");
+        }
+        // На перевірці задача на погоджувачі: новий погоджувач — і новий виконавець
+        UUID assigneeId = inReview && requiresApproval ? approverId : request.assigneeId();
 
         int updated = db.sql("""
                         update task
                         set title = ?, description = ?, assignee_id = ?, service_id = ?, asset_id = ?, planned_start = ?,
-                            planned_end = ?, forecast_end = ?, attributes = cast(? as jsonb), version = version + 1,
-                            updated_at = now()
+                            planned_end = ?, forecast_end = ?, attributes = cast(? as jsonb), requires_approval = ?,
+                            approver_id = ?, version = version + 1, updated_at = now()
                         where id = ? and version = ?
                         """)
-                .params(request.title().trim(), blankToNull(request.description()), request.assigneeId(), serviceId, assetId,
+                .params(request.title().trim(), blankToNull(request.description()), assigneeId, serviceId, assetId,
                         request.plannedStart(), request.plannedEnd(), request.forecastEnd(), json.writeValueAsString(attributes),
-                        id, request.version())
+                        requiresApproval, approverId, id, request.version())
                 .update();
         if (updated == 0) {
             throw ApiException.conflict("stale_version");
@@ -278,6 +352,9 @@ public class TaskWorkflow {
         Map<String, Object> changes = changes(existing, saved);
         if (!changes.isEmpty()) {
             history(id, "update", changes);
+        }
+        if (requiresApproval && existing.approverId() != null && !Objects.equals(approverId, existing.approverId())) {
+            propagateApprover(saved, existing.approverId());
         }
         // Головна задача: планові дати — і в послузі
         if (saved.serviceId() != null && (!Objects.equals(existing.plannedStart(), saved.plannedStart())
@@ -301,7 +378,8 @@ public class TaskWorkflow {
         ProjectView project = openProject(existing.projectId());
         Actor actor = actor(project);
         boolean assignee = actor.userId() != null && actor.userId().equals(existing.assigneeId());
-        if (!actor.full() && !assignee) {
+        boolean approver = actor.userId() != null && actor.userId().equals(existing.approverId());
+        if (!actor.full() && !assignee && !approver) {
             throw forbidden();
         }
         if (request.version() != existing.version()) {
@@ -314,6 +392,23 @@ public class TaskWorkflow {
             return existing;
         }
         String from = existing.statusCategory();
+        if (existing.requiresApproval()) {
+            if ("review".equals(from)) {
+                // З перевірки — лише погоджувач (або менеджер); повернення — з коментарем
+                if (!approver && !actor.manage()) {
+                    throw new ApiException(HttpStatus.FORBIDDEN, "approver_only", Map.of());
+                }
+                if (("new".equals(target.category()) || "active".equals(target.category()))
+                        && (request.comment() == null || request.comment().isBlank())) {
+                    throw ApiException.validation("comment", "required");
+                }
+            } else if ("done".equals(target.category()) && !approver) {
+                // Закриття виконавцем — на перевірку погоджувачу
+                target = reviewStatus(type);
+            }
+        } else if ("review".equals(target.category())) {
+            throw ApiException.conflict("approval_not_required");
+        }
         String to = target.category();
         if (CLOSED.contains(from) && !CLOSED.contains(to) && !actor.full()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "reopen_not_allowed", Map.of());
@@ -321,8 +416,13 @@ public class TaskWorkflow {
         if ("cancelled".equals(to) && !actor.full()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "cancel_not_allowed", Map.of());
         }
-        applyStatus(existing, type, project, target, request.closingValues());
-        return get(id);
+        // Права перевірено вище. Від імені системи: на перевірку задача переходить до погоджувача, і
+        // виконавець (бурильник бачить лише свої задачі) інакше не зміг би її передати (RLS WITH CHECK)
+        TaskStatusDefinition chosen = target;
+        return asSystem(() -> {
+            applyStatus(existing, type, project, chosen, request.closingValues(), request.comment());
+            return get(id);
+        });
     }
 
     /**
@@ -331,34 +431,78 @@ public class TaskWorkflow {
      */
     private void applyStatus(TaskView existing, TaskTypeView type, ProjectView project, TaskStatusDefinition target,
                              Map<String, Object> closingValues) {
+        applyStatus(existing, type, project, target, closingValues, null);
+    }
+
+    private void applyStatus(TaskView existing, TaskTypeView type, ProjectView project, TaskStatusDefinition target,
+                             Map<String, Object> closingValues, String comment) {
         UUID id = existing.id();
         String from = existing.statusCategory();
         String to = target.category();
-        if (("active".equals(to) || "done".equals(to)) && existing.openBlockers() > 0) {
+        if (WORKING.contains(to) && existing.openBlockers() > 0) {
             throw ApiException.conflict("blocked");
         }
         Map<String, Object> closing = null;
-        if ("done".equals(to)) {
+        if ("done".equals(to) || "review".equals(to)) {
             if (type.childrenBlockClose() && existing.childrenOpen() > 0) {
                 throw ApiException.conflict("open_children");
             }
-            closing = validAttributes(type.closingFields(), closingValues, "closingValues");
+            // З перевірки — форма закриття, яку заповнив виконавець
+            Map<String, Object> input = closingValues == null && "review".equals(from) ? existing.closingValues() : closingValues;
+            closing = validAttributes(type.closingFields(), input, "closingValues");
         }
 
-        String actualStart = "active".equals(to) || "done".equals(to) ? "coalesce(actual_start, now())" : "actual_start";
+        // На перевірку — до погоджувача; повернення з перевірки — до того, хто виконав
+        UUID assignee = existing.assigneeId();
+        UUID performer = existing.performerId();
+        UUID approverId = existing.approverId();
+        if (existing.requiresApproval() && "review".equals(to) && !"review".equals(from)) {
+            if (approverId == null) {
+                approverId = defaultApprover(existing.typeId(), project, existing.assetId(), existing.workShiftId(), existing.id());
+            }
+            // Без погоджувача (на проєкті немає супервайзера) задача лишається на виконавці: перевіряє замовник / менеджер
+            if (approverId != null) {
+                // Виконавець — поточний (якщо задача не в погоджувача після повернення з «виконано»), інакше попередній
+                if (existing.assigneeId() != null && !existing.assigneeId().equals(approverId)) {
+                    performer = existing.assigneeId();
+                } else if (performer == null) {
+                    performer = currentUserId();
+                }
+                assignee = approverId;
+            }
+        } else if (existing.requiresApproval() && ("review".equals(from) || "done".equals(from))
+                && ("new".equals(to) || "active".equals(to)) && performer != null) {
+            // Повернуто з перевірки або знову відкрито — задача до того, хто виконав
+            assignee = performer;
+        }
+
+        String actualStart = WORKING.contains(to) ? "coalesce(actual_start, now())" : "actual_start";
         String actualEnd = "done".equals(to) || "cancelled".equals(to) ? "now()" : "null";
+        List<Object> params = new ArrayList<>(List.of(target.code(), to));
+        if (closing != null) {
+            params.add(json.writeValueAsString(closing));
+        }
+        params.add(assignee == null ? "" : assignee.toString());
+        params.add(performer == null ? "" : performer.toString());
+        params.add(approverId == null ? "" : approverId.toString());
+        params.add(id);
         db.sql("update task set status = ?, status_category = ?, actual_start = " + actualStart + ", actual_end = " + actualEnd
                         + ", closing_values = " + (closing != null ? "cast(? as jsonb)" : CLOSED.contains(to) ? "closing_values" : "null")
-                        + ", version = version + 1, updated_at = now() where id = ?")
-                .params(closing != null
-                        ? List.of(target.code(), to, json.writeValueAsString(closing), id)
-                        : List.of(target.code(), to, id))
+                        + ", assignee_id = cast(nullif(?, '') as uuid), performer_id = cast(nullif(?, '') as uuid)"
+                        + ", approver_id = cast(nullif(?, '') as uuid), version = version + 1, updated_at = now() where id = ?")
+                .params(params)
                 .update();
 
         Map<String, Object> changes = new LinkedHashMap<>();
         changes.put("status", Arrays.asList(existing.status(), target.code()));
         if (closing != null && !closing.isEmpty()) {
             changes.put("closingValues", closing);
+        }
+        if (!Objects.equals(assignee, existing.assigneeId())) {
+            changes.put("assignee", Arrays.asList(existing.assigneeName(), userName(assignee)));
+        }
+        if (comment != null && !comment.isBlank()) {
+            changes.put("comment", comment.trim());
         }
         history(id, "status", changes);
 
@@ -435,7 +579,10 @@ public class TaskWorkflow {
                 return null;
             }
             UUID assignee = changeAssignee ? assigneeId : existing.assigneeId();
-            if (Objects.equals(plannedStart, existing.plannedStart()) && Objects.equals(plannedEnd, existing.plannedEnd())
+            // План. початок задачі обов'язковий: без дати в послузі лишається наявний
+            LocalDate wanted = plannedStart != null ? plannedStart : existing.plannedStart();
+            LocalDate start = plannedEnd != null && plannedEnd.isBefore(wanted) ? plannedEnd : wanted;
+            if (Objects.equals(start, existing.plannedStart()) && Objects.equals(plannedEnd, existing.plannedEnd())
                     && Objects.equals(assignee, existing.assigneeId())) {
                 return null;
             }
@@ -447,7 +594,7 @@ public class TaskWorkflow {
                                             updated_at = now()
                             where id = ?
                             """)
-                    .params(plannedStart, plannedEnd, assignee, taskId).update();
+                    .params(start, plannedEnd, assignee, taskId).update();
             Map<String, Object> changes = changes(existing, get(taskId));
             if (!changes.isEmpty()) {
                 changes.put("byService", existing.serviceCode());
@@ -504,7 +651,7 @@ public class TaskWorkflow {
                 return false;
             }
             String to = target.get().category();
-            if (("active".equals(to) || "done".equals(to)) && existing.openBlockers() > 0) {
+            if (WORKING.contains(to) && existing.openBlockers() > 0) {
                 if (failIfBlocked) {
                     throw ApiException.conflict("blocked");
                 }
@@ -708,12 +855,9 @@ public class TaskWorkflow {
                     : assigneeFor(rule.assignTo(), task, project);
             LocalDate due = rule.dueInDays() == null ? null : projects.today(project).plusDays(rule.dueInDays());
             String title = title(rule.title(), ct, task, shift == null ? null : shift.label());
-            UUID childId = insertTask(project.id(), ct, ct.statuses().getFirst(), title, null, assignee, task.authorId(),
-                    serviceId, assetId, task.id(), null, due, new LinkedHashMap<>());
             UUID shiftId = shift != null ? shift.shiftId() : task.workShiftId();
-            if (shiftId != null) {
-                db.sql("update task set work_shift_id = ? where id = ?").params(shiftId, childId).update();
-            }
+            UUID childId = insertTask(project.id(), ct, ct.statuses().getFirst(), title, null, assignee, task.authorId(),
+                    serviceId, assetId, task.id(), null, due, new LinkedHashMap<>(), shiftId, null);
             created.put(i, childId);
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("type", ct.code());
@@ -816,10 +960,43 @@ public class TaskWorkflow {
         return "en";
     }
 
+    /** Підтвердження нової задачі; null — як у типу, погоджувач за замовчуванням. */
+    private record Approval(boolean required, UUID approverId) {
+    }
+
     private UUID insertTask(UUID projectId, TaskTypeView type, TaskStatusDefinition status, String title, String description,
                             UUID assigneeId, UUID authorId, UUID serviceId, UUID assetId, UUID parentId,
                             LocalDate plannedStart, LocalDate plannedEnd, Map<String, Object> attributes) {
+        return insertTask(projectId, type, status, title, description, assigneeId, authorId, serviceId, assetId, parentId,
+                plannedStart, plannedEnd, attributes, null, null);
+    }
+
+    /**
+     * Нова задача. План. початок порожній — дата зміни (задачі зміни) або сьогодні на проєкті, але не пізніше
+     * план. завершення. Підтвердження порожнє — як у типу, погоджувач — за замовчуванням.
+     */
+    private UUID insertTask(UUID projectId, TaskTypeView type, TaskStatusDefinition status, String title, String description,
+                            UUID assigneeId, UUID authorId, UUID serviceId, UUID assetId, UUID parentId,
+                            LocalDate plannedStart, LocalDate plannedEnd, Map<String, Object> attributes, UUID workShiftId,
+                            Approval approval) {
         UUID companyId = TenantContext.requireCompanyId();
+        ProjectView project = projects.get(projectId);
+        LocalDate start = plannedStart;
+        if (start == null) {
+            start = workShiftId == null ? null
+                    : db.sql("select shift_date from work_shift where id = ?").param(workShiftId)
+                            .query(LocalDate.class).optional().orElse(null);
+            if (start == null) {
+                start = projects.today(project);
+            }
+            if (plannedEnd != null && plannedEnd.isBefore(start)) {
+                start = plannedEnd;
+            }
+        }
+        UUID subjectAsset = "asset".equals(type.subjectKind()) ? assetId : null;
+        Approval effective = approval != null ? approval
+                : new Approval(type.requiresApproval(),
+                        type.requiresApproval() ? defaultApprover(type.id(), project, subjectAsset, workShiftId, null) : null);
         long number = db.sql("""
                         insert into task_counter (company_id, last_number) values (?, 1)
                         on conflict (company_id) do update set last_number = task_counter.last_number + 1
@@ -829,16 +1006,124 @@ public class TaskWorkflow {
         return db.sql("""
                         insert into task (company_id, project_id, task_type_id, number, title, description, status,
                                           status_category, assignee_id, author_id, service_id, asset_id, parent_id,
-                                          planned_start, planned_end, attributes)
-                        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb))
+                                          planned_start, planned_end, attributes, work_shift_id, requires_approval, approver_id)
+                        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?)
                         returning id
                         """)
                 .params(companyId, projectId, type.id(), number, title, description, status.code(), status.category(),
                         assigneeId, authorId,
                         "service".equals(type.subjectKind()) ? serviceId : null,
-                        "asset".equals(type.subjectKind()) ? assetId : null,
-                        parentId, plannedStart, plannedEnd, json.writeValueAsString(attributes))
+                        subjectAsset,
+                        parentId, start, plannedEnd, json.writeValueAsString(attributes), workShiftId,
+                        effective.required(), effective.approverId())
                 .query(UUID.class).single();
+    }
+
+    /**
+     * Погоджувач за замовчуванням: з останньої задачі того ж типу на проєкті (для задач обладнання чи зміни —
+     * на тому ж обладнанні), інакше супервайзер проєкту.
+     */
+    private UUID defaultApprover(UUID typeId, ProjectView project, UUID assetId, UUID workShiftId, UUID exceptTaskId) {
+        UUID asset = assetId != null ? assetId : workShiftId == null ? null
+                : db.sql("select asset_id from work_shift where id = ?").param(workShiftId).query(UUID.class).optional().orElse(null);
+        Optional<UUID> previous = db.sql("""
+                        select t.approver_id
+                        from task t
+                                 left join work_shift ws on ws.id = t.work_shift_id
+                        where t.task_type_id = :type and t.project_id = :project and t.approver_id is not null
+                          and t.id <> coalesce(cast(:except as uuid), '00000000-0000-0000-0000-000000000000')
+                          and (cast(:asset as uuid) is null or coalesce(t.asset_id, ws.asset_id) = cast(:asset as uuid))
+                        order by t.number desc
+                        limit 1
+                        """)
+                .param("type", typeId).param("project", project.id()).param("except", exceptTaskId).param("asset", asset)
+                .query(UUID.class).optional();
+        return previous.orElseGet(() -> roleHolder("supervisor", project));
+    }
+
+    /**
+     * Новий погоджувач — і в наступних ще не поданих задачах того ж типу (на тому ж обладнанні), де був
+     * попередній: зміни за період створюються наперед і копіюють погоджувача з попередньої задачі.
+     */
+    private void propagateApprover(TaskView task, UUID previousApprover) {
+        asSystem(() -> {
+            List<UUID> ids = db.sql("""
+                            select t.id
+                            from task t
+                                     left join work_shift ws on ws.id = t.work_shift_id
+                                     cross join (select coalesce(c.asset_id, cws.asset_id) as asset, c.number
+                                                 from task c left join work_shift cws on cws.id = c.work_shift_id
+                                                 where c.id = :task) cur
+                            where t.task_type_id = :type and t.project_id = :project and t.id <> :task
+                              and t.number > cur.number and t.approver_id = :previous
+                              and t.status_category in ('new', 'active')
+                              and (cur.asset is null or coalesce(t.asset_id, ws.asset_id) = cur.asset)
+                            """)
+                    .param("task", task.id()).param("type", task.typeId()).param("project", task.projectId())
+                    .param("previous", previousApprover).query(UUID.class).list();
+            for (UUID other : ids) {
+                db.sql("update task set approver_id = ?, version = version + 1, updated_at = now() where id = ?")
+                        .params(task.approverId(), other).update();
+                history(other, "update", Map.of("approver", Arrays.asList(userName(previousApprover), task.approverName()),
+                        "byTask", task.number()));
+            }
+            return null;
+        });
+    }
+
+    /** Перший статус категорії «На перевірці»; без нього підтвердження неможливе. */
+    private static TaskStatusDefinition reviewStatus(TaskTypeView type) {
+        return type.statuses().stream().filter(s -> "review".equals(s.category())).findFirst()
+                .orElseThrow(() -> ApiException.conflict("review_status_required"));
+    }
+
+    private static void requireReviewStatus(TaskTypeView type) {
+        if (type.statuses().stream().noneMatch(s -> "review".equals(s.category()))) {
+            throw ApiException.validation("requiresApproval", "review_status_required");
+        }
+    }
+
+    private String userName(UUID userId) {
+        return userId == null ? null
+                : db.sql("select full_name from app_user where id = ?").param(userId).query(String.class).optional().orElse(null);
+    }
+
+    /**
+     * Погоджувач: учасник компанії, який бачить проєкт (як виконавець), або представник замовника проєкту з
+     * входом у портал. Від імені системи: супервайзер не бачить контактних осіб замовника.
+     */
+    private void checkApprover(ProjectView project, UUID approverId) {
+        Boolean client = asSystem(() -> db.sql("""
+                        select exists (
+                            select 1
+                            from customer_contact cc
+                                     join project p on p.customer_id = cc.customer_id
+                                     join membership m on m.company_id = cc.company_id and m.user_id = cc.user_id
+                                     join role r on r.id = m.role_id
+                            where p.id = :project and cc.user_id = :user and cc.archived_at is null
+                              and m.status = 'active' and r.code = 'client_rep')
+                        """)
+                .param("project", project.id()).param("user", approverId).query(Boolean.class).single());
+        if (Boolean.TRUE.equals(client)) {
+            return;
+        }
+        try {
+            checkAssignee(project, approverId);
+        } catch (ApiException e) {
+            throw ApiException.validation("approverId", "no_project_access");
+        }
+    }
+
+    /** Погоджувач задачі — працівник підрядника (не портал замовника). Порожньо, якщо погоджувача немає. */
+    public Optional<Boolean> approverIsContractor(UUID taskId) {
+        return asSystem(() -> db.sql("""
+                        select r.code not in ('client_rep', 'client_manager')
+                        from task t
+                                 join membership m on m.company_id = t.company_id and m.user_id = t.approver_id
+                                 join role r on r.id = m.role_id
+                        where t.id = ? and t.requires_approval
+                        """)
+                .param(taskId).query(Boolean.class).optional());
     }
 
     // ---------------------------------------------------------------- правила
@@ -1039,7 +1324,7 @@ public class TaskWorkflow {
     private static void appendFilter(Filter filter, StringBuilder where, List<Object> params) {
         if (filter.category() != null && !filter.category().isBlank()) {
             if ("open".equals(filter.category())) {
-                where.append(" and t.status_category in ('new', 'active')");
+                where.append(" and t.status_category in ('new', 'active', 'review')");
             } else {
                 where.append(" and t.status_category = ?");
                 params.add(filter.category());
@@ -1098,6 +1383,8 @@ public class TaskWorkflow {
         compare(changes, "plannedStart", before.plannedStart(), after.plannedStart());
         compare(changes, "plannedEnd", before.plannedEnd(), after.plannedEnd());
         compare(changes, "forecastEnd", before.forecastEnd(), after.forecastEnd());
+        compare(changes, "requiresApproval", before.requiresApproval(), after.requiresApproval());
+        compare(changes, "approver", before.approverName(), after.approverName());
         Set<String> keys = new LinkedHashSet<>(before.attributes().keySet());
         keys.addAll(after.attributes().keySet());
         for (String key : keys) {
@@ -1148,6 +1435,11 @@ public class TaskWorkflow {
                 rs.getString("status_category"),
                 rs.getObject("assignee_id", UUID.class),
                 rs.getString("assignee_name"),
+                rs.getBoolean("requires_approval"),
+                rs.getObject("approver_id", UUID.class),
+                rs.getString("approver_name"),
+                rs.getObject("performer_id", UUID.class),
+                rs.getString("performer_name"),
                 rs.getObject("author_id", UUID.class),
                 rs.getString("author_name"),
                 rs.getObject("service_id", UUID.class),

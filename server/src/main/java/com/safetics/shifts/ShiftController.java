@@ -25,6 +25,7 @@ import com.safetics.shifts.ShiftDtos.WorkShiftView;
 import com.safetics.shifts.ShiftReportDtos.GenerateShiftsRequest;
 import com.safetics.shifts.ShiftReportDtos.GenerateShiftsResponse;
 import com.safetics.shifts.ShiftReportDtos.ReportActionRequest;
+import com.safetics.shifts.ShiftReportDtos.ReportReturnRequest;
 import com.safetics.shifts.ShiftReportDtos.ShiftReportRequest;
 import com.safetics.shifts.ShiftReportDtos.ShiftReportView;
 
@@ -85,6 +86,18 @@ public class ShiftController {
     }
 
     /** Погодитись з правкою замовника: значення замовника — у рапорт, «Перевірено». */
+    /** Погоджувач-супервайзер: «Перевірено». */
+    @PostMapping("/shifts/{id}/report/approve")
+    public ShiftReportView approveReport(@PathVariable("id") UUID id, @Valid @RequestBody ReportActionRequest request) {
+        return reports.approve(id, request.version());
+    }
+
+    /** Погоджувач-супервайзер: повернути з коментарем. */
+    @PostMapping("/shifts/{id}/report/return")
+    public ShiftReportView returnReport(@PathVariable("id") UUID id, @Valid @RequestBody ReportReturnRequest request) {
+        return reports.returnByApprover(id, request.version(), request.comment());
+    }
+
     @PostMapping("/shifts/{id}/report/agree")
     public ShiftReportView agreeReport(@PathVariable("id") UUID id, @Valid @RequestBody ReportActionRequest request) {
         return reports.agree(id, request.version());

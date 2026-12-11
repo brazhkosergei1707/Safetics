@@ -10,6 +10,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Modal,
   Popconfirm,
   Select,
   Spin,
@@ -20,7 +21,7 @@ import {
 import dayjs, { type Dayjs } from 'dayjs'
 import timezone from 'dayjs/plugin/timezone'
 import utc from 'dayjs/plugin/utc'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import type { Project } from '../../api/projects'
@@ -92,6 +93,8 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
   const action = useShiftReportAction()
   const data = report.data
   const editable = !!data?.canEdit
+  const [returning, setReturning] = useState(false)
+  const [returnForm] = Form.useForm<{ comment: string }>()
 
   const start = data ? dayjs(data.startsAt).tz(project.timeZone) : undefined
   const startClock = start ? start.hour() * 60 + start.minute() : 0
@@ -170,14 +173,23 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
     )
   }
 
-  const run = (kind: 'submit' | 'reopen' | 'agree') =>
+  const DONE_MESSAGES = {
+    submit: 'reports.submitted',
+    agree: 'review.agreed',
+    reopen: 'reports.reopened',
+    approve: 'reports.approvedMessage',
+    return: 'reports.returnedMessage',
+  } as const
+  const run = (kind: keyof typeof DONE_MESSAGES, comment?: string) =>
     shiftId &&
     data &&
     action.mutate(
-      { shiftId, action: kind, version: data.version },
+      { shiftId, action: kind, version: data.version, comment },
       {
-        onSuccess: () =>
-          message.success(t(kind === 'submit' ? 'reports.submitted' : kind === 'agree' ? 'review.agreed' : 'reports.reopened')),
+        onSuccess: () => {
+          message.success(t(DONE_MESSAGES[kind]))
+          setReturning(false)
+        },
         onError: (e) => message.error(errorMessage(e, t)),
       },
     )
@@ -231,6 +243,25 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
         data && (
           <Flex justify="flex-end" gap={8}>
             <Button onClick={onClose}>{t('common.cancel')}</Button>
+            {data.canApprove && (
+              <>
+                <Button
+                  danger
+                  loading={action.isPending}
+                  onClick={() => {
+                    returnForm.resetFields()
+                    setReturning(true)
+                  }}
+                >
+                  {t('review.return')}
+                </Button>
+                <Popconfirm title={t('reports.approveConfirm')} onConfirm={() => run('approve')}>
+                  <Button type="primary" loading={action.isPending}>
+                    {t('reports.approve')}
+                  </Button>
+                </Popconfirm>
+              </>
+            )}
             {data.canAgree && (
               <Popconfirm title={t('review.agreeConfirm')} onConfirm={() => run('agree')}>
                 <Button type="primary" ghost loading={action.isPending}>
@@ -282,6 +313,9 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
               { label: t('reports.nonBillable'), children: <span data-testid="report-non-billable">{hours(totals!.nonBillableMinutes)}</span> },
               ...(data.submittedAt
                 ? [{ label: t('reports.submittedBy'), children: `${data.submittedByName ?? ''} · ${dayjs(data.submittedAt).format('DD.MM HH:mm')}` }]
+                : []),
+              ...(data.approverName
+                ? [{ label: t('reports.approver'), children: <span data-testid="report-approver">{data.approverName}</span> }]
                 : []),
             ]}
           />
@@ -467,6 +501,26 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
           )}
         </Form>
       )}
+      <Modal
+        open={returning}
+        title={t('tasks.returnTitle')}
+        okText={t('review.return')}
+        okButtonProps={{ danger: true, loading: action.isPending }}
+        onOk={() => returnForm.submit()}
+        onCancel={() => setReturning(false)}
+        destroyOnHidden
+      >
+        <Form form={returnForm} layout="vertical" onFinish={(v) => run('return', v.comment)}>
+          <Form.Item
+            name="comment"
+            label={t('review.comment')}
+            extra={t('review.returnHint')}
+            rules={[{ required: true, whitespace: true, message: t('validation.required') }]}
+          >
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Drawer>
   )
 }

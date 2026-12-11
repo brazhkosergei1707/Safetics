@@ -20,11 +20,14 @@ public final class TaskDtos {
     private TaskDtos() {
     }
 
-    /** Статус типу задачі. category: new / active / done / cancelled — за нею працюють правила. */
+    /**
+     * Статус типу задачі. category: new / active / review / done / cancelled — за нею працюють правила.
+     * review — «На перевірці»: задача чекає погоджувача (лише для задач, що потребують підтвердження).
+     */
     public record TaskStatusDefinition(
             @NotBlank String code,
             @NotNull Map<String, String> label,
-            @NotBlank @Schema(allowableValues = {"new", "active", "done", "cancelled"}) String category,
+            @NotBlank @Schema(allowableValues = {"new", "active", "review", "done", "cancelled"}) String category,
             String color) {
     }
 
@@ -38,7 +41,7 @@ public final class TaskDtos {
      */
     public record TaskRule(
             @NotBlank @Schema(allowableValues = {"created", "status_category", "shift_created"}) String trigger,
-            @Schema(allowableValues = {"active", "done", "cancelled"}) String category,
+            @Schema(allowableValues = {"active", "review", "done", "cancelled"}) String category,
             @Schema(allowableValues = {"create_subtask"}) String action,
             @NotBlank String taskType,
             String title,
@@ -51,7 +54,8 @@ public final class TaskDtos {
      * subjectKind — предмет задачі (none / service / asset). syncService — задача керує статусом
      * послуги. childrenBlockClose — не закривати, поки є незавершені підзадачі. closingFields —
      * форма закриття. autoCreate: primary_assignment — задача створюється на кожне призначення
-     * основного обладнання на проєкт («Бурова на проєкті»; предмет — обладнання).
+     * основного обладнання на проєкт («Бурова на проєкті»; предмет — обладнання). requiresApproval —
+     * нові задачі типу за замовчуванням потребують підтвердження (тип має статус категорії review).
      */
     public record TaskTypeView(
             @NotNull UUID id,
@@ -65,6 +69,7 @@ public final class TaskDtos {
             @NotNull boolean childrenBlockClose,
             @NotNull List<TaskRule> rules,
             @NotNull @Schema(allowableValues = {"none", "primary_assignment"}) String autoCreate,
+            @NotNull boolean requiresApproval,
             String templateKey,
             @NotNull boolean archived) {
     }
@@ -79,12 +84,14 @@ public final class TaskDtos {
             Boolean syncService,
             Boolean childrenBlockClose,
             @Valid List<TaskRule> rules,
-            @Schema(allowableValues = {"none", "primary_assignment"}) String autoCreate) {
+            @Schema(allowableValues = {"none", "primary_assignment"}) String autoCreate,
+            Boolean requiresApproval) {
     }
 
     /**
      * Задача. statusCategory — категорія поточного статусу. openBlockers — скільки незавершених задач
-     * блокують цю; childrenTotal / childrenOpen — підзадачі.
+     * блокують цю; childrenTotal / childrenOpen — підзадачі. requiresApproval — після закриття задача
+     * переходить «На перевірку» до погоджувача (approver); performer — хто виконав (до нього повертається).
      */
     public record TaskView(
             @NotNull UUID id,
@@ -96,9 +103,14 @@ public final class TaskDtos {
             @NotNull String title,
             String description,
             @NotNull String status,
-            @NotNull @Schema(allowableValues = {"new", "active", "done", "cancelled"}) String statusCategory,
+            @NotNull @Schema(allowableValues = {"new", "active", "review", "done", "cancelled"}) String statusCategory,
             UUID assigneeId,
             String assigneeName,
+            @NotNull boolean requiresApproval,
+            UUID approverId,
+            String approverName,
+            UUID performerId,
+            String performerName,
             UUID authorId,
             String authorName,
             UUID serviceId,
@@ -148,7 +160,10 @@ public final class TaskDtos {
             @NotNull OffsetDateTime createdAt) {
     }
 
-    /** Предмет (serviceId / assetId) — за subjectKind типу. parentId — батьківська задача того ж проєкту. */
+    /**
+     * Предмет (serviceId / assetId) — за subjectKind типу. parentId — батьківська задача того ж проєкту.
+     * requiresApproval порожнє — як у типу; approverId порожній — супервайзер проєкту.
+     */
     public record TaskCreateRequest(
             @NotNull UUID typeId,
             @NotBlank String title,
@@ -157,29 +172,45 @@ public final class TaskDtos {
             UUID serviceId,
             UUID assetId,
             UUID parentId,
-            LocalDate plannedStart,
+            @NotNull LocalDate plannedStart,
             LocalDate plannedEnd,
-            Map<String, Object> attributes) {
+            Map<String, Object> attributes,
+            Boolean requiresApproval,
+            UUID approverId) {
     }
 
+    /** requiresApproval порожнє — без змін. */
     public record TaskUpdateRequest(
             @NotBlank String title,
             String description,
             UUID assigneeId,
             UUID serviceId,
             UUID assetId,
-            LocalDate plannedStart,
+            @NotNull LocalDate plannedStart,
             LocalDate plannedEnd,
             LocalDate forecastEnd,
             Map<String, Object> attributes,
+            Boolean requiresApproval,
+            UUID approverId,
             @NotNull Integer version) {
     }
 
-    /** closingValues — форма закриття, потрібна при переході в статус категорії done. */
+    /**
+     * closingValues — форма закриття, потрібна при переході в статус категорії done (і «На перевірку»).
+     * comment — обов'язковий, коли погоджувач повертає задачу з перевірки.
+     */
     public record TaskStatusRequest(
             @NotBlank String status,
             Map<String, Object> closingValues,
+            String comment,
             @NotNull Integer version) {
+    }
+
+    /** Кого можна обрати погоджувачем: учасники компанії з доступом до проєкту і представники замовника (client). */
+    public record ApproverOption(
+            @NotNull UUID userId,
+            @NotNull String fullName,
+            @NotNull boolean client) {
     }
 
     public record TaskLinkRequest(

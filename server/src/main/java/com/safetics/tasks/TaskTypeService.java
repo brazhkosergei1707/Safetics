@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class TaskTypeService {
 
-    static final Set<String> CATEGORIES = Set.of("new", "active", "done", "cancelled");
+    static final Set<String> CATEGORIES = Set.of("new", "active", "review", "done", "cancelled");
     static final Set<String> SUBJECTS = Set.of("none", "service", "asset");
 
     private static final TypeReference<List<FieldDefinition>> FIELDS = new TypeReference<>() {
@@ -52,7 +52,7 @@ public class TaskTypeService {
 
     private static final String SELECT = """
             select id, code, name, statuses, fields, closing_fields, subject_kind, sync_service, children_block_close,
-                   rules, auto_create, template_key, archived_at
+                   rules, auto_create, requires_approval, template_key, archived_at
             from task_type
             """;
 
@@ -90,16 +90,18 @@ public class TaskTypeService {
         }
         UUID id = db.sql("""
                         insert into task_type (company_id, code, name, statuses, fields, closing_fields, subject_kind,
-                                               sync_service, children_block_close, rules, auto_create, template_key)
+                                               sync_service, children_block_close, rules, auto_create, requires_approval,
+                                               template_key)
                         values (?, ?, cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), ?, ?, ?,
-                                cast(? as jsonb), ?, ?)
+                                cast(? as jsonb), ?, ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()),
                         json.writeValueAsString(request.statuses()), json.writeValueAsString(fields(request.fields())),
                         json.writeValueAsString(fields(request.closingFields())), subject(request),
                         Boolean.TRUE.equals(request.syncService()), Boolean.TRUE.equals(request.childrenBlockClose()),
-                        json.writeValueAsString(rules(request.rules())), autoCreate(request), templateKey)
+                        json.writeValueAsString(rules(request.rules())), autoCreate(request),
+                        Boolean.TRUE.equals(request.requiresApproval()), templateKey)
                 .query(UUID.class).single();
         audit.record("task_type", id, "create", Map.of("code", request.code()));
         return get(id);
@@ -131,14 +133,15 @@ public class TaskTypeService {
                         update task_type
                         set name = cast(? as jsonb), statuses = cast(? as jsonb), fields = cast(? as jsonb),
                             closing_fields = cast(? as jsonb), subject_kind = ?, sync_service = ?,
-                            children_block_close = ?, rules = cast(? as jsonb), auto_create = ?, updated_at = now()
+                            children_block_close = ?, rules = cast(? as jsonb), auto_create = ?, requires_approval = ?,
+                            updated_at = now()
                         where id = ?
                         """)
                 .params(json.writeValueAsString(request.name()), json.writeValueAsString(request.statuses()),
                         json.writeValueAsString(fields(request.fields())), json.writeValueAsString(fields(request.closingFields())),
                         subject(request), Boolean.TRUE.equals(request.syncService()),
                         Boolean.TRUE.equals(request.childrenBlockClose()), json.writeValueAsString(rules(request.rules())),
-                        autoCreate(request), id)
+                        autoCreate(request), Boolean.TRUE.equals(request.requiresApproval()), id)
                 .update();
         // Категорія статусу могла змінитися — переносимо в задачі
         for (TaskStatusDefinition status : request.statuses()) {
@@ -176,7 +179,7 @@ public class TaskTypeService {
             }
         });
         return create(new TaskTypeRequest(code, name, standardStatuses(), List.of(), List.of(), "service", true, false,
-                List.of(), "none"), templateKey);
+                List.of(), "none", false), templateKey);
     }
 
     private static final Map<String, String> PERFORM = Map.of("en", "Perform", "uk", "Виконати", "pt", "Executar");
@@ -185,12 +188,14 @@ public class TaskTypeService {
         return value.isEmpty() ? value : value.substring(0, 1).toLowerCase(java.util.Locale.ROOT) + value.substring(1);
     }
 
-    /** Нова → в роботі → виконано; скасовано. */
+    /** Нова → в роботі → на перевірці → виконано; скасовано. */
     static List<TaskStatusDefinition> standardStatuses() {
         return List.of(
                 new TaskStatusDefinition("new", Map.of("en", "New", "uk", "Нова", "pt", "Nova"), "new", "default"),
                 new TaskStatusDefinition("in_progress", Map.of("en", "In progress", "uk", "В роботі", "pt", "Em andamento"),
                         "active", "blue"),
+                new TaskStatusDefinition("review", Map.of("en", "In review", "uk", "На перевірці", "pt", "Em revisão"),
+                        "review", "orange"),
                 new TaskStatusDefinition("done", Map.of("en", "Done", "uk", "Виконано", "pt", "Concluída"), "done", "green"),
                 new TaskStatusDefinition("cancelled", Map.of("en", "Cancelled", "uk", "Скасовано", "pt", "Cancelada"),
                         "cancelled", null));
@@ -242,6 +247,9 @@ public class TaskTypeService {
             }
             if (statuses.stream().noneMatch(s -> "done".equals(s.category()))) {
                 errors.put("statuses", "done_required");
+            } else if (Boolean.TRUE.equals(request.requiresApproval())
+                    && statuses.stream().noneMatch(s -> "review".equals(s.category()))) {
+                errors.put("requiresApproval", "review_status_required");
             }
         }
         validateRules(rules(request.rules()), errors);
@@ -271,7 +279,7 @@ public class TaskTypeService {
                 errors.put(prefix + "trigger", "invalid_option");
             }
             if ("status_category".equals(rule.trigger())
-                    && (rule.category() == null || !Set.of("active", "done", "cancelled").contains(rule.category()))) {
+                    && (rule.category() == null || !Set.of("active", "review", "done", "cancelled").contains(rule.category()))) {
                 errors.put(prefix + "category", "required");
             }
             if (rule.action() != null && !"create_subtask".equals(rule.action())) {
@@ -331,6 +339,7 @@ public class TaskTypeService {
                 rs.getBoolean("children_block_close"),
                 json.readValue(rs.getString("rules"), RULES),
                 rs.getString("auto_create"),
+                rs.getBoolean("requires_approval"),
                 rs.getString("template_key"),
                 rs.getObject("archived_at") != null);
     }

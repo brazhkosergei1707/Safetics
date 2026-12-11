@@ -182,7 +182,9 @@ public final class ShiftReportDtos {
             @NotNull List<ReportEventView> events,
             CorrectionView correction,
             @NotNull boolean canAgree,
-            @NotNull List<ReportTaskOption> taskOptions) {
+            @NotNull List<ReportTaskOption> taskOptions,
+            @NotNull boolean canApprove,
+            String approverName) {
     }
 
     /** interval — лише для коду «Буріння» (без нього — попередження); свердловина — із задачі рядка. */

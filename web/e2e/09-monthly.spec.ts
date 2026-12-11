@@ -1,12 +1,12 @@
 import { type Locator, type Page, expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
 import { state } from './support/state.ts'
-import { clickAndConfirm, day, iso, openBoard, openMyTask, shiftCell, ui } from './support/shifts.ts'
+import { clickAndConfirm, day, iso, openBoard, shiftCell, ui } from './support/shifts.ts'
 import { as, button, choose, dialog, expectMessage, label, openProject, row, submitAndClose, tab } from './support/ui.ts'
 
 // Розділ 9 регресійного плану: місячний звіт (версії, включення, коригування, надсилання,
 // повернення й затвердження замовником) і закриття місяця.
-// Стан після розділу 7: рапорт дня 3 перевірено, 5 і 6 подані (неперевірені), 4 — чернетка.
+// Стан після розділу 7: рапорти днів 3 (замовник) і 7 (супервайзер) перевірено, 5 і 6 подані (неперевірені), 4 — чернетка.
 test.describe.configure({ mode: 'serial' })
 
 async function openMonthly(page: Page) {
@@ -49,7 +49,7 @@ async function alertKinds(page: Page): Promise<string[]> {
 test('9.1–9.3 живий перегляд: перевірені, неперевірені, включення й коригування', async ({ browser }) => {
   const page = await as(browser, 'manager')
   const panel = await openMonthly(page)
-  await expect(panel.locator('.ant-statistic').filter({ hasText: t('monthly.acceptedReports') })).toContainText('1')
+  await expect(panel.locator('.ant-statistic').filter({ hasText: t('monthly.acceptedReports') })).toContainText('2')
   await expect(panel.locator('.ant-statistic').filter({ hasText: t('monthly.draftReports') })).toContainText('1')
   await expect(row(panel, ui(day(5)))).toBeVisible()
   await expect(row(panel, ui(day(6)))).toBeVisible()
@@ -150,11 +150,16 @@ test('9.10–9.11 нова версія після повернення; зат�
 })
 
 test('9.12–9.13 закритий місяць: рапорт лише для читання, бригаду не змінити', async ({ browser }) => {
-  const driller = await as(browser, 'driller')
-  const report = await openMyTask(driller, 'Змінний рапорт', day(6))
+  // Поданий рапорт — на погоджувачі (замовник), тож у «Моїх задачах» бурильника його немає: відкриваємо з дошки
+  const supervisor = await as(browser, 'supervisor')
+  await openBoard(supervisor, day(8))
+  await shiftCell(supervisor, day(6)).click()
+  await dialog(supervisor).getByRole('button', { name: t('reports.open') }).click()
+  const report = dialog(supervisor)
   await expect(report).toContainText(t('reports.status.submitted'))
   await expect(report.getByRole('button', { name: t('reports.saveDraft') })).toHaveCount(0)
-  await driller.context().close()
+  await expect(report.getByRole('button', { name: t('reports.reopen') })).toHaveCount(0)
+  await supervisor.context().close()
 
   const manager = await as(browser, 'manager')
   await openBoard(manager, day(8))

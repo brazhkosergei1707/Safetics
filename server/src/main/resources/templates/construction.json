@@ -652,6 +652,16 @@
           "color": "blue"
         },
         {
+          "code": "review",
+          "label": {
+            "en": "In review",
+            "uk": "На перевірці",
+            "pt": "Em revisão"
+          },
+          "category": "review",
+          "color": "orange"
+        },
+        {
           "code": "done",
           "label": {
             "en": "Done",
@@ -714,6 +724,16 @@
           },
           "category": "active",
           "color": "blue"
+        },
+        {
+          "code": "review",
+          "label": {
+            "en": "In review",
+            "uk": "На перевірці",
+            "pt": "Em revisão"
+          },
+          "category": "review",
+          "color": "orange"
         },
         {
           "code": "done",
@@ -810,6 +830,16 @@
           },
           "category": "active",
           "color": "blue"
+        },
+        {
+          "code": "review",
+          "label": {
+            "en": "In review",
+            "uk": "На перевірці",
+            "pt": "Em revisão"
+          },
+          "category": "review",
+          "color": "orange"
         },
         {
           "code": "done",

@@ -1,21 +1,23 @@
 import { type APIRequestContext, expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
-import { state } from './support/state.ts'
+import { PEOPLE, state } from './support/state.ts'
 import {
   clickAndConfirm,
   day,
   expectStatus,
   fillTimeRow,
   iso,
+  openBoard,
   openMyTask,
   rowTask,
+  shiftCell,
   timeRow,
 } from './support/shifts.ts'
-import { as, choose, expectMessage } from './support/ui.ts'
+import { as, button, choose, dialog, expectMessage, label, submitAndClose } from './support/ui.ts'
 
 // Розділ 6 регресійного плану: змінний рапорт з інтервалами буріння в журналі часу.
 // День 3 — повний рапорт у вебі, 4 — без чек-листа, 5 — у вебі із заповненням з попередньої зміни,
-// 6 — через API (дані для перевірки замовником і місячного звіту).
+// 6 — через API (дані для перевірки замовником і місячного звіту), 7 — перевіряє супервайзер-погоджувач.
 test.describe.configure({ mode: 'serial' })
 
 test('6.1 рапорт не подається без чек-листа; чернетку зберегти можна', async ({ browser }) => {
@@ -26,6 +28,25 @@ test('6.1 рапорт не подається без чек-листа; чер�
   await expectMessage(page, t('common.saved'))
   await clickAndConfirm(report, t('reports.submit'))
   await expectMessage(page, t('apiErrors.checklist_required'))
+  await page.context().close()
+})
+
+test('6.11 погоджувач рапорту: за замовчуванням супервайзер; змінений — і в наступних змінах', async ({ browser }) => {
+  const page = await as(browser, 'manager')
+  await openBoard(page, day(8))
+  await shiftCell(page, day(3)).click()
+  await dialog(page).getByText(/^#\d+ Змінний рапорт: /).click()
+  const task = dialog(page)
+  await expect(task.getByText(t('tasks.requiresApproval'))).toBeVisible()
+  await expect(task).toContainText(PEOPLE.supervisor.name)
+  // Замовник перевіряє рапорти в порталі (розділ 7)
+  await choose(page, task.getByLabel(label(t('tasks.approver'))), PEOPLE.clientRep.name, PEOPLE.clientRep.name.slice(0, 6))
+  await submitAndClose(task, t('common.save'))
+
+  await page.keyboard.press('Escape')
+  await shiftCell(page, day(4)).click()
+  await dialog(page).getByText(/^#\d+ Змінний рапорт: /).click()
+  await expect(dialog(page)).toContainText(PEOPLE.clientRep.name)
   await page.context().close()
 })
 
@@ -110,6 +131,44 @@ test('6.9–6.10 наступна зміна: задача буріння й «�
   await api.context().close()
 })
 
+test('6.12 погоджувач-супервайзер: повертає й перевіряє рапорт, задача переходить між ним і бурильником', async ({ browser }) => {
+  // День 7: погоджувач — супервайзер (через API), бурильник подає
+  const manager = await as(browser, 'manager')
+  await setReportApprover(manager.request, day(7), PEOPLE.supervisor.name)
+  await manager.context().close()
+  const api = await as(browser, 'driller')
+  await submitReportViaApi(api.request, day(7), 4)
+  await api.context().close()
+
+  const supervisor = await as(browser, 'supervisor')
+  let report = await openMyTask(supervisor, 'Змінний рапорт', day(7))
+  await expect(report.getByTestId('report-approver')).toHaveText(PEOPLE.supervisor.name)
+  // Точна назва: поруч є «Повернути в чернетку»
+  await report.getByRole('button', { name: button(t('review.return')) }).click()
+  const modal = dialog(supervisor)
+  await modal.getByLabel(label(t('review.comment'))).fill('Уточніть керн')
+  await submitAndClose(modal, button(t('review.return')))
+  await expectMessage(supervisor, t('reports.returnedMessage'))
+  await supervisor.context().close()
+
+  // Повернуто — задача знову в бурильника
+  const driller = await as(browser, 'driller')
+  report = await openMyTask(driller, 'Змінний рапорт', day(7))
+  await expectStatus(report, t('reports.status.returned'))
+  await expect(report).toContainText('Уточніть керн')
+  await expect(report.getByRole('button', { name: t('reports.approve') })).toHaveCount(0)
+  await clickAndConfirm(report, t('reports.submit'))
+  await expectStatus(report, t('reports.status.submitted'))
+  await driller.context().close()
+
+  const again = await as(browser, 'supervisor')
+  report = await openMyTask(again, 'Змінний рапорт', day(7))
+  await clickAndConfirm(report, t('reports.approve'))
+  await expectMessage(again, t('reports.approvedMessage'))
+  await expectStatus(report, t('reports.status.accepted'))
+  await again.context().close()
+})
+
 // ---------------------------------------------------------------- API-допоміжні (дані, не перевірки інтерфейсу)
 
 interface BoardShift {
@@ -168,4 +227,33 @@ async function submitReportViaApi(request: APIRequestContext, date: Date, meters
   const version = (await saved.json()).version
   const submitted = await request.post(`/api/v1/shifts/${shiftId}/report/submit`, { data: { version } })
   expect(submitted.ok(), await submitted.text()).toBeTruthy()
+}
+
+/** Погоджувач задачі рапорту зміни — за ім'ям з можливих погоджувачів проєкту. */
+async function setReportApprover(request: APIRequestContext, date: Date, name: string) {
+  const shiftId = await findShift(request, date)
+  const shift = await (await request.get(`/api/v1/shifts/${shiftId}`)).json()
+  const reportTask = (shift.tasks as { id: string; typeCode: string }[]).find((x) => x.typeCode === 'shift_report')!
+  const task = await (await request.get(`/api/v1/tasks/${reportTask.id}`)).json()
+  const options = (await (await request.get(`/api/v1/projects/${task.projectId}/approver-options`)).json()) as {
+    userId: string
+    fullName: string
+  }[]
+  const approver = options.find((o) => o.fullName === name)!
+  const response = await request.put(`/api/v1/tasks/${task.id}`, {
+    data: {
+      title: task.title,
+      description: task.description,
+      assigneeId: task.assigneeId,
+      serviceId: task.serviceId,
+      assetId: task.assetId,
+      attributes: task.attributes,
+      plannedStart: task.plannedStart,
+      plannedEnd: task.plannedEnd,
+      requiresApproval: true,
+      approverId: approver.userId,
+      version: task.version,
+    },
+  })
+  expect(response.ok(), await response.text()).toBeTruthy()
 }
