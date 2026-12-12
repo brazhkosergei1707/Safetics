@@ -555,6 +555,70 @@ public class TaskWorkflow {
         }
     }
 
+    // ---------------------------------------------------------------- закриття проєкту
+
+    /** Відкриті задачі проєкту (усі, від імені системи): кількість і перші 50 за номером. */
+    public com.safetics.projects.ProjectDtos.OpenTasksView openTasks(UUID projectId) {
+        projects.get(projectId);
+        return asSystem(() -> {
+            long total = db.sql("select count(*) from task where project_id = ? and status_category in ('new', 'active', 'review')")
+                    .param(projectId).query(Long.class).single();
+            List<com.safetics.projects.ProjectDtos.OpenTaskView> items = db.sql("""
+                            select t.id, t.number, t.title, tt.code as type_code, t.status, t.status_category,
+                                   au.full_name as assignee_name
+                            from task t
+                                     join task_type tt on tt.id = t.task_type_id
+                                     left join app_user au on au.id = t.assignee_id
+                            where t.project_id = ? and t.status_category in ('new', 'active', 'review')
+                            order by t.number
+                            limit 50
+                            """)
+                    .param(projectId)
+                    .query((rs, n) -> new com.safetics.projects.ProjectDtos.OpenTaskView(rs.getObject("id", UUID.class),
+                            rs.getLong("number"), rs.getString("title"), rs.getString("type_code"), rs.getString("status"),
+                            rs.getString("status_category"), rs.getString("assignee_name")))
+                    .list();
+            return new com.safetics.projects.ProjectDtos.OpenTasksView(total, items);
+        });
+    }
+
+    /**
+     * Скасувати всі відкриті задачі проєкту (перед закриттям): перший статус категорії «скасована» типу,
+     * коментар — в історію кожної; головна задача скасовує й послугу. Тип без такого статусу — пропуск.
+     * Від імені системи (права перевіряє контролер: project.create).
+     */
+    @Transactional
+    public com.safetics.projects.ProjectDtos.CancelOpenTasksResult cancelOpenTasks(UUID projectId, String comment) {
+        ProjectView project = projects.get(projectId);
+        return asSystem(() -> {
+            int cancelled = 0;
+            int skipped = 0;
+            // Спершу підзадачі (більший номер), потім батьківські
+            for (UUID id : db.sql("""
+                            select id from task where project_id = ? and status_category in ('new', 'active', 'review')
+                            order by number desc
+                            """)
+                    .param(projectId).query(UUID.class).list()) {
+                TaskView existing = get(id);
+                if (CLOSED.contains(existing.statusCategory())) {
+                    continue;
+                }
+                TaskTypeView type = types.get(existing.typeId());
+                Optional<TaskStatusDefinition> target = type.statuses().stream()
+                        .filter(st -> "cancelled".equals(st.category())).findFirst();
+                if (target.isEmpty()) {
+                    skipped++;
+                    continue;
+                }
+                applyStatus(existing, type, project, target.get(), null, comment.trim());
+                cancelled++;
+            }
+            audit.record("project", projectId, "cancel_open_tasks", Map.of("cancelled", cancelled, "skipped", skipped,
+                    "comment", comment.trim()));
+            return new com.safetics.projects.ProjectDtos.CancelOpenTasksResult(cancelled, skipped);
+        });
+    }
+
     // ---------------------------------------------------------------- головна задача послуги
 
     /**

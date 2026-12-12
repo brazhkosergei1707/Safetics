@@ -210,16 +210,11 @@ public class ProjectService {
         return saved;
     }
 
-    /** Закриття: дата кінця — указана або сьогодні (не раніше дати початку). */
-    public ProjectView close(UUID id) {
+    /** Закриття з датою кінця (перевіряє AssignmentService.closeProject). */
+    public ProjectView close(UUID id, LocalDate endDate) {
         ProjectView existing = get(id);
         if ("closed".equals(existing.status())) {
             return existing;
-        }
-        LocalDate endDate = existing.endDate();
-        if (endDate == null) {
-            LocalDate today = today(existing);
-            endDate = today.isBefore(existing.startDate()) ? existing.startDate() : today;
         }
         db.sql("""
                         update project set status = 'closed', end_date = ?, version = version + 1, updated_at = now()

@@ -128,7 +128,7 @@ class PermissionMatrixTest extends AbstractIntegrationTest {
 
         assertThat(ids(manager.get("/api/v1/projects"))).containsExactly(projectA);
         assertThat(manager.post("/api/v1/projects", project("MX-NOPE", customerA)).status()).isEqualTo(403);
-        assertThat(manager.post("/api/v1/projects/" + projectA + "/close", Map.of()).status()).isEqualTo(403);
+        assertThat(manager.post("/api/v1/projects/" + projectA + "/close", Map.of("endDate", LocalDate.now(ZoneOffset.UTC).toString())).status()).isEqualTo(403);
 
         // Менеджер не перепризначає відповідального; головний менеджер — так, і новий отримує доступ
         Response a = manager.get("/api/v1/projects/" + projectA);

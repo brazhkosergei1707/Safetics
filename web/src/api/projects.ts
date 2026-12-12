@@ -73,13 +73,33 @@ export function useUpdateProject() {
   })
 }
 
+/** Закрити (з датою кінця) або відновити проєкт. */
 export function useCloseProject() {
-  const invalidate = useInvalidate('projects')
+  const invalidate = useInvalidate('projects', 'project-equipment', 'project-personnel')
   return useMutation({
-    mutationFn: ({ id, reopen }: { id: string; reopen?: boolean }) =>
+    mutationFn: ({ id, reopen, endDate }: { id: string; reopen?: boolean; endDate?: string }) =>
       reopen
         ? unwrap(api.POST('/api/v1/projects/{id}/reopen', { params: { path: { id } } }))
-        : unwrap(api.POST('/api/v1/projects/{id}/close', { params: { path: { id } } })),
+        : unwrap(api.POST('/api/v1/projects/{id}/close', { params: { path: { id } }, body: { endDate: endDate! } })),
+    onSuccess: invalidate,
+  })
+}
+
+/** Відкриті задачі проєкту, що заважають закриттю (усі, не лише видимі). */
+export function useOpenTasks(projectId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['project-open-tasks', projectId],
+    queryFn: () => unwrap(api.GET('/api/v1/projects/{id}/open-tasks', { params: { path: { id: projectId } } })),
+    enabled,
+  })
+}
+
+/** Скасувати всі відкриті задачі проєкту (коментар — в історію кожної). */
+export function useCancelOpenTasks(projectId: string) {
+  const invalidate = useInvalidate('project-open-tasks', 'tasks', 'services', 'project-services')
+  return useMutation({
+    mutationFn: (comment: string) =>
+      unwrap(api.POST('/api/v1/projects/{id}/cancel-open-tasks', { params: { path: { id: projectId } }, body: { comment } })),
     onSuccess: invalidate,
   })
 }

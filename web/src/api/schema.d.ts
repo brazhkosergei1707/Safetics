@@ -1124,6 +1124,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/cancel-open-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelOpenTasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/access": {
         parameters: {
             query?: never;
@@ -2092,6 +2108,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["approverOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/open-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["openTasks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4028,6 +4060,19 @@ export interface components {
             /** Format: date */
             endDate?: string;
         };
+        ProjectCloseRequest: {
+            /** Format: date */
+            endDate: string;
+        };
+        CancelOpenTasksRequest: {
+            comment: string;
+        };
+        CancelOpenTasksResult: {
+            /** Format: int32 */
+            cancelled: number;
+            /** Format: int32 */
+            skipped: number;
+        };
         GrantAccessRequest: {
             /** Format: uuid */
             userId: string;
@@ -4381,6 +4426,22 @@ export interface components {
             userId: string;
             fullName: string;
             client: boolean;
+        };
+        OpenTaskView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            number: number;
+            title: string;
+            typeCode: string;
+            status: string;
+            statusCategory: string;
+            assigneeName?: string;
+        };
+        OpenTasksView: {
+            /** Format: int64 */
+            total: number;
+            items: components["schemas"]["OpenTaskView"][];
         };
         AvailableEquipmentView: {
             /** Format: uuid */
@@ -6895,7 +6956,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectCloseRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -6904,6 +6969,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ProjectView"];
+                };
+            };
+        };
+    };
+    cancelOpenTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelOpenTasksRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CancelOpenTasksResult"];
                 };
             };
         };
@@ -8610,6 +8701,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApproverOption"][];
+                };
+            };
+        };
+    };
+    openTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OpenTasksView"];
                 };
             };
         };

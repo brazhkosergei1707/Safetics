@@ -75,7 +75,7 @@ class CustomerApiTest extends AbstractIntegrationTest {
         // З активним проєктом архівувати не можна
         String projectId = managerX.post("/api/v1/projects", project("CUST-ARCH", id)).str("id");
         assertThat(managerX.post("/api/v1/customers/" + id + "/archive", Map.of()).status()).isEqualTo(409);
-        managerX.post("/api/v1/projects/" + projectId + "/close", Map.of());
+        managerX.post("/api/v1/projects/" + projectId + "/close", Map.of("endDate", java.time.LocalDate.now().minusDays(1).toString()));
         assertThat(managerX.post("/api/v1/customers/" + id + "/archive", Map.of()).at("archived")).isEqualTo(true);
         assertThat(managerX.get("/api/v1/customers").list()).noneMatch(c -> id.equals(((Map<?, ?>) c).get("id")));
         assertThat(managerX.get("/api/v1/customers?includeArchived=true").list())

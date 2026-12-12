@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -278,22 +279,44 @@ public class AssignmentService {
     // ---------------------------------------------------------------- закриття проєкту
 
     /**
-     * Закриття проєкту звільняє людей і обладнання: призначення, що почались раніше дня закриття,
-     * закінчуються напередодні (у день закриття їх уже можна призначити на інший проєкт), пізніші —
-     * видаляються.
+     * Закриття проєкту з датою кінця (останній день робіт): не раніше початку проєкту й останньої зміни
+     * (endDate: before_start / before_last_shift), не пізніше сьогодні (endDate: in_future); усі задачі
+     * проєкту мають бути завершені або скасовані (409 project_has_open_tasks, fields.count — кількість;
+     * рахуються всі задачі, від імені системи). Звільняє людей і обладнання: призначення закінчуються в день
+     * кінця (з наступного дня — на інший проєкт), пізніші — видаляються.
      */
     @Transactional
-    public ProjectView closeProject(UUID projectId) {
+    public ProjectView closeProject(UUID projectId, LocalDate endDate) {
         ProjectView before = projects.get(projectId);
-        ProjectView closed = projects.close(projectId);
         if ("closed".equals(before.status())) {
-            return closed;
+            return before;
         }
-        LocalDate today = projects.today(closed);
-        LocalDate release = closed.endDate().isBefore(today) ? closed.endDate() : today;
-        if (release.isBefore(closed.startDate())) {
-            release = closed.startDate();
+        if (endDate.isBefore(before.startDate())) {
+            throw ApiException.validation("endDate", "before_start");
         }
+        if (endDate.isAfter(projects.today(before))) {
+            throw ApiException.validation("endDate", "in_future");
+        }
+        String previous = db.sql("select coalesce(current_setting('app.system', true), '')").query(String.class).single();
+        db.sql("select set_config('app.system', 'on', true)").query(String.class).single();
+        LocalDate lastShift;
+        long open;
+        try {
+            lastShift = db.sql("select shift_date from work_shift where project_id = ? order by shift_date desc limit 1").param(projectId)
+                    .query(LocalDate.class).optional().orElse(null);
+            open = db.sql("select count(*) from task where project_id = ? and status_category in ('new', 'active', 'review')")
+                    .param(projectId).query(Long.class).single();
+        } finally {
+            db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
+        }
+        if (lastShift != null && endDate.isBefore(lastShift)) {
+            throw ApiException.validation("endDate", "before_last_shift");
+        }
+        if (open > 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "project_has_open_tasks", Map.of("count", Long.toString(open)));
+        }
+        ProjectView closed = projects.close(projectId, endDate);
+        LocalDate release = endDate.plusDays(1);
         int people = releasePeople(projectId, release);
         int equipment = 0;
         for (UUID id : db.sql("""

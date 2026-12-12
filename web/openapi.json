@@ -3632,6 +3632,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCloseRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -3639,6 +3649,47 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/cancel-open-tasks": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "cancelOpenTasks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelOpenTasksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelOpenTasksResult"
                 }
               }
             }
@@ -6141,6 +6192,37 @@
                   "items": {
                     "$ref": "#/components/schemas/ApproverOption"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/open-tasks": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "openTasks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenTasksView"
                 }
               }
             }
@@ -12135,6 +12217,47 @@
           "startDate"
         ]
       },
+      "ProjectCloseRequest": {
+        "type": "object",
+        "properties": {
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "endDate"
+        ]
+      },
+      "CancelOpenTasksRequest": {
+        "type": "object",
+        "properties": {
+          "comment": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "comment"
+        ]
+      },
+      "CancelOpenTasksResult": {
+        "type": "object",
+        "properties": {
+          "cancelled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "cancelled",
+          "skipped"
+        ]
+      },
       "GrantAccessRequest": {
         "type": "object",
         "properties": {
@@ -13341,6 +13464,61 @@
           "client",
           "fullName",
           "userId"
+        ]
+      },
+      "OpenTaskView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "typeCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusCategory": {
+            "type": "string"
+          },
+          "assigneeName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "statusCategory",
+          "title",
+          "typeCode"
+        ]
+      },
+      "OpenTasksView": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenTaskView"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "total"
         ]
       },
       "AvailableEquipmentView": {

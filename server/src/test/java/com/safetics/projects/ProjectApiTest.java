@@ -156,7 +156,7 @@ class ProjectApiTest extends AbstractIntegrationTest {
         assertThat(updated.status()).isEqualTo(200);
         assertThat(updated.str("name")).isEqualTo("Renamed");
 
-        Response closed = admin.post("/api/v1/projects/" + id + "/close", Map.of());
+        Response closed = admin.post("/api/v1/projects/" + id + "/close", Map.of("endDate", LocalDate.now().minusDays(1).toString()));
         assertThat(closed.str("status")).isEqualTo("closed");
         assertThat(closed.str("endDate")).isNotNull();
         assertThat(admin.get("/api/v1/projects?status=active").list())

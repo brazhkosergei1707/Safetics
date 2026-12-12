@@ -27,13 +27,19 @@ import com.safetics.projects.AssignmentDtos.EquipmentAssignmentView;
 import com.safetics.projects.AssignmentDtos.PersonnelAssignmentRequest;
 import com.safetics.projects.AssignmentDtos.PersonnelAssignmentUpdateRequest;
 import com.safetics.projects.AssignmentDtos.PersonnelAssignmentView;
+import com.safetics.projects.ProjectDtos.CancelOpenTasksRequest;
+import com.safetics.projects.ProjectDtos.CancelOpenTasksResult;
 import com.safetics.projects.ProjectDtos.GrantAccessRequest;
+import com.safetics.projects.ProjectDtos.OpenTasksView;
+import com.safetics.projects.ProjectDtos.ProjectCloseRequest;
 import com.safetics.projects.ProjectDtos.ProjectAccessView;
 import com.safetics.projects.ProjectDtos.ProjectCreateRequest;
 import com.safetics.projects.ProjectDtos.ProjectUpdateRequest;
 import com.safetics.projects.ProjectDtos.ProjectView;
 import com.safetics.projects.ProjectDtos.ShiftScheduleRequest;
 import com.safetics.projects.ProjectDtos.ShiftScheduleView;
+
+import com.safetics.tasks.TaskWorkflow;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -50,9 +56,11 @@ public class ProjectController {
     private final ShiftScheduleService schedules;
     private final ProjectAccessService access;
     private final AssignmentService assignments;
+    private final TaskWorkflow tasks;
 
     public ProjectController(ProjectService projects, ShiftScheduleService schedules, ProjectAccessService access,
-                             AssignmentService assignments) {
+                             AssignmentService assignments, TaskWorkflow tasks) {
+        this.tasks = tasks;
         this.projects = projects;
         this.schedules = schedules;
         this.access = access;
@@ -87,8 +95,22 @@ public class ProjectController {
 
     @PostMapping("/{id}/close")
     @PreAuthorize("hasAuthority('project.create')")
-    public ProjectView close(@PathVariable("id") UUID id) {
-        return assignments.closeProject(id);
+    public ProjectView close(@PathVariable("id") UUID id, @Valid @RequestBody ProjectCloseRequest request) {
+        return assignments.closeProject(id, request.endDate());
+    }
+
+    /** Відкриті задачі, що заважають закриттю (усі задачі проєкту, не лише видимі). */
+    @GetMapping("/{id}/open-tasks")
+    @PreAuthorize("hasAuthority('project.create')")
+    public OpenTasksView openTasks(@PathVariable("id") UUID id) {
+        return tasks.openTasks(id);
+    }
+
+    /** Скасувати всі відкриті задачі перед закриттям; коментар — в історію кожної. */
+    @PostMapping("/{id}/cancel-open-tasks")
+    @PreAuthorize("hasAuthority('project.create')")
+    public CancelOpenTasksResult cancelOpenTasks(@PathVariable("id") UUID id, @Valid @RequestBody CancelOpenTasksRequest request) {
+        return tasks.cancelOpenTasks(id, request.comment());
     }
 
     @PostMapping("/{id}/reopen")

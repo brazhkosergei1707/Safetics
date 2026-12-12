@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
 import { PEOPLE, state } from './support/state.ts'
 import { iso, ui } from './support/shifts.ts'
-import { as, choose, dialog, expectMessage, label, openProject, row, submitAndClose, tab } from './support/ui.ts'
+import { as, choose, dialog, expectMessage, label, openProject, pickDate, row, submitAndClose, tab } from './support/ui.ts'
 
 // Розділи 10–11 регресійного плану: вибіркові права й закриття проєкту.
 // 10.4 (представник іншого замовника) і 10.5 (адмін без «Люди», покрито 2.3) — вручну / в інших тестах.
@@ -93,27 +93,43 @@ test('10.7 послуга в проєкті без замовника: замо�
   await page.context().close()
 })
 
-test('11.1–11.2 закриття проєкту звільняє людей і обладнання', async ({ browser }) => {
+test('11.1–11.3 закриття проєкту: дата завершення, відкриті задачі, звільнення людей і обладнання', async ({ browser }) => {
   const s = state()
   const page = await as(browser, 'head')
   await openProject(page, s.projectCode)
   await page.getByRole('button', { name: t('projects.close') }).click()
+  // Дата завершення — сьогодні (є сьогоднішня зміна з 6.24)
+  const modal = dialog(page)
+  await expect(modal.getByLabel(label(t('projects.closeEndDate')))).toBeVisible()
+  await modal.getByRole('button', { name: t('projects.close') }).click()
+
+  // 11.3 Відкриті задачі не дають закрити: скасувати всі з коментарем
+  const tasks = page.getByTestId('open-tasks')
+  await expect(tasks.locator('.ant-table-row').first()).toBeVisible()
+  await expect(modal.getByRole('button', { name: t('projects.close') })).toBeDisabled()
+  await modal.getByLabel(t('projects.cancelAllComment')).fill('Проєкт завершено')
+  await modal.getByRole('button', { name: t('projects.cancelAll') }).click()
   await page.locator('.ant-popover:not(.ant-popover-hidden) .ant-popconfirm-buttons .ant-btn-primary').last().click()
+  await expect(tasks).toContainText(t('projects.noOpenTasks'))
+  await modal.getByRole('button', { name: t('projects.close') }).click()
   await expect(page.getByText(t('projects.status.closed')).first()).toBeVisible()
 
-  // Призначення закінчились напередодні
-  const yesterday = new Date()
-  yesterday.setDate(yesterday.getDate() - 1)
+  // Призначення закінчились у день завершення
+  const today = new Date()
   await tab(page, t('projects.tabs.people'))
   // Типово — лише поточні й заплановані; закінчені — у «Усі»
   await page.getByRole('tabpanel').filter({ visible: true }).getByText(t('assignments.history'), { exact: true }).click()
-  await expect(row(page, PEOPLE.driller.name)).toContainText(ui(yesterday))
+  await expect(row(page, PEOPLE.driller.name)).toContainText(ui(today))
 
-  // Бурову можна одразу призначити на інший проєкт
+  // Бурову можна призначити на інший проєкт з наступного дня
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
   await openProject(page, s.otherProjectCode)
   await tab(page, t('projects.tabs.equipment'))
   await page.getByRole('button', { name: t('assignments.assignEquipment') }).click()
   const form = dialog(page)
+  // Спершу дата: від неї залежить список вільного обладнання (зміна дати скидає вибір)
+  await pickDate(form.getByLabel(label(t('assignments.from'))), tomorrow)
   await choose(page, form.getByLabel(label(t('assignments.equipment'))), s.rig)
   await submitAndClose(form, t('common.save'))
   await expect(row(page, s.rig)).toBeVisible()

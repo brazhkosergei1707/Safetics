@@ -1,11 +1,13 @@
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { App, Button, Flex, Popconfirm, Result, Spin, Tabs, Tag, Typography } from 'antd'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { hasPermission, useSession } from '../../api/auth'
 import { ApiError } from '../../api/client'
 import { errorMessage } from '../../api/formErrors'
 import { useCloseProject, useProject } from '../../api/projects'
+import { ProjectCloseModal } from './ProjectCloseModal'
 import { ProjectCalendarTab } from '../plans/ProjectCalendarTab'
 import { ProjectAccessTab } from './ProjectAccessTab'
 import { ProjectCodesTab } from './ProjectCodesTab'
@@ -25,6 +27,7 @@ export function ProjectDetailPage() {
   const { data: session } = useSession()
   const project = useProject(id)
   const close = useCloseProject()
+  const [closing, setClosing] = useState(false)
 
   if (project.isPending) return <Spin />
   if (project.isError || !project.data) {
@@ -53,19 +56,20 @@ export function ProjectDetailPage() {
           </Typography.Title>
           <Tag color={closed ? undefined : 'green'}>{t(`projects.status.${p.status}`)}</Tag>
         </Flex>
-        {hasPermission(session, 'project.create') && (
-          <Popconfirm
-            title={closed ? t('projects.reopenConfirm') : t('projects.closeConfirm')}
-            onConfirm={() =>
-              close.mutate(
-                { id: p.id, reopen: closed },
-                { onError: (error) => message.error(errorMessage(error, t)) },
-              )
-            }
-          >
-            <Button loading={close.isPending}>{closed ? t('projects.reopen') : t('projects.close')}</Button>
-          </Popconfirm>
-        )}
+        {hasPermission(session, 'project.create') &&
+          (closed ? (
+            <Popconfirm
+              title={t('projects.reopenConfirm')}
+              onConfirm={() =>
+                close.mutate({ id: p.id, reopen: true }, { onError: (error) => message.error(errorMessage(error, t)) })
+              }
+            >
+              <Button loading={close.isPending}>{t('projects.reopen')}</Button>
+            </Popconfirm>
+          ) : (
+            <Button onClick={() => setClosing(true)}>{t('projects.close')}</Button>
+          ))}
+        {closing && <ProjectCloseModal project={p} open onClose={() => setClosing(false)} />}
       </Flex>
 
       <Tabs

@@ -106,6 +106,33 @@ public final class ProjectDtos {
             @NotNull OffsetDateTime grantedAt) {
     }
 
+    /** endDate — останній день робіт: не раніше початку проєкту й останньої зміни, не пізніше сьогодні. */
+    public record ProjectCloseRequest(@NotNull LocalDate endDate) {
+    }
+
+    /** Відкрита задача проєкту (заважає закриттю). */
+    public record OpenTaskView(
+            @NotNull UUID id,
+            @NotNull long number,
+            @NotNull String title,
+            @NotNull String typeCode,
+            @NotNull String status,
+            @NotNull String statusCategory,
+            String assigneeName) {
+    }
+
+    /** Відкриті задачі проєкту: усього й перші 50 за номером. */
+    public record OpenTasksView(@NotNull long total, @NotNull List<OpenTaskView> items) {
+    }
+
+    /** Коментар — в історію кожної скасованої задачі. */
+    public record CancelOpenTasksRequest(@NotBlank String comment) {
+    }
+
+    /** skipped — задачі, тип яких не має статусу категорії «скасована». */
+    public record CancelOpenTasksResult(@NotNull int cancelled, @NotNull int skipped) {
+    }
+
     public record GrantAccessRequest(@NotNull UUID userId) {
     }
 }
