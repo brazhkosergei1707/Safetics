@@ -77,7 +77,14 @@
       "allowedChildTypes": [
         "tire_changer",
         "wheel_balancer"
-      ]
+      ],
+      "services": [
+        {
+          "serviceType": "tire_service",
+          "main": true
+        }
+      ],
+      "shiftReport": true
     },
     {
       "code": "tire_changer",

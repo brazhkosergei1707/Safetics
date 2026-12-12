@@ -26,7 +26,6 @@ import com.safetics.projects.AssignmentDtos.PersonnelAssignmentRequest;
 import com.safetics.projects.AssignmentService;
 import com.safetics.projects.ProjectService;
 import com.safetics.reports.ActivityCodeService;
-import com.safetics.shifts.RigTaskService;
 import com.safetics.shifts.WorkShiftService;
 import com.safetics.services.ServiceTypeService;
 import com.safetics.tasks.TaskTypeService;
@@ -67,16 +66,14 @@ class DevDataInitializer implements ApplicationRunner {
     private final TaskTypeService taskTypes;
     private final ActivityCodeService activityCodes;
     private final ProjectService projects;
-    private final RigTaskService rigTasks;
     private final WorkShiftService shifts;
 
     DevDataInitializer(JdbcClient db, TemplateService templates, AssetTypeService types, AssetService assets,
                        PositionService positions, PersonnelService personnel, AssignmentService assignments,
                        ServiceTypeService serviceTypes, TaskTypeService taskTypes, ActivityCodeService activityCodes,
-                       ProjectService projects, RigTaskService rigTasks, WorkShiftService shifts) {
+                       ProjectService projects, WorkShiftService shifts) {
         this.activityCodes = activityCodes;
         this.projects = projects;
-        this.rigTasks = rigTasks;
         this.shifts = shifts;
         this.serviceTypes = serviceTypes;
         this.taskTypes = taskTypes;
@@ -246,17 +243,13 @@ class DevDataInitializer implements ApplicationRunner {
     }
 
     /**
-     * «Бурова на проєкті» для RIG-01 і вчорашня денна зміна з бригадою (Marcos — бурильник зміни,
+     * Вчорашня денна зміна з бригадою (Marcos — бурильник зміни,
      * Lucas — помбур): з неї планувальник заповнить бригаду наступної денної зміни.
      */
     private void seedShifts() {
         Long project = db.sql("select count(*) from project where id = ?").param(VALE_PROJECT).query(Long.class).single();
         if (project == 0) {
             return;
-        }
-        for (UUID assignment : db.sql("select id from equipment_assignment where project_id = ? and exclusive")
-                .param(VALE_PROJECT).query(UUID.class).list()) {
-            rigTasks.ensureFor(assignment);
         }
         Long existing = db.sql("select count(*) from work_shift where project_id = ?").param(VALE_PROJECT).query(Long.class).single();
         UUID rig = db.sql("select id from asset where code = 'RIG-01'").query(UUID.class).optional().orElse(null);

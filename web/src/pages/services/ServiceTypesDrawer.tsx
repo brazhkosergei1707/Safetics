@@ -1,6 +1,6 @@
 import { PlusOutlined } from '@ant-design/icons'
 import { App, Button, Divider, Drawer, Flex, Form, Input, InputNumber, List, Select, Tag } from 'antd'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { type ServiceType, useArchiveServiceType, useSaveServiceType, useServiceTypes } from '../../api/services'
@@ -19,8 +19,22 @@ interface FormValues {
   contractQuantity?: number
 }
 
-/** Типи послуг компанії (свердловина, замовлення…): назва, поля й тип головної задачі. catalog.manage. */
-export function ServiceTypesDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+/**
+ * Типи послуг компанії (свердловина, замовлення…): назва, поля й тип головної задачі. catalog.manage.
+ * Відкривається з «Робочих одиниць і обладнання» → «Типи». startNew — одразу форма нового типу (з картки
+ * типу робочої одиниці); onSaved — збережений тип (додається в послуги одиниці), після чого вікно закривається.
+ */
+export function ServiceTypesDrawer({
+  open,
+  onClose,
+  startNew,
+  onSaved,
+}: {
+  open: boolean
+  onClose: () => void
+  startNew?: boolean
+  onSaved?: (type: ServiceType) => void
+}) {
   const { t, i18n } = useTranslation()
   const { message } = App.useApp()
   const types = useServiceTypes(true)
@@ -30,6 +44,12 @@ export function ServiceTypesDrawer({ open, onClose }: { open: boolean; onClose: 
   const [form] = Form.useForm<FormValues>()
   const [editing, setEditing] = useState<{ type?: ServiceType } | null>(null)
   const lang = i18n.language
+
+  useEffect(() => {
+    if (open && startNew) startEdit()
+    // startEdit стабільний за змістом: лише форма й стан
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, startNew])
 
   const startEdit = (type?: ServiceType) => {
     form.resetFields()
@@ -55,9 +75,13 @@ export function ServiceTypesDrawer({ open, onClose }: { open: boolean; onClose: 
         },
       },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
           message.success(t('common.saved'))
           setEditing(null)
+          if (onSaved) {
+            onSaved(saved)
+            onClose()
+          }
         },
         onError: (error) => {
           if (!applyFieldErrors(form, error, t)) message.error(errorMessage(error, t))

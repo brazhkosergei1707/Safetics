@@ -187,6 +187,7 @@ export function ProjectServicesTab({ project }: { project: Project }) {
                 ''
               ),
           },
+          { title: t('services.unit'), key: 'unit', render: (_: unknown, s: ServiceItem) => s.assetCode ?? '' },
           {
             title: t('services.dates'),
             key: 'dates',

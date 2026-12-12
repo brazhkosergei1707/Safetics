@@ -5,6 +5,7 @@ import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { type PlanItem, type PlanRig, type PlanWarning, useDeletePlan, useSavePlan } from '../../api/plans'
 import type { Project } from '../../api/projects'
 import { useProjectServices } from '../../api/services'
+import { useServiceUnits } from '../services/units'
 
 const DATE = 'YYYY-MM-DD'
 
@@ -43,6 +44,14 @@ export function PlanModal({
   const save = useSavePlan(project.id)
   const remove = useDeletePlan()
   const item = target?.item
+  // Лише робочі одиниці, тип яких виконує тип обраної послуги
+  const units = useServiceUnits(project.id, !!target)
+  const serviceId = Form.useWatch('serviceId', form) as string | undefined
+  const serviceType = (services.data ?? []).find((s) => s.id === serviceId)?.typeId
+  const allowed = new Set(units.options(serviceType).map((u) => u.value))
+  const rigOptions = rigs
+    .filter((r) => !serviceType || allowed.has(r.assetId) || r.assetId === item?.assetId)
+    .map((r) => ({ value: r.assetId, label: r.assetCode }))
 
   const start = target?.startDate ? dayjs(target.startDate) : undefined
   const initialValues: Partial<Values> = item
@@ -60,8 +69,10 @@ export function PlanModal({
         endDate: start,
       }
 
+  const unitId = Form.useWatch('assetId', form) as string | undefined
   const options = (services.data ?? [])
     .filter((s) => s.status === 'planned' || s.status === 'in_progress' || s.id === item?.serviceId)
+    .filter((s) => !unitId || units.loading || units.performs(unitId, s.typeId) || s.id === item?.serviceId)
     .map((s) => ({ value: s.id, label: s.name ? `${s.code} · ${s.name}` : s.code }))
 
   const showWarnings = (warnings: PlanWarning[]) => {
@@ -133,7 +144,7 @@ export function PlanModal({
     >
       <Form<Values> form={form} name="plan" layout="vertical" onFinish={submit} initialValues={initialValues} preserve={false}>
         <Form.Item name="assetId" label={t('plan.rig')} rules={[{ required: true, message: t('validation.required') }]}>
-          <Select options={rigs.map((r) => ({ value: r.assetId, label: r.assetCode }))} />
+          <Select options={rigOptions} />
         </Form.Item>
         <Form.Item
           name="serviceId"

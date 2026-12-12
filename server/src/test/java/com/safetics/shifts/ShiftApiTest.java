@@ -23,7 +23,7 @@ import com.safetics.TestApi.Response;
 import com.safetics.core.tenancy.TenantContext;
 
 /**
- * Зміни: задача «Бурова на проєкті» при призначенні основного обладнання, планувальник створює
+ * Зміни: планувальник створює
  * зміну й змінний рапорт, бригада (заповнення з попередньої зміни, бурильник зміни отримує рапорт),
  * перевірки бригади, права; довідник кодів операцій.
  */
@@ -111,11 +111,8 @@ class ShiftApiTest extends AbstractIntegrationTest {
 
     @Test
     void shiftLifecycle() {
-        // Призначення основного обладнання → «Бурова на проєкті»
-        List<Map<?, ?>> rigTasks = tasksOfType("rig_on_project").stream().filter(t -> rig.equals(t.get("assetId"))).toList();
-        assertThat(rigTasks).hasSize(1);
-        assertThat(rigTasks.getFirst().get("statusCategory")).isEqualTo("active");
-        assertThat(rigTasks.getFirst().get("assetId")).isEqualTo(rig);
+        // Задачі «Бурова на проєкті» більше немає: задачі змін створює зміна (налаштування типу одиниці)
+        assertThat(tasksOfType("rig_on_project")).isEmpty();
 
         // Планувальник: зміна, що йде зараз, і змінний рапорт
         assertThat(runScheduler()).as("бурова RIG-SH (+ RIG-SH3, RIG-SH2 з інших тестів)").isBetween(1, 3);
@@ -227,19 +224,6 @@ class ShiftApiTest extends AbstractIntegrationTest {
         assertThat(worker.post("/api/v1/activity-codes",
                 Map.of("code", "X1", "name", Map.of("en", "X"), "category", "other")).status()).isEqualTo(403);
         assertThat(admin.get("/api/v1/consumable-items").list()).isNotEmpty();
-    }
-
-    @Test
-    void deletingAssignmentCancelsRigTask() {
-        String rigType = admin.get("/api/v1/asset-types").list().stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
-                .filter(t -> "drill_rig".equals(t.get("code"))).findFirst().orElseThrow().get("id").toString();
-        String second = admin.post("/api/v1/assets", Map.of("typeId", rigType, "code", "RIG-SH2", "attributes", Map.of("model", "LF90")))
-                .str("id");
-        String assignment = admin.post("/api/v1/projects/" + project + "/equipment-assignments",
-                Map.of("assetId", second, "startDate", LocalDate.now(ZoneOffset.UTC).toString())).str("id");
-        Map<?, ?> task = tasksOfType("rig_on_project").stream().filter(t -> second.equals(t.get("assetId"))).findFirst().orElseThrow();
-        assertThat(admin.delete("/api/v1/projects/" + project + "/equipment-assignments/" + assignment).status()).isEqualTo(204);
-        assertThat(admin.get("/api/v1/tasks/" + task.get("id")).str("statusCategory")).isEqualTo("cancelled");
     }
 
     private int runScheduler() {

@@ -7283,8 +7283,7 @@
             "type": "string",
             "enum": [
               "created",
-              "status_category",
-              "shift_created"
+              "status_category"
             ],
             "minLength": 1
           },
@@ -7423,8 +7422,7 @@
           "autoCreate": {
             "type": "string",
             "enum": [
-              "none",
-              "primary_assignment"
+              "none"
             ]
           },
           "requiresApproval": {
@@ -7494,8 +7492,7 @@
           "autoCreate": {
             "type": "string",
             "enum": [
-              "none",
-              "primary_assignment"
+              "none"
             ]
           },
           "requiresApproval": {
@@ -8750,6 +8747,10 @@
           "contractQuantity": {
             "type": "number"
           },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -8857,6 +8858,21 @@
           },
           "typeContractQuantity": {
             "type": "number"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "assetStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "assetEnd": {
+            "type": "string",
+            "format": "date"
           },
           "version": {
             "type": "integer",
@@ -10485,6 +10501,15 @@
             "items": {
               "$ref": "#/components/schemas/ChecklistItem"
             }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetTypeServiceRequest"
+            }
+          },
+          "shiftReport": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -10492,6 +10517,24 @@
           "fields",
           "name",
           "statuses"
+        ]
+      },
+      "AssetTypeServiceRequest": {
+        "type": "object",
+        "properties": {
+          "serviceTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceType": {
+            "type": "string"
+          },
+          "main": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "main"
         ]
       },
       "ChecklistItem": {
@@ -10515,6 +10558,33 @@
           "critical",
           "key",
           "label"
+        ]
+      },
+      "AssetTypeServiceView": {
+        "type": "object",
+        "properties": {
+          "serviceTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "main": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "main",
+          "name",
+          "serviceTypeId"
         ]
       },
       "AssetTypeView": {
@@ -10569,6 +10639,15 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetTypeServiceView"
+            }
+          },
+          "shiftReport": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -10580,6 +10659,8 @@
           "fields",
           "id",
           "name",
+          "services",
+          "shiftReport",
           "statuses"
         ]
       },
@@ -11779,6 +11860,10 @@
           },
           "contractQuantity": {
             "type": "number"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [

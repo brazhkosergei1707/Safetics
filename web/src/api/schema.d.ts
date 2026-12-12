@@ -2513,7 +2513,7 @@ export interface components {
         };
         TaskRule: {
             /** @enum {string} */
-            trigger: "created" | "status_category" | "shift_created";
+            trigger: "created" | "status_category";
             /** @enum {string} */
             category?: "active" | "review" | "done" | "cancelled";
             /** @enum {string} */
@@ -2550,7 +2550,7 @@ export interface components {
             childrenBlockClose?: boolean;
             rules?: components["schemas"]["TaskRule"][];
             /** @enum {string} */
-            autoCreate?: "none" | "primary_assignment";
+            autoCreate?: "none";
             requiresApproval?: boolean;
         };
         TaskTypeView: {
@@ -2569,7 +2569,7 @@ export interface components {
             childrenBlockClose: boolean;
             rules: components["schemas"]["TaskRule"][];
             /** @enum {string} */
-            autoCreate: "none" | "primary_assignment";
+            autoCreate: "none";
             requiresApproval: boolean;
             templateKey?: string;
             archived: boolean;
@@ -2958,6 +2958,8 @@ export interface components {
             /** Format: uuid */
             assigneeId?: string;
             contractQuantity?: number;
+            /** Format: uuid */
+            assetId?: string;
             /** Format: int32 */
             version: number;
         };
@@ -3002,6 +3004,13 @@ export interface components {
             unit?: string;
             contractQuantity?: number;
             typeContractQuantity?: number;
+            /** Format: uuid */
+            assetId?: string;
+            assetCode?: string;
+            /** Format: date */
+            assetStart?: string;
+            /** Format: date */
+            assetEnd?: string;
             /** Format: int32 */
             version: number;
             /** Format: date-time */
@@ -3525,6 +3534,14 @@ export interface components {
             statuses: components["schemas"]["StatusDefinition"][];
             allowedChildTypes?: string[];
             checklist?: components["schemas"]["ChecklistItem"][];
+            services?: components["schemas"]["AssetTypeServiceRequest"][];
+            shiftReport?: boolean;
+        };
+        AssetTypeServiceRequest: {
+            /** Format: uuid */
+            serviceTypeId?: string;
+            serviceType?: string;
+            main: boolean;
         };
         ChecklistItem: {
             key: string;
@@ -3532,6 +3549,15 @@ export interface components {
                 [key: string]: string;
             };
             critical: boolean;
+        };
+        AssetTypeServiceView: {
+            /** Format: uuid */
+            serviceTypeId: string;
+            code: string;
+            name: {
+                [key: string]: string;
+            };
+            main: boolean;
         };
         AssetTypeView: {
             /** Format: uuid */
@@ -3548,6 +3574,8 @@ export interface components {
             checklist: components["schemas"]["ChecklistItem"][];
             templateKey?: string;
             archived: boolean;
+            services: components["schemas"]["AssetTypeServiceView"][];
+            shiftReport: boolean;
         };
         AssetTypeOrderRequest: {
             ids: string[];
@@ -3917,6 +3945,8 @@ export interface components {
             /** Format: uuid */
             assigneeId?: string;
             contractQuantity?: number;
+            /** Format: uuid */
+            assetId?: string;
         };
         InclusionRequest: {
             /** Format: uuid */

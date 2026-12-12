@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.safetics.assets.AssetDtos.AssetTypeOrderRequest;
 import com.safetics.assets.AssetDtos.AssetTypeRequest;
+import com.safetics.assets.AssetDtos.AssetTypeServiceRequest;
+import com.safetics.assets.AssetDtos.AssetTypeServiceView;
 import com.safetics.assets.AssetDtos.AssetTypeView;
 import com.safetics.assets.AssetDtos.ChecklistItem;
 import com.safetics.assets.AssetDtos.LibraryTypeView;
@@ -53,7 +55,8 @@ public class AssetTypeService {
     private static final TypeReference<List<ChecklistItem>> CHECKLIST = new TypeReference<>() {
     };
     private static final String SELECT = """
-            select id, code, name, category, fields, statuses, allowed_child_types, checklist, template_key, archived_at
+            select id, code, name, category, fields, statuses, allowed_child_types, checklist, template_key, archived_at,
+                   shift_report
             from asset_type
             """;
 
@@ -85,6 +88,7 @@ public class AssetTypeService {
         return db.sql(SELECT + " where code = ?").param(code).query(this::map).optional();
     }
 
+    @Transactional
     public AssetTypeView create(AssetTypeRequest request, String templateKey) {
         validateDefinition(request);
         if (findByCode(request.code()).isPresent()) {
@@ -92,20 +96,25 @@ public class AssetTypeService {
         }
         UUID id = db.sql("""
                         insert into asset_type (company_id, code, name, category, fields, statuses, allowed_child_types,
-                                                checklist, template_key)
-                        values (?, ?, cast(? as jsonb), ?, cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), ?)
+                                                checklist, template_key, shift_report)
+                        values (?, ?, cast(? as jsonb), ?, cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()), category(request),
                         json.writeValueAsString(request.fields()), json.writeValueAsString(request.statuses()),
                         json.writeValueAsString(childTypes(request)),
-                        json.writeValueAsString(request.checklist() == null ? List.of() : request.checklist()), templateKey)
+                        json.writeValueAsString(request.checklist() == null ? List.of() : request.checklist()), templateKey,
+                        request.shiftReport() == null || request.shiftReport())
                 .query(UUID.class)
                 .single();
+        if (request.services() != null) {
+            saveServices(id, category(request), request.services());
+        }
         audit.record("asset_type", id, "create", Map.of("code", request.code()));
         return get(id);
     }
 
+    @Transactional
     public AssetTypeView update(UUID id, AssetTypeRequest request) {
         AssetTypeView existing = get(id);
         if (!existing.code().equals(request.code())) {
@@ -115,13 +124,21 @@ public class AssetTypeService {
         db.sql("""
                         update asset_type
                         set name = cast(? as jsonb), category = ?, fields = cast(? as jsonb), statuses = cast(? as jsonb),
-                            allowed_child_types = cast(? as jsonb), checklist = cast(? as jsonb), updated_at = now()
+                            allowed_child_types = cast(? as jsonb), checklist = cast(? as jsonb),
+                            shift_report = coalesce(?, shift_report), updated_at = now()
                         where id = ?
                         """)
                 .params(json.writeValueAsString(request.name()), category(request), json.writeValueAsString(request.fields()),
                         json.writeValueAsString(request.statuses()), json.writeValueAsString(childTypes(request)),
-                        json.writeValueAsString(request.checklist() == null ? existing.checklist() : request.checklist()), id)
+                        json.writeValueAsString(request.checklist() == null ? existing.checklist() : request.checklist()),
+                        request.shiftReport(), id)
                 .update();
+        if (request.services() != null) {
+            saveServices(id, category(request), request.services());
+        } else if (!"primary".equals(category(request))) {
+            // Допоміжне обладнання послуг не виконує
+            db.sql("delete from asset_type_service where asset_type_id = ?").param(id).update();
+        }
         audit.record("asset_type", id, "update", Map.of("code", request.code()));
         return get(id);
     }
@@ -181,6 +198,69 @@ public class AssetTypeService {
         return list(false);
     }
 
+    // ---------------------------------------------------------------- послуги робочої одиниці
+
+    /**
+     * Типи послуг, які виконує тип робочої одиниці: рівно одна основна (services: main_required /
+     * main_duplicate), тип послуги — за id або кодом (шаблони), не архівний (not_found), без повторів.
+     * Допоміжне обладнання послуг не має (services: not_allowed). Список замінює попередній.
+     */
+    @Transactional
+    public void saveServices(UUID typeId, String category, List<AssetTypeServiceRequest> services) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (!"primary".equals(category)) {
+            if (!services.isEmpty()) {
+                throw ApiException.validation("services", "not_allowed");
+            }
+            db.sql("delete from asset_type_service where asset_type_id = ?").param(typeId).update();
+            return;
+        }
+        Map<UUID, Boolean> resolved = new LinkedHashMap<>();
+        for (int i = 0; i < services.size(); i++) {
+            AssetTypeServiceRequest link = services.get(i);
+            Optional<UUID> found = link.serviceTypeId() != null
+                    ? db.sql("select id from service_type where id = ? and archived_at is null").param(link.serviceTypeId())
+                            .query(UUID.class).optional()
+                    : link.serviceType() == null ? Optional.empty()
+                    : db.sql("select id from service_type where code = ? and archived_at is null").param(link.serviceType())
+                            .query(UUID.class).optional();
+            if (found.isEmpty()) {
+                errors.put("services[" + i + "].serviceTypeId", "not_found");
+            } else if (resolved.containsKey(found.get())) {
+                errors.put("services[" + i + "].serviceTypeId", "duplicate");
+            } else {
+                resolved.put(found.get(), link.main());
+            }
+        }
+        long mains = services.stream().filter(AssetTypeServiceRequest::main).count();
+        if (mains == 0) {
+            errors.put("services", "main_required");
+        } else if (mains > 1) {
+            errors.put("services", "main_duplicate");
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.validation(errors);
+        }
+        db.sql("delete from asset_type_service where asset_type_id = ?").param(typeId).update();
+        for (Map.Entry<UUID, Boolean> e : resolved.entrySet()) {
+            db.sql("insert into asset_type_service (company_id, asset_type_id, service_type_id, main) values (?, ?, ?, ?)")
+                    .params(TenantContext.requireCompanyId(), typeId, e.getKey(), e.getValue()).update();
+        }
+    }
+
+    private List<AssetTypeServiceView> services(UUID typeId) {
+        return db.sql("""
+                        select st.id, st.code, st.name, ats.main
+                        from asset_type_service ats join service_type st on st.id = ats.service_type_id
+                        where ats.asset_type_id = ?
+                        order by ats.main desc, st.code
+                        """)
+                .param(typeId)
+                .query((rs, n) -> new AssetTypeServiceView(rs.getObject("id", UUID.class), rs.getString("code"),
+                        json.readValue(rs.getString("name"), LABELS), rs.getBoolean("main")))
+                .list();
+    }
+
     // ---------------------------------------------------------------- бібліотека
 
     /**
@@ -235,8 +315,9 @@ public class AssetTypeService {
         }
         Set<String> own = new HashSet<>(db.sql("select code from asset_type where archived_at is null").query(String.class).list());
         List<String> children = source.allowedChildTypes().stream().filter(own::contains).toList();
+        // Послуги не копіюються (типи послуг — свої в кожній компанії): основну обирають після додавання
         AssetTypeRequest request = new AssetTypeRequest(source.code(), source.name(), source.category(), source.fields(),
-                source.statuses(), children, source.checklist());
+                source.statuses(), children, source.checklist(), null, source.shiftReport());
         Optional<AssetTypeView> existing = findByCode(source.code());
         UUID id;
         if (existing.isPresent() && !existing.get().archived()) {
@@ -384,6 +465,8 @@ public class AssetTypeService {
                 json.readValue(rs.getString("allowed_child_types"), STRINGS),
                 json.readValue(rs.getString("checklist"), CHECKLIST),
                 rs.getString("template_key"),
-                rs.getObject("archived_at") != null);
+                rs.getObject("archived_at") != null,
+                services(rs.getObject("id", UUID.class)),
+                rs.getBoolean("shift_report"));
     }
 }

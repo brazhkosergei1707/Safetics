@@ -59,7 +59,8 @@ public final class ServiceDtos {
      * customerId / customerName — замовник послуги: власний (постійний проєкт) або замовник проєкту.
      * mainTask* і assignee* — головна задача послуги та її виконавець (відповідальний); порожні для
      * того, хто задач не бачить (портал замовника). unit — одиниця типу; contractQuantity — обсяг за
-     * договором цієї послуги (порожній — з типу: typeContractQuantity), в одиниці типу.
+     * договором цієї послуги (порожній — з типу: typeContractQuantity), в одиниці типу. assetId / assetCode —
+     * робоча одиниця головної задачі (послуга в календарі одиниці), assetStart / assetEnd — дати цієї смуги.
      */
     public record ServiceView(
             @NotNull UUID id,
@@ -87,6 +88,10 @@ public final class ServiceDtos {
             String unit,
             BigDecimal contractQuantity,
             BigDecimal typeContractQuantity,
+            UUID assetId,
+            String assetCode,
+            LocalDate assetStart,
+            LocalDate assetEnd,
             @NotNull int version,
             @NotNull OffsetDateTime createdAt) {
     }
@@ -94,7 +99,9 @@ public final class ServiceDtos {
     /**
      * customerId — лише для проєкту без замовника, де він обов'язковий; newCustomerName замість нього —
      * новий замовник з цією назвою (потрібен client.create). assigneeId — відповідальний (виконавець головної
-     * задачі); порожній — супервайзер проєкту. Замовник відповідального не обирає.
+     * задачі); порожній — супервайзер проєкту. Замовник відповідального не обирає. assetId — робоча одиниця
+     * проєкту, тип якої виконує тип послуги: головна задача отримує її й дати (plannedStart обов'язковий) —
+     * послуга з'являється в календарі одиниці; замовник одиницю не обирає.
      */
     public record ServiceCreateRequest(
             @NotNull UUID typeId,
@@ -106,10 +113,15 @@ public final class ServiceDtos {
             LocalDate plannedStart,
             LocalDate plannedEnd,
             UUID assigneeId,
-            BigDecimal contractQuantity) {
+            BigDecimal contractQuantity,
+            UUID assetId) {
     }
 
-    /** assigneeId змінює виконавця головної задачі (поки вона відкрита); замовник його не змінює. */
+    /**
+     * assigneeId змінює виконавця головної задачі (поки вона відкрита); замовник його не змінює. assetId —
+     * робоча одиниця головної задачі: з одиницею plannedStart / plannedEnd — дати її смуги в календарі;
+     * порожній — послуга знімається з календаря одиниці (смуги інших задач лишаються).
+     */
     public record ServiceUpdateRequest(
             @NotBlank String code,
             String name,
@@ -120,6 +132,7 @@ public final class ServiceDtos {
             LocalDate plannedEnd,
             UUID assigneeId,
             BigDecimal contractQuantity,
+            UUID assetId,
             @NotNull Integer version) {
     }
 

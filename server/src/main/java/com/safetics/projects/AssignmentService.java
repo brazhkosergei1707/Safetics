@@ -16,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.safetics.assets.AssetDtos.AssetView;
 import com.safetics.assets.AssetService;
 import com.safetics.core.audit.AuditService;
-import com.safetics.shifts.RigTaskService;
 import com.safetics.core.tenancy.TenantContext;
 import com.safetics.core.web.ApiException;
 import com.safetics.personnel.PersonnelDtos.PersonnelRequest;
@@ -77,13 +76,10 @@ public class AssignmentService {
     private final AssetService assets;
     private final AuditService audit;
     private final ProjectRoles roles;
-    private final RigTaskService rigTasks;
 
     public AssignmentService(JdbcClient db, JsonMapper json, ProjectService projects, PersonnelService personnel,
-                             PositionService positions, AssetService assets, AuditService audit, ProjectRoles roles,
-                             RigTaskService rigTasks) {
+                             PositionService positions, AssetService assets, AuditService audit, ProjectRoles roles) {
         this.roles = roles;
-        this.rigTasks = rigTasks;
         this.db = db;
         this.json = json;
         this.projects = projects;
@@ -251,7 +247,6 @@ public class AssignmentService {
                 .query(UUID.class).single());
         audit.record("project", projectId, "assign_equipment", Map.of(
                 "assetId", request.assetId(), "code", asset.code(), "dates", dates(request.startDate(), request.endDate())));
-        rigTasks.ensureFor(id);
         return getEquipmentAssignment(projectId, id);
     }
 
@@ -268,7 +263,6 @@ public class AssignmentService {
                 "assetId", existing.assetId(),
                 "before", dates(existing.startDate(), existing.endDate()),
                 "after", dates(request.startDate(), request.endDate())));
-        rigTasks.syncFor(id);
         return getEquipmentAssignment(projectId, id);
     }
 
@@ -276,7 +270,6 @@ public class AssignmentService {
     public void deleteEquipmentAssignment(UUID projectId, UUID id) {
         openProject(projectId);
         EquipmentAssignmentView existing = getEquipmentAssignment(projectId, id);
-        rigTasks.releaseFor(id);
         db.sql("delete from equipment_assignment where id = ?").param(id).update();
         audit.record("project", projectId, "delete_equipment_assignment", Map.of(
                 "assetId", existing.assetId(), "dates", dates(existing.startDate(), existing.endDate())));
@@ -287,7 +280,7 @@ public class AssignmentService {
     /**
      * Закриття проєкту звільняє людей і обладнання: призначення, що почались раніше дня закриття,
      * закінчуються напередодні (у день закриття їх уже можна призначити на інший проєкт), пізніші —
-     * видаляються. Задачі «Бурова на проєкті» завершуються.
+     * видаляються.
      */
     @Transactional
     public ProjectView closeProject(UUID projectId) {
@@ -311,12 +304,10 @@ public class AssignmentService {
             LocalDate start = db.sql("select start_date from equipment_assignment where id = ?").param(id)
                     .query(LocalDate.class).single();
             if (!start.isBefore(release)) {
-                rigTasks.releaseFor(id);
                 db.sql("delete from equipment_assignment where id = ?").param(id).update();
             } else {
                 db.sql("update equipment_assignment set end_date = ?, updated_at = now() where id = ?")
                         .params(release.minusDays(1), id).update();
-                rigTasks.finishFor(id);
             }
             equipment++;
         }

@@ -21,6 +21,7 @@ import { amount, unitLabel } from '../shifts/volume'
 import { ItemsBlock } from '../items/ItemsBlock'
 import { TaskTable } from '../tasks/TaskTable'
 import { useAssigneeOptions, useTaskRights } from '../tasks/taskRights'
+import { useServiceUnits } from './units'
 
 /** Значення вибору «новий замовник: <назва>» у полі замовника. */
 const NEW_CUSTOMER = 'new:'
@@ -32,6 +33,7 @@ interface FormValues {
   plannedStart?: Dayjs
   plannedEnd?: Dayjs
   assigneeId?: string
+  assetId?: string
   contractQuantity?: number
   attributes: Record<string, unknown>
 }
@@ -86,6 +88,9 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
   const progress = useServiceProgress(service?.id, open)
   const rights = useTaskRights(project)
   const lang = i18n.language
+  // Робоча одиниця (менеджер, супервайзер): лише одиниці проєкту, тип яких виконує цей тип послуги
+  const units = useServiceUnits(project.id, open && canAssign)
+  const unitId = Form.useWatch('assetId', form) as string | undefined
 
   useEffect(() => {
     if (!open) return
@@ -96,8 +101,14 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
             code: service.code,
             name: service.name ?? undefined,
             customerId: ownCustomer ? (service.customerId ?? undefined) : undefined,
-            plannedStart: service.plannedStart ? dayjs(service.plannedStart) : undefined,
-            plannedEnd: service.plannedEnd ? dayjs(service.plannedEnd) : undefined,
+            // З робочою одиницею — дати її смуги в календарі
+            plannedStart: (service.assetId ? service.assetStart : service.plannedStart)
+              ? dayjs((service.assetId ? service.assetStart : service.plannedStart)!)
+              : undefined,
+            plannedEnd: (service.assetId ? service.assetEnd : service.plannedEnd)
+              ? dayjs((service.assetId ? service.assetEnd : service.plannedEnd)!)
+              : undefined,
+            assetId: service.assetId ?? undefined,
             assigneeId: service.assigneeId ?? undefined,
             contractQuantity: service.contractQuantity ?? undefined,
             attributes: service.attributes,
@@ -122,6 +133,8 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
       plannedEnd: values.plannedEnd?.format('YYYY-MM-DD'),
       // Без права призначати — лишаємо поточного (сервер усе одно не змінить)
       assigneeId: canAssign ? values.assigneeId : (service?.assigneeId ?? undefined),
+      // Без права — поточна одиниця (сервер для замовника її не змінює)
+      assetId: canAssign ? values.assetId : (service?.assetId ?? undefined),
       contractQuantity: values.contractQuantity,
       attributes,
     }
@@ -256,16 +269,42 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
             <Input value={project.customerName ?? ''} disabled />
           </Form.Item>
         )}
+        {canAssign ? (
+          <Form.Item name="assetId" label={t('services.unit')} extra={t('services.unitHint')}>
+            <Select
+              allowClear
+              data-testid="service-unit"
+              loading={units.loading}
+              options={[
+                ...units.options(type.id),
+                // Поточна одиниця — навіть якщо її вже немає в списку (призначення закінчилось)
+                ...(service?.assetId && !units.options(type.id).some((u) => u.value === service.assetId)
+                  ? [{ value: service.assetId, label: service.assetCode ?? '' }]
+                  : []),
+              ]}
+              notFoundContent={t('services.noUnits')}
+            />
+          </Form.Item>
+        ) : (
+          service?.assetCode && (
+            <Form.Item label={t('services.unit')}>
+              <Input value={service.assetCode} disabled />
+            </Form.Item>
+          )
+        )}
         <Flex gap={12}>
           <Form.Item
             name="plannedStart"
             label={t('services.plannedStart')}
-            extra={service?.datesFromPlan ? t('services.datesFromPlan') : undefined}
+            rules={unitId ? [{ required: true, message: t('validation.required') }] : undefined}
+            extra={
+              unitId ? t('services.unitDates') : service?.datesFromPlan ? t('services.datesFromPlan') : undefined
+            }
           >
-            <DatePicker format="DD.MM.YYYY" disabled={!!service?.datesFromPlan} />
+            <DatePicker format="DD.MM.YYYY" disabled={(!unitId && !!service?.datesFromPlan && !service?.assetId) || (!canAssign && !!service?.assetId)} />
           </Form.Item>
           <Form.Item name="plannedEnd" label={t('services.plannedEnd')}>
-            <DatePicker format="DD.MM.YYYY" disabled={!!service?.datesFromPlan} />
+            <DatePicker format="DD.MM.YYYY" disabled={(!unitId && !!service?.datesFromPlan && !service?.assetId) || (!canAssign && !!service?.assetId)} />
           </Form.Item>
         </Flex>
         {canAssign ? (

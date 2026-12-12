@@ -1,8 +1,10 @@
-import { BookOutlined, DeleteOutlined, HolderOutlined, PlusOutlined } from '@ant-design/icons'
+import { BookOutlined, DeleteOutlined, HolderOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons'
 import { App, Button, Checkbox, Divider, Drawer, Flex, Form, Input, List, Popconfirm, Select, Space, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type AssetType, useAssetTypes, useDeleteAssetType, useReorderAssetTypes, useSaveAssetType } from '../../api/assets'
+import { useServiceTypes } from '../../api/services'
+import { ServiceTypesDrawer } from '../services/ServiceTypesDrawer'
 import { ApiError } from '../../api/client'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { FieldsEditor } from '../../components/FieldsEditor'
@@ -27,10 +29,14 @@ interface FormValues {
   statuses: StatusValues[]
   allowedChildTypes: string[]
   checklist: { key?: string; label: string; critical?: boolean; otherLabels?: Record<string, string> }[]
+  mainServiceTypeId?: string
+  extraServiceTypeIds: string[]
+  shiftReport: boolean
 }
 
 /**
- * Типи обладнання компанії: поля, статуси, основне чи допоміжне, що можна вкладати.
+ * Типи обладнання компанії: поля, статуси, робоча одиниця чи допоміжне, що можна вкладати. Робоча одиниця —
+ * типи послуг, які вона виконує (одна основна), і налаштування змін (рапорт, чек-лист). Тут же — типи послуг.
  * Змінювати типи може catalog.manage. Код типу після створення не змінюється.
  */
 export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -41,6 +47,8 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
   const remove = useDeleteAssetType()
   const reorder = useReorderAssetTypes()
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const [serviceTypesOpen, setServiceTypesOpen] = useState<'list' | 'new' | null>(null)
+  const serviceTypes = useServiceTypes(true)
   const [dragId, setDragId] = useState<string>()
 
   const typeList = types.data ?? []
@@ -81,6 +89,9 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
               otherLabels: c.label,
             })),
             fields: fieldsToForm(type.fields, lang),
+            mainServiceTypeId: type.services.find((x) => x.main)?.serviceTypeId,
+            extraServiceTypeIds: type.services.filter((x) => !x.main).map((x) => x.serviceTypeId),
+            shiftReport: type.shiftReport,
             statuses: type.statuses.map((s) => ({
               code: s.code,
               label: localized(s.label, lang),
@@ -93,6 +104,8 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
             fields: [],
             allowedChildTypes: [],
             checklist: [],
+            extraServiceTypeIds: [],
+            shiftReport: true,
             statuses: [{ code: 'active', label: t('assetTypes.defaultActive'), color: 'green' }],
           },
     )
@@ -100,6 +113,7 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
   }
 
   const onFinish = (values: FormValues) => {
+    const unit = values.category === 'primary'
     const body = {
       code: values.code,
       name: { ...(editing?.type?.name ?? {}), [lang]: values.name },
@@ -112,6 +126,15 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
         label: { ...(s.otherLabels ?? {}), [lang]: s.label },
         color: s.color,
       })),
+      services: unit
+        ? [
+            ...(values.mainServiceTypeId ? [{ serviceTypeId: values.mainServiceTypeId, main: true }] : []),
+            ...(values.extraServiceTypeIds ?? [])
+              .filter((id) => id !== values.mainServiceTypeId)
+              .map((id) => ({ serviceTypeId: id, main: false })),
+          ]
+        : [],
+      shiftReport: unit ? values.shiftReport : true,
     }
     save.mutate(
       { id: editing?.type?.id, body },
@@ -128,6 +151,11 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
   }
 
   const required = [{ required: true, message: t('validation.required') }]
+  const category = Form.useWatch('category', form) as FormValues['category'] | undefined
+  const mainService = Form.useWatch('mainServiceTypeId', form) as string | undefined
+  const serviceOptions = (serviceTypes.data ?? [])
+    .filter((x) => !x.archived || (editing?.type?.services ?? []).some((s) => s.serviceTypeId === x.id))
+    .map((x) => ({ value: x.id, label: localized(x.name, lang) }))
   const otherTypes = typeList.filter((type) => type.code !== editing?.type?.code)
 
   return (
@@ -156,6 +184,9 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
           <Flex justify="space-between" align="center" gap={8} wrap style={{ marginBottom: 12 }}>
             <Typography.Text type="secondary">{t('assetTypes.orderHint')}</Typography.Text>
             <Flex gap={8}>
+              <Button icon={<SettingOutlined />} onClick={() => setServiceTypesOpen('list')}>
+                {t('serviceTypes.title')}
+              </Button>
               <Button icon={<BookOutlined />} onClick={() => setLibraryOpen(true)}>
                 {t('assetTypes.fromLibrary')}
               </Button>
@@ -204,7 +235,11 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
                       </Tag>
                     </Flex>
                   }
-                  description={`${type.code} · ${t('assetTypes.fieldsCount', { count: type.fields.length })}`}
+                  description={[
+                    type.code,
+                    t('assetTypes.fieldsCount', { count: type.fields.length }),
+                    ...type.services.map((x) => (x.main ? `★ ${localized(x.name, lang)}` : localized(x.name, lang))),
+                  ].join(' · ')}
                 />
               </List.Item>
             )}
@@ -228,6 +263,33 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
               ]}
             />
           </Form.Item>
+          {category === 'primary' && (
+            <div data-testid="unit-services">
+              <Divider titlePlacement="start">{t('assetTypes.services')}</Divider>
+              <Typography.Paragraph type="secondary">{t('assetTypes.servicesHint')}</Typography.Paragraph>
+              <Flex gap={12} wrap align="end">
+                <Form.Item name="mainServiceTypeId" label={t('assetTypes.mainService')} rules={required} style={{ minWidth: 240, flex: 1 }}>
+                  <Select showSearch={{ optionFilterProp: 'label' }} options={serviceOptions} loading={serviceTypes.isPending} />
+                </Form.Item>
+                <Form.Item label=" ">
+                  <Button icon={<PlusOutlined />} onClick={() => setServiceTypesOpen('new')}>
+                    {t('serviceTypes.new')}
+                  </Button>
+                </Form.Item>
+              </Flex>
+              <Form.Item name="extraServiceTypeIds" label={t('assetTypes.extraServices')}>
+                <Select
+                  mode="multiple"
+                  showSearch={{ optionFilterProp: 'label' }}
+                  options={serviceOptions.filter((o) => o.value !== mainService)}
+                />
+              </Form.Item>
+              <Divider titlePlacement="start">{t('assetTypes.shifts')}</Divider>
+              <Form.Item name="shiftReport" valuePropName="checked" extra={t('assetTypes.shiftReportHint')}>
+                <Checkbox>{t('assetTypes.shiftReport')}</Checkbox>
+              </Form.Item>
+            </div>
+          )}
           <Form.Item name="allowedChildTypes" label={t('assetTypes.children')} extra={t('assetTypes.childrenHint')}>
             <Select
               mode="multiple"
@@ -297,6 +359,20 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
         </Form>
       )}
       <AssetTypeLibraryModal open={libraryOpen} onClose={() => setLibraryOpen(false)} />
+      <ServiceTypesDrawer
+        open={!!serviceTypesOpen}
+        startNew={serviceTypesOpen === 'new'}
+        onClose={() => setServiceTypesOpen(null)}
+        onSaved={
+          serviceTypesOpen === 'new'
+            ? (saved) => {
+                // Новий тип послуги: основна, якщо ще не обрано, інакше — додаткова
+                if (!form.getFieldValue('mainServiceTypeId')) form.setFieldValue('mainServiceTypeId', saved.id)
+                else form.setFieldValue('extraServiceTypeIds', [...(form.getFieldValue('extraServiceTypeIds') ?? []), saved.id])
+              }
+            : undefined
+        }
+      />
     </Drawer>
   )
 }

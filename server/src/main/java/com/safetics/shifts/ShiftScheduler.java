@@ -17,7 +17,7 @@ import com.safetics.core.tenancy.TenantContext;
 
 /**
  * Планувальник змін: раз на {@code safetics.scheduler.interval} (5 хв) для кожної активної компанії
- * створює зміни, що почались, і задачі «Бурова на проєкті». Вимикається
+ * створює зміни, що почались (з їхніми задачами). Вимикається
  * {@code safetics.scheduler.enabled=false} (у тестах прохід викликається напряму).
  */
 @Configuration

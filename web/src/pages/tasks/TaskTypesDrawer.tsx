@@ -294,7 +294,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
                         <Form.Item name={[item.name, 'trigger']} rules={required} label={t('taskTypes.trigger')}>
                           <Select
                             style={{ width: 170 }}
-                            options={(['created', 'status_category', 'shift_created'] as const).map((tr) => ({ value: tr, label: t(`taskTypes.triggers.${tr}`) }))}
+                            options={(['created', 'status_category'] as const).map((tr) => ({ value: tr, label: t(`taskTypes.triggers.${tr}`) }))}
                           />
                         </Form.Item>
                         {rule?.trigger === 'status_category' && (

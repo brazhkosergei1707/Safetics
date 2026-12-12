@@ -29,7 +29,7 @@ import { useAssets } from '../../api/assets'
 import { hasPermission, useSession } from '../../api/auth'
 import { ApiError } from '../../api/client'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
-import { type Project, useProjectEquipment } from '../../api/projects'
+import type { Project } from '../../api/projects'
 import { useProjectServices, useServiceTypes } from '../../api/services'
 import {
   CATEGORY_COLORS,
@@ -53,6 +53,7 @@ import { ShiftChecklistDrawer } from '../shifts/ShiftChecklistDrawer'
 import { ShiftReportDrawer } from '../shifts/ShiftReportDrawer'
 import { ServiceFormDrawer } from '../services/ServiceFormDrawer'
 import { useAssigneeOptions, useTaskRights } from './taskRights'
+import { useServiceUnits } from '../services/units'
 import { ItemsBlock } from '../items/ItemsBlock'
 
 interface FormValues {
@@ -121,16 +122,12 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
   const serviceTypes = useServiceTypes(true)
   const [serviceOpen, setServiceOpen] = useState(false)
   const assets = useAssets({}, open && type?.subjectKind === 'asset')
-  // Задача послуги на обладнанні — смуга календаря: основне обладнання проєкту
+  // Задача послуги на робочій одиниці — смуга календаря: лише одиниці, тип яких виконує тип послуги
   const serviceTask = type?.subjectKind === 'service'
-  const projectEquipment = useProjectEquipment(project.id, open && serviceTask)
-  const rigOptions = [
-    ...new Map(
-      (projectEquipment.data ?? [])
-        .filter((a) => a.category === 'primary')
-        .map((a) => [a.assetId, { value: a.assetId, label: [a.assetCode, a.assetName].filter(Boolean).join(' · ') }]),
-    ).values(),
-  ]
+  const units = useServiceUnits(project.id, open && serviceTask)
+  const taskServiceId = Form.useWatch('serviceId', form) as string | undefined
+  const taskServiceType = (services.data ?? []).find((s) => s.id === taskServiceId)?.typeId
+  const rigOptions = units.options(taskServiceType)
   const planAsset = Form.useWatch('assetId', form)
   const projectTasks = useProjectTasks(project.id, linking)
 
@@ -431,7 +428,7 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
                 allowClear
                 data-testid="task-plan-asset"
                 disabled={!!current && !fullEdit}
-                loading={projectEquipment.isPending}
+                loading={units.loading}
                 options={rigOptions}
               />
             </Form.Item>

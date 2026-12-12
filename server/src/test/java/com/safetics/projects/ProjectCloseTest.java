@@ -67,8 +67,6 @@ class ProjectCloseTest extends AbstractIntegrationTest {
         admin.post(path(first, "personnel-assignments"),
                 Map.of("personnelId", helper, "startDate", LocalDate.now().plusDays(5).toString()));
         admin.post(path(first, "equipment-assignments"), Map.of("assetId", rig, "startDate", past));
-        String rigTask = admin.get(path(first, "tasks")).list().stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
-                .filter(t -> "rig_on_project".equals(t.get("typeCode"))).findFirst().orElseThrow().get("id").toString();
 
         Response closed = admin.post("/api/v1/projects/" + first + "/close", Map.of());
         assertThat(closed.str("status")).isEqualTo("closed");
@@ -81,7 +79,6 @@ class ProjectCloseTest extends AbstractIntegrationTest {
         List<Map<?, ?>> equipment = admin.get(path(first, "equipment-assignments")).list().stream()
                 .<Map<?, ?>>map(a -> (Map<?, ?>) a).toList();
         assertThat(equipment.getFirst().get("endDate")).isEqualTo(lastDay);
-        assertThat(admin.get("/api/v1/tasks/" + rigTask).str("statusCategory")).isEqualTo("done");
 
         // У день закриття — уже на іншому проєкті
         String today = closed.str("endDate");

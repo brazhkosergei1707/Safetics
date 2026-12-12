@@ -207,7 +207,14 @@
           },
           "critical": false
         }
-      ]
+      ],
+      "services": [
+        {
+          "serviceType": "water_well",
+          "main": true
+        }
+      ],
+      "shiftReport": true
     },
     {
       "code": "car",
@@ -592,76 +599,6 @@
     }
   ],
   "taskTypes": [
-    {
-      "code": "rig_on_project",
-      "name": {
-        "en": "Rig on project",
-        "uk": "Бурова на проєкті",
-        "pt": "Sonda no projeto"
-      },
-      "statuses": [
-        {
-          "code": "new",
-          "label": {
-            "en": "New",
-            "uk": "Нова",
-            "pt": "Nova"
-          },
-          "category": "new",
-          "color": "default"
-        },
-        {
-          "code": "on_project",
-          "label": {
-            "en": "On project",
-            "uk": "На проєкті",
-            "pt": "No projeto"
-          },
-          "category": "active",
-          "color": "blue"
-        },
-        {
-          "code": "released",
-          "label": {
-            "en": "Released",
-            "uk": "Знята з проєкту",
-            "pt": "Liberada"
-          },
-          "category": "done",
-          "color": "green"
-        },
-        {
-          "code": "cancelled",
-          "label": {
-            "en": "Cancelled",
-            "uk": "Скасовано",
-            "pt": "Cancelada"
-          },
-          "category": "cancelled"
-        }
-      ],
-      "subjectKind": "asset",
-      "autoCreate": "primary_assignment",
-      "rules": [
-        {
-          "trigger": "shift_created",
-          "action": "create_subtask",
-          "taskType": "shift_checklist",
-          "title": "{type}: {asset} · {shift}",
-          "assignTo": "shift_lead",
-          "dueInDays": 1
-        },
-        {
-          "trigger": "shift_created",
-          "action": "create_subtask",
-          "taskType": "shift_report",
-          "title": "{type}: {asset} · {shift}",
-          "assignTo": "shift_lead",
-          "dueInDays": 1,
-          "blockedBy": 0
-        }
-      ]
-    },
     {
       "code": "shift_checklist",
       "name": {

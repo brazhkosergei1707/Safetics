@@ -270,7 +270,7 @@ public class TaskWorkflow {
         boolean serviceTask = "service".equals(type.subjectKind());
         UUID planAsset = serviceTask ? request.assetId() : null;
         if (planAsset != null) {
-            checkPlanAsset(project, planAsset, request.plannedStart(), request.plannedEnd());
+            checkPlanAsset(project, planAsset, request.serviceId(), request.plannedStart(), request.plannedEnd());
         } else if (!serviceTask && request.plannedStart() == null) {
             throw ApiException.validation("plannedStart", "required");
         }
@@ -358,7 +358,7 @@ public class TaskWorkflow {
         if (serviceTask && assetId != null && (!Objects.equals(assetId, existing.assetId())
                 || !Objects.equals(plannedStart, existing.plannedStart())
                 || !Objects.equals(request.plannedEnd(), existing.plannedEnd()))) {
-            checkPlanAsset(project, assetId, plannedStart, request.plannedEnd());
+            checkPlanAsset(project, assetId, existing.serviceId(), plannedStart, request.plannedEnd());
         }
         if (!Objects.equals(request.assigneeId(), existing.assigneeId())) {
             checkAssignee(project, request.assigneeId());
@@ -649,24 +649,43 @@ public class TaskWorkflow {
     // ---------------------------------------------------------------- задачі обладнання й зміни
 
     /**
-     * Задача про обладнання на проєкті («Бурова на проєкті»): від імені системи, одразу в першому
-     * статусі категорії «в роботі» (якщо є), виконавець — супервайзер проєкту.
+     * Задачі нової зміни за налаштуваннями типу робочої одиниці: «Чек-лист зміни» (якщо в типу є пункти
+     * чек-листа) і «Змінний рапорт» (якщо увімкнено); чек-лист блокує рапорт. Виконавець — відповідальний
+     * зміни, інакше супервайзер проєкту; план завершення — завтра. Від імені системи; типу задачі немає —
+     * задача не створюється.
      */
     @Transactional
-    public UUID createAssetTask(ProjectView project, TaskTypeView type, UUID assetId, String assetCode) {
-        return asSystem(() -> {
-            TaskStatusDefinition status = type.statuses().stream().filter(s -> "active".equals(s.category())).findFirst()
-                    .orElse(type.statuses().getFirst());
-            String title = localizedName(type.name()) + ": " + assetCode;
-            UUID id = insertTask(project.id(), type, status, title, null, roleHolder("supervisor", project), currentUserId(),
-                    null, assetId, null, projects.today(project), null, new LinkedHashMap<>());
-            if ("active".equals(status.category())) {
-                db.sql("update task set actual_start = now() where id = ?").param(id).update();
+    public void createShiftTasks(ProjectView project, UUID assetId, String assetCode, boolean checklist, boolean report,
+                                 ShiftContext shift) {
+        asSystem(() -> {
+            UUID assignee = shift.leadUserId() != null ? shift.leadUserId() : roleHolder("supervisor", project);
+            LocalDate due = projects.today(project).plusDays(1);
+            UUID checklistId = checklist ? shiftTask(project, "shift_checklist", assetId, assetCode, assignee, due, shift) : null;
+            UUID reportId = report ? shiftTask(project, "shift_report", assetId, assetCode, assignee, due, shift) : null;
+            if (checklistId != null && reportId != null) {
+                db.sql("insert into task_link (company_id, from_task, to_task, kind) values (?, ?, ?, 'blocks') on conflict do nothing")
+                        .params(TenantContext.requireCompanyId(), checklistId, reportId).update();
             }
-            history(id, "create", Map.of("type", type.code(), "title", title, "status", status.code(), "byAssignment", assetCode));
-            runRules(get(id), type, project, "created", null, 0);
-            return id;
+            return null;
         });
+    }
+
+    private UUID shiftTask(ProjectView project, String typeCode, UUID assetId, String assetCode, UUID assignee, LocalDate due,
+                           ShiftContext shift) {
+        Optional<TaskTypeView> found = types.findByCode(typeCode).filter(t -> !t.archived());
+        if (found.isEmpty()) {
+            return null;
+        }
+        TaskTypeView type = found.get();
+        String title = localizedName(type.name()) + ": " + assetCode + " · " + shift.label();
+        if (title.length() > 300) {
+            title = title.substring(0, 300);
+        }
+        UUID id = insertTask(project.id(), type, type.statuses().getFirst(), title, null, assignee, currentUserId(),
+                null, assetId, null, null, due, new LinkedHashMap<>(), shift.shiftId(), null);
+        history(id, "auto_create", Map.of("type", type.code(), "title", title, "byShift", shift.label()));
+        runRules(get(id), type, project, "created", null, 1, shift);
+        return id;
     }
 
     /**
@@ -729,19 +748,6 @@ public class TaskWorkflow {
             audit.record("task", id, "create", Map.of("projectId", project.id(), "byDocument", relatedTaskId == null ? "" : relatedTaskId));
             runRules(get(id), type, project, "created", null, 0);
             return Optional.of(id);
-        });
-    }
-
-    /** Нова зміна → правила shift_created задачі обладнання (змінний рапорт, далі — чек-лист). */
-    @Transactional
-    public void runShiftCreated(UUID taskId, ShiftContext shift) {
-        asSystem(() -> {
-            TaskView task = find(taskId).orElse(null);
-            if (task == null || CLOSED.contains(task.statusCategory())) {
-                return null;
-            }
-            runRules(task, types.get(task.typeId()), projects.get(task.projectId()), "shift_created", null, 0, shift);
-            return null;
         });
     }
 
@@ -952,7 +958,7 @@ public class TaskWorkflow {
      * Обладнання задачі послуги (календар): основне обладнання, призначене на проєкт на всі дні задачі
      * (одним призначенням); план. початок обов'язковий, дати в межах проєкту.
      */
-    private void checkPlanAsset(ProjectView project, UUID assetId, LocalDate start, LocalDate end) {
+    private void checkPlanAsset(ProjectView project, UUID assetId, UUID serviceId, LocalDate start, LocalDate end) {
         if (start == null) {
             throw ApiException.validation("plannedStart", "required");
         }
@@ -973,6 +979,41 @@ public class TaskWorkflow {
         if (!assigned) {
             throw ApiException.validation("assetId", "not_assigned");
         }
+        if (serviceId != null && !unitPerformsService(assetId, serviceId)) {
+            throw ApiException.validation("assetId", "service_not_supported");
+        }
+    }
+
+    /**
+     * Робоча одиниця для послуги (форма послуги): дати обов'язкові й у межах проєкту, одиниця призначена
+     * на проєкт на всі дні, її тип виконує тип послуги.
+     */
+    public void checkUnit(ProjectView project, UUID assetId, UUID serviceTypeId, LocalDate start, LocalDate end) {
+        checkPlanAsset(project, assetId, null, start, end);
+        boolean performs = asSystem(() -> db.sql("""
+                        select exists (
+                            select 1 from asset a
+                                     join asset_type_service ats on ats.asset_type_id = a.asset_type_id
+                            where a.id = ? and ats.service_type_id = ?)
+                        """)
+                .params(assetId, serviceTypeId).query(Boolean.class).single());
+        if (!performs) {
+            throw ApiException.validation("assetId", "service_not_supported");
+        }
+    }
+
+    /** Тип робочої одиниці виконує тип послуги (основна чи додаткова). */
+    public boolean unitPerformsService(UUID assetId, UUID serviceId) {
+        return asSystem(() -> db.sql("""
+                        select exists (
+                            select 1
+                            from asset a
+                                     join service s on s.id = ?
+                                     join asset_type_service ats on ats.asset_type_id = a.asset_type_id
+                                                                and ats.service_type_id = s.service_type_id
+                            where a.id = ?)
+                        """)
+                .params(serviceId, assetId).query(Boolean.class).single());
     }
 
     /**
@@ -1065,7 +1106,7 @@ public class TaskWorkflow {
      * Виконує правила типу для тригера: створює підзадачі, призначає їх за роллю на проєкті,
      * ставить строк і зв'язки «блокує». Працює від імені системи (права людини вже перевірено).
      */
-    /** Зміна, у контексті якої виконуються правила (shift_created і вкладені): підзадачі — задачі зміни. */
+    /** Зміна, у контексті якої створюються задачі зміни (і виконуються їхні правила): підзадачі — задачі зміни. */
     public record ShiftContext(UUID shiftId, UUID leadUserId, String label) {
     }
 

@@ -40,6 +40,7 @@ import com.safetics.services.ServiceDtos.ServiceProgress;
 import com.safetics.services.ServiceDtos.ServiceTypeView;
 import com.safetics.services.ServiceDtos.ServiceUpdateRequest;
 import com.safetics.services.ServiceDtos.ServiceView;
+import com.safetics.tasks.TaskDtos.TaskView;
 import com.safetics.tasks.TaskWorkflow;
 
 import tools.jackson.core.type.TypeReference;
@@ -77,6 +78,8 @@ public class ServiceWorkflow {
                    exists (select 1 from task pt where pt.service_id = s.id and pt.asset_id is not null
                                                   and pt.status_category <> 'cancelled') as dates_from_plan,
                    t.unit, s.contract_quantity, t.contract_quantity as type_contract_quantity,
+                   mt.asset_id as main_asset_id, ma.code as main_asset_code,
+                   mt.planned_start as main_start, mt.planned_end as main_end,
                    s.version, s.created_at
             from service s
                      join service_type t on t.id = s.service_type_id
@@ -84,6 +87,7 @@ public class ServiceWorkflow {
                      left join customer c on c.id = coalesce(s.customer_id, p.customer_id)
                      left join task mt on mt.id = s.main_task_id
                      left join app_user au on au.id = mt.assignee_id
+                     left join asset ma on ma.id = mt.asset_id
             """;
 
     /** Що може поточний користувач на цьому проєкті. */
@@ -178,6 +182,11 @@ public class ServiceWorkflow {
         checkDates(request.plannedStart(), request.plannedEnd());
         Map<String, Object> attributes = validAttributes(type, request.attributes());
         checkContract(request.contractQuantity());
+        // Робоча одиниця — лише для тих, хто веде роботу на проєкті (замовник не обирає)
+        UUID unit = actor.worksOnSite() ? request.assetId() : null;
+        if (unit != null) {
+            tasks.checkUnit(project, unit, type.id(), request.plannedStart(), request.plannedEnd());
+        }
 
         UUID id = db.sql("""
                         insert into service (company_id, project_id, service_type_id, code, name, customer_id, attributes,
@@ -196,6 +205,10 @@ public class ServiceWorkflow {
         UUID mainTask = tasks.createMainTask(project, type.taskTypeId(), id, request.code().trim(), assignee,
                 request.plannedStart(), request.plannedEnd());
         db.sql("update service set main_task_id = ? where id = ?").params(mainTask, id).update();
+        if (unit != null) {
+            tasks.planService(project, id, unit, request.plannedStart(),
+                    request.plannedEnd() != null ? request.plannedEnd() : request.plannedStart(), null);
+        }
         return get(id);
     }
 
@@ -212,8 +225,22 @@ public class ServiceWorkflow {
         UUID customerId = customer(project, request.customerId(), request.newCustomerName(),
                 ownCustomer(existing, project));
         checkDates(request.plannedStart(), request.plannedEnd());
-        // Послуга в календарі: дати — із задач з обладнанням, у послузі не змінюються
-        if (existing.datesFromPlan() && (!Objects.equals(request.plannedStart(), existing.plannedStart())
+        // Робоча одиниця головної задачі: з нею дати запиту — дати її смуги в календарі
+        UUID unit = actor.worksOnSite() ? request.assetId() : existing.assetId();
+        LocalDate unitEnd = request.plannedEnd() != null ? request.plannedEnd() : request.plannedStart();
+        boolean unitChanged = !Objects.equals(unit, existing.assetId());
+        if (unit != null && (unitChanged || !Objects.equals(request.plannedStart(), existing.assetStart())
+                || !Objects.equals(unitEnd, existing.assetEnd()))) {
+            tasks.checkUnit(project, unit, type.id(), request.plannedStart(), unitEnd);
+        }
+        // Замовник не переносить послугу в календарі одиниці
+        if (!actor.worksOnSite() && unit != null && (!Objects.equals(request.plannedStart(), existing.assetStart())
+                || !Objects.equals(unitEnd, existing.assetEnd()))) {
+            throw ApiException.validation("plannedStart", "from_plan");
+        }
+        // Послуга в календарі (інші смуги): дати — із задач з обладнанням, у послузі не змінюються
+        if (unit == null && existing.datesFromPlan() && existing.assetId() == null
+                && (!Objects.equals(request.plannedStart(), existing.plannedStart())
                 || !Objects.equals(request.plannedEnd(), existing.plannedEnd()))) {
             throw ApiException.validation("plannedStart", "from_plan");
         }
@@ -240,9 +267,20 @@ public class ServiceWorkflow {
             throw ApiException.conflict("stale_version");
         }
         UUID mainTask = mainTaskId(id);
+        if (mainTask != null && actor.worksOnSite()) {
+            if (unit != null && existing.assetId() == null) {
+                tasks.planService(project, id, unit, request.plannedStart(), unitEnd, null);
+            } else if (unit != null && (unitChanged || !Objects.equals(request.plannedStart(), existing.assetStart())
+                    || !Objects.equals(unitEnd, existing.assetEnd()))) {
+                TaskView main = tasks.get(mainTask);
+                tasks.movePlan(mainTask, unit, request.plannedStart(), unitEnd, main.description(), main.version());
+            } else if (unit == null && existing.assetId() != null) {
+                tasks.removeFromPlan(mainTask);
+            }
+        }
         if (mainTask != null) {
-            tasks.syncMainTask(mainTask, request.plannedStart(), request.plannedEnd(), actor.worksOnSite(),
-                    request.assigneeId());
+            tasks.syncMainTask(mainTask, request.plannedStart(), unit != null ? unitEnd : request.plannedEnd(),
+                    actor.worksOnSite(), request.assigneeId());
         }
         ServiceView saved = get(id);
         Map<String, Object> changes = changes(existing, saved);
@@ -553,6 +591,10 @@ public class ServiceWorkflow {
                         : Units.plain(Units.fromBase(rs.getString("unit"), rs.getBigDecimal("contract_quantity"))),
                 rs.getBigDecimal("type_contract_quantity") == null ? null
                         : Units.plain(Units.fromBase(rs.getString("unit"), rs.getBigDecimal("type_contract_quantity"))),
+                rs.getObject("main_asset_id", UUID.class),
+                rs.getString("main_asset_code"),
+                rs.getObject("main_asset_id") == null ? null : rs.getObject("main_start", LocalDate.class),
+                rs.getObject("main_asset_id") == null ? null : rs.getObject("main_end", LocalDate.class),
                 rs.getInt("version"),
                 rs.getObject("created_at", OffsetDateTime.class));
     }

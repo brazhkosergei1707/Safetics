@@ -137,7 +137,9 @@ public class TemplateService {
             if (types.findByCode(type.code()).isPresent()) {
                 skipped.add(type.code());
             } else {
-                types.create(type, key);
+                // Послуги — після типів послуг (посилаються на них за кодом)
+                types.create(new AssetTypeRequest(type.code(), type.name(), type.category(), type.fields(), type.statuses(),
+                        type.allowedChildTypes(), type.checklist(), null, type.shiftReport()), key);
                 installed.add(type.code());
             }
         }
@@ -164,6 +166,12 @@ public class TemplateService {
                 serviceTypes.create(new ServiceTypeRequest(serviceType.code(), serviceType.name(),
                         serviceType.fields() == null ? List.of() : serviceType.fields(), taskTypeId, serviceType.unit()), key);
                 installedServiceTypes.add(serviceType.code());
+            }
+        }
+        // Типи послуг робочих одиниць (лише для щойно встановлених типів)
+        for (AssetTypeRequest type : template.assetTypes()) {
+            if (installed.contains(type.code()) && type.services() != null && !type.services().isEmpty()) {
+                types.findByCode(type.code()).ifPresent(t -> types.saveServices(t.id(), t.category(), type.services()));
             }
         }
         // Довідники — до типів елементів (поле «довідник» посилається на код довідника)

@@ -7,13 +7,70 @@
   },
   "assetTypes": [
     {
+      "code": "installer_team",
+      "name": {
+        "en": "Installation crew",
+        "uk": "Монтажна бригада",
+        "pt": "Equipe de montagem"
+      },
+      "category": "primary",
+      "fields": [],
+      "statuses": [
+        {
+          "code": "active",
+          "label": {
+            "en": "Active",
+            "uk": "У роботі",
+            "pt": "Em operação"
+          },
+          "color": "green"
+        },
+        {
+          "code": "idle",
+          "label": {
+            "en": "Idle",
+            "uk": "Простоює",
+            "pt": "Parado"
+          },
+          "color": "default"
+        },
+        {
+          "code": "maintenance",
+          "label": {
+            "en": "Maintenance",
+            "uk": "На ремонті",
+            "pt": "Em manutenção"
+          },
+          "color": "orange"
+        },
+        {
+          "code": "not_admitted",
+          "label": {
+            "en": "Not admitted",
+            "uk": "Не допущено",
+            "pt": "Não liberado"
+          },
+          "color": "red"
+        }
+      ],
+      "allowedChildTypes": [],
+      "checklist": [],
+      "services": [
+        {
+          "serviceType": "furniture_order",
+          "main": true
+        }
+      ],
+      "shiftReport": true
+    },
+    {
       "code": "machine",
       "name": {
         "en": "Machine",
         "uk": "Верстат",
         "pt": "Máquina"
       },
-      "category": "primary",
+      "category": "auxiliary",
       "fields": [
         {
           "key": "model",

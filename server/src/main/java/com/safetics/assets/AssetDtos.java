@@ -19,7 +19,12 @@ public final class AssetDtos {
 
     // ---------------------------------------------------------------- типи
 
-    /** category: primary — основне (виконує послуги, напр. бурова), auxiliary — допоміжне (авто, табір). */
+    /**
+     * category: primary — робоча одиниця (виконує послуги, має зміни, бригади й рапорти: бурова, команда,
+     * монтажна бригада), auxiliary — допоміжне обладнання (авто, табір). services — типи послуг, які виконує
+     * робоча одиниця (одна основна). shiftReport — на кожну зміну створюється «Змінний рапорт»; «Чек-лист
+     * зміни» — якщо в типу є пункти чек-листа.
+     */
     public record AssetTypeView(
             @NotNull UUID id,
             @NotNull String code,
@@ -30,7 +35,21 @@ public final class AssetDtos {
             @NotNull List<String> allowedChildTypes,
             @NotNull List<ChecklistItem> checklist,
             String templateKey,
-            @NotNull boolean archived) {
+            @NotNull boolean archived,
+            @NotNull List<AssetTypeServiceView> services,
+            @NotNull boolean shiftReport) {
+    }
+
+    /** Тип послуги, який виконує робоча одиниця. */
+    public record AssetTypeServiceView(
+            @NotNull UUID serviceTypeId,
+            @NotNull String code,
+            @NotNull Map<String, String> name,
+            @NotNull boolean main) {
+    }
+
+    /** serviceTypeId або serviceType (код — для шаблонів). */
+    public record AssetTypeServiceRequest(UUID serviceTypeId, String serviceType, @NotNull boolean main) {
     }
 
     /** Пункт чек-листа зміни: critical — непройдений пункт дає «Сервіс» з критичністю high і алерт менеджеру. */
@@ -48,7 +67,15 @@ public final class AssetDtos {
             @NotNull @Valid List<FieldDefinition> fields,
             @NotNull @Valid List<StatusDefinition> statuses,
             List<String> allowedChildTypes,
-            @Valid List<ChecklistItem> checklist) {
+            @Valid List<ChecklistItem> checklist,
+            @Valid List<AssetTypeServiceRequest> services,
+            Boolean shiftReport) {
+
+        /** Без послуг і налаштувань змін (бібліотека, старі виклики): послуги не змінюються. */
+        public AssetTypeRequest(String code, Map<String, String> name, String category, List<FieldDefinition> fields,
+                                List<StatusDefinition> statuses, List<String> allowedChildTypes, List<ChecklistItem> checklist) {
+            this(code, name, category, fields, statuses, allowedChildTypes, checklist, null, null);
+        }
     }
 
     public record InstallTemplateRequest(@NotBlank String templateKey) {

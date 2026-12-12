@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { hasPermission, useSession } from '../../api/auth'
 import { type Project, shiftsSummary, useProjects } from '../../api/projects'
-import { ServiceTypesDrawer } from '../services/ServiceTypesDrawer'
 import { ItemTypesDrawer } from '../items/ItemTypesDrawer'
 import { ReportCatalogsDrawer } from '../shifts/ReportCatalogsDrawer'
 import { TaskTypesDrawer } from '../tasks/TaskTypesDrawer'
@@ -18,7 +17,6 @@ export function ProjectsPage() {
   const [status, setStatus] = useState<string>('active')
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
-  const [typesOpen, setTypesOpen] = useState(false)
   const [taskTypesOpen, setTaskTypesOpen] = useState(false)
   const [catalogsOpen, setCatalogsOpen] = useState(false)
   const [itemTypesOpen, setItemTypesOpen] = useState(false)
@@ -33,9 +31,6 @@ export function ProjectsPage() {
         <Flex gap={8}>
           {hasPermission(session, 'catalog.manage') && (
             <>
-              <Button icon={<SettingOutlined />} onClick={() => setTypesOpen(true)}>
-                {t('serviceTypes.title')}
-              </Button>
               <Button icon={<SettingOutlined />} onClick={() => setTaskTypesOpen(true)}>
                 {t('taskTypes.title')}
               </Button>
@@ -111,7 +106,6 @@ export function ProjectsPage() {
       />
 
       <ProjectCreateDrawer open={creating} onClose={() => setCreating(false)} />
-      <ServiceTypesDrawer open={typesOpen} onClose={() => setTypesOpen(false)} />
       <TaskTypesDrawer open={taskTypesOpen} onClose={() => setTaskTypesOpen(false)} />
       <ReportCatalogsDrawer open={catalogsOpen} onClose={() => setCatalogsOpen(false)} />
       <ItemTypesDrawer open={itemTypesOpen} onClose={() => setItemTypesOpen(false)} />

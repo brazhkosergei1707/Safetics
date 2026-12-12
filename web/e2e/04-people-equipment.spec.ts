@@ -37,7 +37,7 @@ test('4.1–4.2 менеджер додає виконавців і дає вх�
   await page.context().close()
 })
 
-test('4.3–4.4 призначення людей і обладнання на проєкт; задача «Бурова на проєкті»', async ({ browser }) => {
+test('4.3–4.4 призначення людей і обладнання (робочої одиниці) на проєкт', async ({ browser }) => {
   const s = state()
   const page = await as(browser, 'manager')
   await openProject(page, s.projectCode)
@@ -62,8 +62,9 @@ test('4.3–4.4 призначення людей і обладнання на �
   }
   await expect(row(page, s.rig)).toContainText(t('assets.primary'))
 
+  // Задачі «Бурова на проєкті» більше немає: задачі змін створює зміна
   await tab(page, t('projects.tabs.tasks'))
-  await expect(page.getByText(/Бурова на проєкті/).first()).toBeVisible()
+  await expect(page.getByText(/Бурова на проєкті/)).toHaveCount(0)
   await page.context().close()
 })
 
@@ -115,4 +116,51 @@ test('4.10 коди операцій проєкту: новий проєкт п�
   await expect(row(view, /^DRL/)).toBeVisible()
   await expect(view.getByRole('button', { name: button(t('projectCodes.addAll')) })).toHaveCount(0)
   await supervisor.context().close()
+})
+
+test('4.15 робоча одиниця: основна послуга в типі, послуга з одиницею — смуга в календарі', async ({ browser }) => {
+  const s = state()
+  // Тип «Бурова установка» виконує основну послугу «Буріння свердловини»
+  const admin = await as(browser, 'admin')
+  await admin.goto('/assets')
+  await admin.getByRole('button', { name: t('assetTypes.title') }).click()
+  const types = dialog(admin)
+  await row(types, 'Бурова установка').getByRole('button', { name: t('common.edit') }).click()
+  await expect(types.getByTestId('unit-services')).toContainText('Буріння свердловини')
+  await admin.context().close()
+
+  const page = await as(browser, 'manager')
+  await openProject(page, s.projectCode)
+  await tab(page, t('projects.tabs.services'))
+  const code = `BH-${s.run}-U`
+  await page.getByRole('button', { name: /Нова послуга/ }).click()
+  const form = dialog(page)
+  await form.getByLabel(label(t('services.code'))).fill(code)
+  await form.getByLabel(label('Проєктна глибина')).fill('300')
+  await choose(page, form.getByTestId('service-unit'), s.rig)
+  // З одиницею дати обов'язкові
+  await form.getByRole('button', { name: t('common.save') }).click()
+  await expect(form.getByText(t('validation.required')).first()).toBeVisible()
+  const start = new Date()
+  start.setDate(start.getDate() + 10)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 1)
+  await pickDate(form.getByLabel(label(t('services.plannedStart'))), start)
+  await pickDate(form.getByLabel(label(t('services.plannedEnd'))), end)
+  await submitAndClose(form, t('common.save'))
+  await expect(row(page, code)).toContainText(s.rig)
+
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const projects = (await (await page.request.get('/api/v1/projects')).json()) as { id: string; code: string }[]
+  const projectId = projects.find((p) => p.code === s.projectCode)!.id
+  const services = (await (await page.request.get(`/api/v1/projects/${projectId}/services`)).json()) as { id: string; code: string }[]
+  const serviceId = services.find((x) => x.code === code)!.id
+  try {
+    const plan = await (await page.request.get(`/api/v1/projects/${projectId}/plan?from=${iso(start)}&to=${iso(end)}`)).json()
+    expect((plan.items as { serviceCode: string; assetCode: string }[]).some((i) => i.serviceCode === code && i.assetCode === s.rig)).toBeTruthy()
+  } finally {
+    // Послуга не потрібна іншим розділам: скасувати (смуга зникає з календаря)
+    expect((await page.request.post(`/api/v1/services/${serviceId}/cancel`, { data: { reason: 'e2e 4.15' } })).ok()).toBeTruthy()
+    await page.context().close()
+  }
 })

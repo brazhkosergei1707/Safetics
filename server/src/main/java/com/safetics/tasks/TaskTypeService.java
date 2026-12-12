@@ -46,9 +46,9 @@ public class TaskTypeService {
     private static final TypeReference<List<TaskRule>> RULES = new TypeReference<>() {
     };
 
-    static final Set<String> TRIGGERS = Set.of("created", "status_category", "shift_created");
+    static final Set<String> TRIGGERS = Set.of("created", "status_category");
     static final Set<String> ASSIGN_TO = Set.of("supervisor", "storekeeper", "parent_assignee", "author", "shift_lead", "none");
-    static final Set<String> AUTO_CREATE = Set.of("none", "primary_assignment");
+    static final Set<String> AUTO_CREATE = Set.of("none");
 
     private static final String SELECT = """
             select id, code, name, statuses, fields, closing_fields, subject_kind, sync_service, children_block_close,
@@ -255,8 +255,6 @@ public class TaskTypeService {
         validateRules(rules(request.rules()), errors);
         if (!AUTO_CREATE.contains(autoCreate(request))) {
             errors.put("autoCreate", "invalid_option");
-        } else if ("primary_assignment".equals(autoCreate(request)) && !"asset".equals(request.subjectKind())) {
-            errors.put("autoCreate", "requires_asset_subject");
         }
         AssetTypeService.validateFields(fields(request.fields()), errors, "fields");
         AssetTypeService.validateFields(fields(request.closingFields()), errors, "closingFields");
@@ -314,12 +312,6 @@ public class TaskTypeService {
 
     private static String autoCreate(TaskTypeRequest request) {
         return request.autoCreate() == null || request.autoCreate().isBlank() ? "none" : request.autoCreate();
-    }
-
-    /** Тип задачі «Бурова на проєкті» (створюється при призначенні основного обладнання), якщо є. */
-    public Optional<TaskTypeView> forPrimaryAssignment() {
-        return db.sql(SELECT + " where auto_create = 'primary_assignment' and archived_at is null order by created_at limit 1")
-                .query(this::map).optional();
     }
 
     private static String subject(TaskTypeRequest request) {

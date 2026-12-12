@@ -33,14 +33,13 @@ public final class TaskDtos {
 
     /**
      * Правило автоматизації. trigger: created — при створенні задачі, status_category — при переході
-     * в категорію category, shift_created — при створенні зміни обладнання задачі (задача «Бурова на
-     * проєкті»). Дія create_subtask: підзадача типу taskType (код), назва — шаблон з {type}, {title},
+     * в категорію category. Дія create_subtask: підзадача типу taskType (код), назва — шаблон з {type}, {title},
      * {number}, {service}, {asset}, {shift} (порожньо — «{type}: {service або title}»), виконавець за
-     * роллю assignTo (shift_lead — бурильник зміни, інакше супервайзер), план завершення через
+     * роллю assignTo (shift_lead — відповідальний зміни задачі, інакше супервайзер), план завершення через
      * dueInDays днів, blockedBy — номер правила (від 0) з тим самим тригером, підзадача якого блокує цю.
      */
     public record TaskRule(
-            @NotBlank @Schema(allowableValues = {"created", "status_category", "shift_created"}) String trigger,
+            @NotBlank @Schema(allowableValues = {"created", "status_category"}) String trigger,
             @Schema(allowableValues = {"active", "review", "done", "cancelled"}) String category,
             @Schema(allowableValues = {"create_subtask"}) String action,
             @NotBlank String taskType,
@@ -53,8 +52,8 @@ public final class TaskDtos {
     /**
      * subjectKind — предмет задачі (none / service / asset). syncService — задача керує статусом
      * послуги. childrenBlockClose — не закривати, поки є незавершені підзадачі. closingFields —
-     * форма закриття. autoCreate: primary_assignment — задача створюється на кожне призначення
-     * основного обладнання на проєкт («Бурова на проєкті»; предмет — обладнання). requiresApproval —
+     * форма закриття. autoCreate — завжди none (задачу «Бурова на проєкті» прибрано 2026-12-12: задачі змін
+     * створює зміна за налаштуваннями типу робочої одиниці). requiresApproval —
      * нові задачі типу за замовчуванням потребують підтвердження (тип має статус категорії review).
      */
     public record TaskTypeView(
@@ -68,7 +67,7 @@ public final class TaskDtos {
             @NotNull boolean syncService,
             @NotNull boolean childrenBlockClose,
             @NotNull List<TaskRule> rules,
-            @NotNull @Schema(allowableValues = {"none", "primary_assignment"}) String autoCreate,
+            @NotNull @Schema(allowableValues = {"none"}) String autoCreate,
             @NotNull boolean requiresApproval,
             String templateKey,
             @NotNull boolean archived) {
@@ -84,7 +83,7 @@ public final class TaskDtos {
             Boolean syncService,
             Boolean childrenBlockClose,
             @Valid List<TaskRule> rules,
-            @Schema(allowableValues = {"none", "primary_assignment"}) String autoCreate,
+            @Schema(allowableValues = {"none"}) String autoCreate,
             Boolean requiresApproval) {
     }
 

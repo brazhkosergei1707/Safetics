@@ -334,6 +334,8 @@ public class EquipmentPlanService {
                     .query(Boolean.class).single());
             if (!assigned) {
                 errors.put("assetId", "not_assigned");
+            } else if (status.isPresent() && !tasks.unitPerformsService(request.assetId(), request.serviceId())) {
+                errors.put("assetId", "service_not_supported");
             }
         }
         if (!errors.isEmpty()) {

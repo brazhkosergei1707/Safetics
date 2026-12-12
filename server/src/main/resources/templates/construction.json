@@ -104,7 +104,14 @@
           "color": "red"
         }
       ],
-      "allowedChildTypes": []
+      "allowedChildTypes": [],
+      "services": [
+        {
+          "serviceType": "work_site",
+          "main": true
+        }
+      ],
+      "shiftReport": true
     },
     {
       "code": "crane",
@@ -206,7 +213,14 @@
           "color": "red"
         }
       ],
-      "allowedChildTypes": []
+      "allowedChildTypes": [],
+      "services": [
+        {
+          "serviceType": "work_site",
+          "main": true
+        }
+      ],
+      "shiftReport": true
     },
     {
       "code": "concrete_mixer",

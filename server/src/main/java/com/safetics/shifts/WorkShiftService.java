@@ -51,8 +51,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Зміна створюється планувальником у момент свого початку (за графіком і часовим поясом проєкту)
  * для кожного основного обладнання на проєкті, або вручну. Бригада заповнюється з попередньої зміни
- * цього обладнання з тим самим кодом — лише ті, хто в цей день призначений на проєкт. Створення
- * зміни запускає правила shift_created задачі «Бурова на проєкті» (змінний рапорт → бурильник зміни).
+ * цього обладнання з тим самим кодом — лише ті, хто в цей день призначений на проєкт. Нова зміна
+ * створює свої задачі за налаштуваннями типу робочої одиниці: «Чек-лист зміни» (якщо є пункти) і
+ * «Змінний рапорт» на відповідального зміни.
  *
  * <p>Бригаду змінюють менеджер (project.manage) і супервайзер проєкту.
  */
@@ -85,17 +86,15 @@ public class WorkShiftService {
     private final JsonMapper json;
     private final ProjectService projects;
     private final ProjectRoles roles;
-    private final RigTaskService rigTasks;
     private final TaskWorkflow tasks;
     private final AuditService audit;
 
     public WorkShiftService(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
-                            RigTaskService rigTasks, TaskWorkflow tasks, AuditService audit) {
+                            TaskWorkflow tasks, AuditService audit) {
         this.db = db;
         this.json = json;
         this.projects = projects;
         this.roles = roles;
-        this.rigTasks = rigTasks;
         this.tasks = tasks;
         this.audit = audit;
     }
@@ -354,14 +353,25 @@ public class WorkShiftService {
         audit.record("work_shift", id, "create", Map.of("projectId", project.id(), "date", date.toString(),
                 "shift", shift.code(), "source", source));
         String label = date.format(LABEL_DATE) + " " + shift.name();
-        rigTasks.taskFor(project.id(), assetId, date)
-                .ifPresent(taskId -> tasks.runShiftCreated(taskId, new ShiftContext(id, leadUser(id), label)));
+        // Задачі зміни — за налаштуваннями типу робочої одиниці
+        record Settings(String code, boolean checklist, boolean report) {
+        }
+        Settings settings = db.sql("""
+                        select a.code, jsonb_array_length(at.checklist) > 0 as checklist, at.shift_report
+                        from asset a join asset_type at on at.id = a.asset_type_id
+                        where a.id = ?
+                        """)
+                .param(assetId)
+                .query((rs, n) -> new Settings(rs.getString("code"), rs.getBoolean("checklist"), rs.getBoolean("shift_report")))
+                .single();
+        tasks.createShiftTasks(project, assetId, settings.code(), settings.checklist(), settings.report(),
+                new ShiftContext(id, leadUser(id), label));
         return id;
     }
 
     /**
      * Один прохід планувальника для поточної компанії (контекст компанії вже встановлено):
-     * задачі «Бурова на проєкті» для призначень, що почались / закінчились, і зміни, що йдуть зараз.
+     * зміни, що йдуть зараз.
      * Повертає кількість нових змін.
      */
     @Transactional
@@ -374,21 +384,6 @@ public class WorkShiftService {
         int created = 0;
         for (ActiveProject p : active) {
             LocalDate today = LocalDate.ofInstant(now, p.zone());
-            for (UUID assignment : db.sql("""
-                            select id from equipment_assignment
-                            where project_id = ? and exclusive and task_id is null
-                              and start_date <= ? and (end_date is null or end_date >= ?)
-                            """)
-                    .params(p.id(), today, today).query(UUID.class).list()) {
-                rigTasks.ensureFor(assignment);
-            }
-            for (UUID assignment : db.sql("""
-                            select ea.id from equipment_assignment ea join task t on t.id = ea.task_id
-                            where ea.project_id = ? and ea.end_date < ? and t.status_category in ('new', 'active', 'review')
-                            """)
-                    .params(p.id(), today).query(UUID.class).list()) {
-                rigTasks.syncFor(assignment);
-            }
             ProjectView project = null;
             // Зміна через північ належить даті свого початку — тому і вчора
             for (LocalDate date : List.of(today.minusDays(1), today)) {
