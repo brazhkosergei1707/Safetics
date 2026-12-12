@@ -30,8 +30,8 @@ test('12.1–12.3 зразок керна в рапорті: довідник п
   // Довідник з ієрархією: категорія → порода
   await modal.getByLabel(label('Порода')).click()
   const tree = page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').last()
-  await tree.locator('.ant-select-tree-switcher').first().click()
-  await tree.getByTitle('Граніт').click()
+  // Дерево розгорнуте одразу: обираємо породу без кліку по категорії
+  await tree.getByRole('treeitem', { name: 'Граніт', exact: true }).click()
   await modal.getByRole('button', { name: t('common.save') }).click()
   await expect(section.getByRole('row')).toHaveCount(2)
   await expect(timeRow(report, 0).getByTestId('row-items-0')).toHaveText(t('items.inRow', { count: 1 }))
