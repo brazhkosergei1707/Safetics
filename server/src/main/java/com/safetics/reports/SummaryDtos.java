@@ -41,6 +41,28 @@ public final class SummaryDtos {
             @NotNull BigDecimal quantity) {
     }
 
+    /** Обсяг послуги в одиниці звітів (типу послуги), час рядків з обсягом і продуктивність (обсяг / год). */
+    public record ServiceVolume(
+            @NotNull UUID serviceId,
+            @NotNull String serviceCode,
+            String unit,
+            @NotNull BigDecimal quantity,
+            @NotNull long minutes,
+            BigDecimal productivity) {
+    }
+
+    /**
+     * Розбивка обсягу за кодом операції й полями рядка (текстові поля: типорозмір, вид робіт…), в одиниці
+     * коду. Для інтервалу — метри за типорозміром; діапазони глибини — у depthBands.
+     */
+    public record VolumeBreakdown(
+            @NotNull String activityCode,
+            @NotNull @Schema(allowableValues = {"interval", "quantity"}) String kind,
+            @NotNull String unit,
+            @NotNull Map<String, String> fields,
+            @NotNull BigDecimal quantity) {
+    }
+
     public record ItemQuantity(
             @NotNull UUID itemId,
             @NotNull String code,
@@ -73,7 +95,9 @@ public final class SummaryDtos {
             @NotNull List<DepthBand> depthBands,
             @NotNull List<UnitQuantity> quantities,
             @NotNull long completedServices,
-            @NotNull List<ItemQuantity> consumables) {
+            @NotNull List<ItemQuantity> consumables,
+            @NotNull List<ServiceVolume> volumes,
+            @NotNull List<VolumeBreakdown> breakdown) {
     }
 
     public record SummaryView(

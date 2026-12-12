@@ -2,6 +2,7 @@ package com.safetics.reports;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
+import com.safetics.assets.AssetTypeService;
+import com.safetics.assets.FieldDefinition;
 import com.safetics.core.audit.AuditService;
 import com.safetics.core.tenancy.TenantContext;
 import com.safetics.core.web.ApiException;
@@ -29,11 +32,23 @@ import tools.jackson.databind.json.JsonMapper;
 public class ActivityCodeService {
 
     static final Set<String> CATEGORIES = Set.of("productive", "contractor_npt", "client_standby", "other");
+    static final Set<String> VOLUME_KINDS = Set.of("none", "interval", "quantity", "items");
+
+    /** Поля рядка інтервального коду за замовчуванням (буріння): типорозмір і керн. */
+    public static final List<FieldDefinition> DRILLING_FIELDS = List.of(
+            new FieldDefinition("coreSize", Map.of("en", "Core size", "uk", "Типорозмір", "pt", "Diâmetro"), "string",
+                    null, null, null, null, null),
+            new FieldDefinition("coreLength", Map.of("en", "Core length", "uk", "Керн", "pt", "Testemunho"), "number",
+                    "m", null, BigDecimal.ZERO, null, null));
+
+    private static final TypeReference<List<FieldDefinition>> FIELDS = new TypeReference<>() {
+    };
 
     private static final TypeReference<Map<String, String>> NAME = new TypeReference<>() {
     };
     private static final String SELECT =
-            "select id, code, name, category, billable, drilling, sort_order, template_key, archived_at from activity_code";
+            "select id, code, name, category, billable, volume_kind, unit, line_fields, sort_order, template_key, archived_at"
+                    + " from activity_code";
 
     private final JdbcClient db;
     private final JsonMapper json;
@@ -96,17 +111,22 @@ public class ActivityCodeService {
     }
 
     public ActivityCodeView create(ActivityCodeRequest request, String templateKey) {
-        validate(request);
+        String kind = volumeKind(request, "none");
+        String unit = unit(kind, request.unit());
+        List<FieldDefinition> fields = request.lineFields() != null ? request.lineFields()
+                : "interval".equals(kind) ? DRILLING_FIELDS : List.of();
+        validate(request, kind, unit, fields);
         if (findByCode(request.code()).isPresent()) {
             throw ApiException.validation("code", "duplicate");
         }
         UUID id = db.sql("""
-                        insert into activity_code (company_id, code, name, category, billable, drilling, sort_order, template_key)
-                        values (?, ?, cast(? as jsonb), ?, ?, ?, ?, ?)
+                        insert into activity_code (company_id, code, name, category, billable, volume_kind, unit, line_fields,
+                                                   sort_order, template_key)
+                        values (?, ?, cast(? as jsonb), ?, ?, ?, ?, cast(? as jsonb), ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()),
-                        request.category(), billable(request), Boolean.TRUE.equals(request.drilling()),
+                        request.category(), billable(request), kind, unit, json.writeValueAsString(fields),
                         request.sortOrder() == null ? 0 : request.sortOrder(),
                         templateKey)
                 .query(UUID.class).single();
@@ -119,15 +139,27 @@ public class ActivityCodeService {
         if (!existing.code().equals(request.code())) {
             throw ApiException.validation("code", "immutable");
         }
-        validate(request);
+        String kind = volumeKind(request, existing.volumeKind());
+        String unit = unit(kind, request.unit() != null || !kind.equals(existing.volumeKind()) ? request.unit() : existing.unit());
+        List<FieldDefinition> fields = request.lineFields() != null ? request.lineFields()
+                : kind.equals(existing.volumeKind()) ? existing.lineFields()
+                : "interval".equals(kind) ? DRILLING_FIELDS : List.of();
+        validate(request, kind, unit, fields);
+        // Код у рапортах: вид обсягу й розмірність не змінюються (збережені обсяги — у базовій одиниці)
+        boolean changesMeaning = !kind.equals(existing.volumeKind())
+                || (unit != null && existing.unit() != null && !Units.sameDimension(unit, existing.unit()));
+        if (changesMeaning && db.sql("select exists (select 1 from shift_report_time where activity_code_id = ?)")
+                .param(id).query(Boolean.class).single()) {
+            throw ApiException.validation("volumeKind", "in_use");
+        }
         db.sql("""
-                        update activity_code set name = cast(? as jsonb), category = ?, billable = ?, drilling = ?, sort_order = ?,
-                                                 updated_at = now()
+                        update activity_code set name = cast(? as jsonb), category = ?, billable = ?, volume_kind = ?, unit = ?,
+                                                 line_fields = cast(? as jsonb), sort_order = ?, updated_at = now()
                         where id = ?
                         """)
-                .params(json.writeValueAsString(request.name()), request.category(), billable(request),
-                        request.drilling() == null ? existing.drilling() : request.drilling(),
-                        request.sortOrder() == null ? existing.sortOrder() : request.sortOrder(), id)
+                .params(json.writeValueAsString(request.name()), request.category(), billable(request), kind, unit,
+                        json.writeValueAsString(fields), request.sortOrder() == null ? existing.sortOrder() : request.sortOrder(),
+                        id)
                 .update();
         audit.record("activity_code", id, "update", Map.of("code", request.code()));
         return get(id);
@@ -153,8 +185,40 @@ public class ActivityCodeService {
         return request.billable() != null ? request.billable() : defaultBillable(request.category());
     }
 
-    private static void validate(ActivityCodeRequest request) {
+    /** Вид обсягу із запиту: volumeKind, або drilling = true → interval (старий формат), або поточний. */
+    private static String volumeKind(ActivityCodeRequest request, String current) {
+        if (request.volumeKind() != null && !request.volumeKind().isBlank()) {
+            return request.volumeKind();
+        }
+        if (request.drilling() != null) {
+            return request.drilling() ? "interval" : ("interval".equals(current) ? "none" : current);
+        }
+        return current;
+    }
+
+    /** Інтервал — завжди метри; без обсягу — без одиниці. */
+    private static String unit(String kind, String unit) {
+        if ("none".equals(kind)) {
+            return null;
+        }
+        if ("interval".equals(kind)) {
+            return "m";
+        }
+        return unit == null || unit.isBlank() ? null : unit;
+    }
+
+    private static void validate(ActivityCodeRequest request, String kind, String unit, List<FieldDefinition> fields) {
         Map<String, String> errors = new LinkedHashMap<>();
+        if (!VOLUME_KINDS.contains(kind)) {
+            errors.put("volumeKind", "invalid_option");
+        } else if (!"none".equals(kind)) {
+            if (unit == null) {
+                errors.put("unit", "required");
+            } else if (!Units.CODE_UNITS.contains(unit)) {
+                errors.put("unit", "invalid_option");
+            }
+        }
+        AssetTypeService.validateFields(fields, errors, "lineFields");
         if (!request.code().matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,29}")) {
             errors.put("code", "invalid_format");
         }
@@ -176,7 +240,10 @@ public class ActivityCodeService {
                 json.readValue(rs.getString("name"), NAME),
                 rs.getString("category"),
                 rs.getBoolean("billable"),
-                rs.getBoolean("drilling"),
+                "interval".equals(rs.getString("volume_kind")),
+                rs.getString("volume_kind"),
+                rs.getString("unit"),
+                json.readValue(rs.getString("line_fields"), FIELDS),
                 rs.getInt("sort_order"),
                 rs.getString("template_key"),
                 rs.getObject("archived_at") != null);

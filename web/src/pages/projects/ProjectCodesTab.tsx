@@ -13,6 +13,7 @@ import {
   useRemoveProjectCode,
 } from '../../api/reportCatalogs'
 import { localized } from '../../i18n/localized'
+import { unitLabel } from '../shifts/volume'
 
 const CATEGORY_COLORS: Record<ActivityCode['category'], string> = {
   productive: 'green',
@@ -97,9 +98,10 @@ export function ProjectCodesTab({ project }: { project: Project }) {
             render: (_, c) => (c.billable ? <Tag color="green">{t('reportCatalogs.billable')}</Tag> : '—'),
           },
           {
-            title: t('reportCatalogs.drilling'),
-            key: 'drilling',
-            render: (_, c) => (c.drilling ? '✓' : ''),
+            title: t('reportCatalogs.volumeKind'),
+            key: 'volumeKind',
+            render: (_, c) =>
+              c.volumeKind === 'none' ? '' : `${t(`reportCatalogs.volumeKinds.${c.volumeKind}`)}, ${unitLabel(t, c.unit)}`,
           },
           ...(canManage
             ? [

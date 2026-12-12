@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, test } from '@playwright/test'
+import { type APIRequestContext, type Browser, expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
 import { PEOPLE, state } from './support/state.ts'
 import {
@@ -14,7 +14,7 @@ import {
   timeRow,
   typeDate,
 } from './support/shifts.ts'
-import { as, button, choose, dialog, expectMessage, label, openProject, submitAndClose, tab } from './support/ui.ts'
+import { as, button, choose, dialog, expectMessage, label, openProject, row, submitAndClose, tab } from './support/ui.ts'
 
 // Розділ 6 регресійного плану: змінний рапорт з інтервалами буріння в журналі часу.
 // День 3 — повний рапорт у вебі, 4 — без чек-листа, 5 — у вебі із заповненням з попередньої зміни,
@@ -253,6 +253,97 @@ test('6.18 календар: факт з рапортів, план свердл
   await expect(page.getByRole('tooltip')).toContainText(s.hole2)
   await page.context().close()
 })
+
+test('6.24 код виду «кількість, м²»: довідник, рядок рапорту, обсяг послуги в гектарах', async ({ browser }) => {
+  const s = state()
+  // Довідник: новий код з видом обсягу «Кількість» в м²
+  const admin = await as(browser, 'admin')
+  await admin.goto('/projects')
+  await admin.getByRole('button', { name: button(t('reportCatalogs.button')) }).click()
+  const catalogs = dialog(admin)
+  await catalogs.getByRole('button', { name: button(t('reportCatalogs.newCode')) }).click()
+  await catalogs.getByLabel(label(t('projects.code'))).fill('CLR')
+  await catalogs.getByLabel(label(t('projects.name'))).fill('Очищення ділянки')
+  await choose(admin, catalogs.getByLabel(label(t('reportCatalogs.volumeKind'))), t('reportCatalogs.volumeKinds.quantity'))
+  await choose(admin, catalogs.getByLabel(label(t('reportCatalogs.volumeUnit'))), t('volume.units.m2'))
+  await catalogs.getByRole('button', { name: t('common.save') }).click()
+  await expectMessage(admin, t('common.saved'))
+  await expect(row(catalogs, 'Очищення ділянки')).toContainText(`${t('reportCatalogs.volumeKinds.quantity')}, ${t('volume.units.m2')}`)
+
+  // Дані через API: код у проєкт, тип послуги в гектарах з договором 2 га, послуга, зміна сьогодні
+  const request = admin.request
+  const projects = (await (await request.get('/api/v1/projects')).json()) as { id: string; code: string }[]
+  const projectId = projects.find((p) => p.code === s.projectCode)!.id
+  const codes = (await (await request.get('/api/v1/activity-codes')).json()) as { id: string; code: string }[]
+  const clr = codes.find((c) => c.code === 'CLR')!.id
+  expect((await request.post(`/api/v1/projects/${projectId}/activity-codes`, { data: { codeIds: [clr] } })).ok()).toBeTruthy()
+  const type = await request.post('/api/v1/service-types', {
+    data: { code: 'area_clearing', name: { uk: 'Очищення ділянки' }, fields: [], unit: 'ha', contractQuantity: 2 },
+  })
+  expect(type.status(), await type.text()).toBe(201)
+  const service = await request.post(`/api/v1/projects/${projectId}/services`, {
+    data: { typeId: (await type.json()).id, code: `AREA-${s.run}`, attributes: {} },
+  })
+  expect(service.status(), await service.text()).toBe(201)
+  const serviceId = (await service.json()).id
+  const typeId = (await type.json()).id
+  // Зміна поточного місяця: не впливає на місячний звіт і зведення минулого місяця (розділи 8–9)
+  const today = new Date()
+  const assets = (await (await request.get(`/api/v1/assets?q=${encodeURIComponent(s.rig)}`)).json()) as {
+    items: { id: string; code: string }[]
+  }
+  const rigId = assets.items.find((a) => a.code === s.rig)!.id
+  const board = await (await request.get(`/api/v1/projects/${projectId}/shift-board?from=${iso(today)}&to=${iso(today)}`)).json()
+  if (!(board.shifts as { shiftCode: string; assetCode: string }[]).some((x) => x.shiftCode === 'day' && x.assetCode === s.rig)) {
+    const created = await request.post(`/api/v1/projects/${projectId}/shifts`, {
+      data: { assetId: rigId, date: iso(today), shiftCode: 'day' },
+    })
+    expect(created.status(), await created.text()).toBe(201)
+  }
+
+  // Тип послуги — в архів навіть після падіння: далі в проєктах лише типи шаблону (кнопка «Нова послуга: …» у розділі 10)
+  try {
+    await checkClearingReport(browser, today, projectId, serviceId)
+  } finally {
+    expect((await request.post(`/api/v1/service-types/${typeId}/archive`)).ok()).toBeTruthy()
+    await admin.context().close()
+  }
+})
+
+/** Рапорт: рядок з кодом CLR — послуга підставляється, кількість у м², підсумок і прогрес — у гектарах. */
+async function checkClearingReport(browser: Browser, today: Date, projectId: string, serviceId: string) {
+  const s = state()
+  const page = await as(browser, 'manager')
+  await openBoard(page, today)
+  await shiftCell(page, today).click()
+  // Шухляда зміни: кнопка «Змінний рапорт» відкриває рапорт
+  await dialog(page).getByRole('button', { name: t('reports.open') }).click()
+  const report = dialog(page)
+  const line = timeRow(report, 0)
+  // Зміна 07:00–19:00: один рядок на всю зміну
+  await fillTimeRow(page, line, { to: '19:00', code: 'CLR' })
+  await expect(rowTask(line)).toContainText(`AREA-${s.run}`)
+  await line.getByPlaceholder(t('volume.quantity')).fill('17000')
+  await report.getByRole('button', { name: t('reports.saveDraft') }).click()
+  await expectMessage(page, t('common.saved'))
+  await expect(report.getByTestId('volume-totals')).toContainText(`1,7 ${t('volume.units.ha')}`)
+
+  // Прогрес послуги: 1,7 з 2 га — 85 %
+  const progress = await (await page.request.get(`/api/v1/services/${serviceId}/progress`)).json()
+  expect(progress.unit).toBe('ha')
+  expect(Number(progress.done)).toBe(1.7)
+  expect(Number(progress.percent)).toBe(85)
+  // Зведений звіт (з чернетками): обсяг послуги в гектарах
+  const summary = await (
+    await page.request.get(`/api/v1/reports/summary?projectId=${projectId}&from=${iso(today)}&to=${iso(today)}&period=month&depthStep=100&includeDrafts=true`)
+  ).json()
+  const volume = (summary.total.volumes as { serviceCode: string; unit: string; quantity: number }[]).find(
+    (v) => v.serviceCode === `AREA-${s.run}`,
+  )!
+  expect(volume.unit).toBe('ha')
+  expect(Number(volume.quantity)).toBe(1.7)
+  await page.context().close()
+}
 
 // ---------------------------------------------------------------- API-допоміжні (дані, не перевірки інтерфейсу)
 

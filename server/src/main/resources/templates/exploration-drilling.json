@@ -1047,7 +1047,8 @@
   "activityCodes": [
     {
       "code": "DRL",
-      "drilling": true,
+      "volumeKind": "interval",
+      "unit": "m",
       "name": {
         "en": "Drilling",
         "uk": "Буріння",

@@ -23,7 +23,9 @@ import com.safetics.reports.SummaryDtos.CategoryMinutes;
 import com.safetics.reports.SummaryDtos.CodeMinutes;
 import com.safetics.reports.SummaryDtos.DepthBand;
 import com.safetics.reports.SummaryDtos.ItemQuantity;
+import com.safetics.reports.SummaryDtos.ServiceVolume;
 import com.safetics.reports.SummaryDtos.SummaryRow;
+import com.safetics.reports.SummaryDtos.VolumeBreakdown;
 import com.safetics.reports.SummaryDtos.SummaryView;
 import com.safetics.reports.SummaryDtos.UnitQuantity;
 
@@ -45,6 +47,23 @@ public class SummaryService {
     private static final List<String> CATEGORIES = List.of("productive", "contractor_npt", "client_standby", "other");
     private static final TypeReference<Map<String, String>> NAME = new TypeReference<>() {
     };
+    private static final TypeReference<Map<String, Object>> VALUES = new TypeReference<>() {
+    };
+
+    /** Обсяг послуги в базовій одиниці (unit — одиниця звіту). */
+    private static final class Volume {
+        final UUID serviceId;
+        final String code;
+        final String unit;
+        BigDecimal base = BigDecimal.ZERO;
+        long minutes;
+
+        Volume(UUID serviceId, String code, String unit) {
+            this.serviceId = serviceId;
+            this.code = code;
+            this.unit = unit;
+        }
+    }
 
     /** Накопичувач для рядка обладнання × період. */
     private static final class Acc {
@@ -66,6 +85,8 @@ public class SummaryService {
         final Map<String, BigDecimal> quantities = new LinkedHashMap<>();
         long completed;
         final Map<UUID, ItemQuantity> items = new LinkedHashMap<>();
+        final Map<String, Volume> volumes = new LinkedHashMap<>();
+        final Map<String, VolumeBreakdown> breakdown = new LinkedHashMap<>();
 
         Acc(UUID assetId, LocalDate start) {
             this.assetId = assetId;
@@ -174,11 +195,11 @@ public class SummaryService {
 
         // Інтервали: метри, керн, діапазони глибини
         query("""
-                select s.asset_id, %s as bucket, i.depth_from, i.depth_to, i.core_length
+                select s.asset_id, %s as bucket, i.depth_from, i.depth_to, (i.fields ->> 'coreLength')::numeric as core_length
                 from work_shift s
                          join shift_report r on r.shift_id = s.id
-                         join shift_report_interval i on i.report_id = r.id
-                where %s and r.status in %s
+                         join shift_report_volume i on i.report_id = r.id
+                where %s and r.status in %s and i.kind = 'interval'
                 """.formatted(bucket(period, "s.shift_date"), where, statuses), projectId, assetId, from, to)
                 .query((rs, n) -> {
                     Acc acc = acc(rows, rs.getObject("asset_id", UUID.class), rs.getObject("bucket", LocalDate.class));
@@ -193,20 +214,61 @@ public class SummaryService {
                     return null;
                 }).list();
 
-        // Обсяги за одиницями
+        // Обсяги за одиницями (окрема секція «Обсяги» — в одиниці типу послуги)
         query("""
-                select s.asset_id, %s as bucket, coalesce(st.unit, '') as unit, sum(q.quantity) as quantity
+                select s.asset_id, %s as bucket, q.service_id, sv.code, st.unit, sum(q.quantity) as quantity
                 from work_shift s
                          join shift_report r on r.shift_id = s.id
                          join shift_report_quantity q on q.report_id = r.id
                          join service sv on sv.id = q.service_id
                          join service_type st on st.id = sv.service_type_id
                 where %s and r.status in %s
-                group by 1, 2, 3
+                group by 1, 2, 3, 4, 5
                 """.formatted(bucket(period, "s.shift_date"), where, statuses), projectId, assetId, from, to)
                 .query((rs, n) -> {
-                    acc(rows, rs.getObject("asset_id", UUID.class), rs.getObject("bucket", LocalDate.class))
-                            .quantities.merge(rs.getString("unit"), rs.getBigDecimal("quantity"), BigDecimal::add);
+                    Acc acc = acc(rows, rs.getObject("asset_id", UUID.class), rs.getObject("bucket", LocalDate.class));
+                    String unit = rs.getString("unit");
+                    BigDecimal quantity = rs.getBigDecimal("quantity");
+                    acc.quantities.merge(unit == null ? "" : unit, quantity, BigDecimal::add);
+                    Volume volume = volume(acc, rs.getObject("service_id", UUID.class), rs.getString("code"), unit);
+                    volume.base = volume.base.add(Units.toBase(unit, quantity));
+                    return null;
+                }).list();
+
+        // Обсяги рядків журналу: в одиниці типу послуги за послугою, розбивка за кодом і полями рядка
+        query("""
+                select s.asset_id, %s as bucket, v.service_id, sv.code as service_code, st.unit as service_unit,
+                       coalesce(ac.unit, 'm') as code_unit, coalesce(ac.code, '') as activity_code, v.kind, v.fields,
+                       v.quantity, coalesce(t.end_minute - t.start_minute, 0) as minutes
+                from work_shift s
+                         join shift_report r on r.shift_id = s.id
+                         join shift_report_volume v on v.report_id = r.id
+                         join service sv on sv.id = v.service_id
+                         join service_type st on st.id = sv.service_type_id
+                         left join shift_report_time t on t.id = v.time_id
+                         left join activity_code ac on ac.id = t.activity_code_id
+                where %s and r.status in %s
+                """.formatted(bucket(period, "s.shift_date"), where, statuses), projectId, assetId, from, to)
+                .query((rs, n) -> {
+                    Acc acc = acc(rows, rs.getObject("asset_id", UUID.class), rs.getObject("bucket", LocalDate.class));
+                    String codeUnit = rs.getString("code_unit");
+                    String unit = Units.reportUnit(rs.getString("service_unit"), codeUnit);
+                    BigDecimal base = rs.getBigDecimal("quantity");
+                    String kind = rs.getString("kind");
+                    Volume volume = volume(acc, rs.getObject("service_id", UUID.class), rs.getString("service_code"), unit);
+                    volume.base = volume.base.add(base);
+                    volume.minutes += rs.getLong("minutes");
+                    if ("quantity".equals(kind)) {
+                        acc.quantities.merge(unit, Units.fromBase(unit, base), BigDecimal::add);
+                    }
+                    Map<String, String> fields = new TreeMap<>();
+                    json.readValue(rs.getString("fields"), VALUES).forEach((key, value) -> {
+                        if (value instanceof String || value instanceof Boolean) {
+                            fields.put(key, value.toString());
+                        }
+                    });
+                    String code = rs.getString("activity_code");
+                    addBreakdown(acc.breakdown, new VolumeBreakdown(code, kind, codeUnit, fields, Units.fromBase(codeUnit, base)));
                     return null;
                 }).list();
 
@@ -234,7 +296,7 @@ public class SummaryService {
                 select s.asset_id, i.service_id
                 from work_shift s
                          join shift_report r on r.shift_id = s.id
-                         join shift_report_interval i on i.report_id = r.id
+                         join shift_report_volume i on i.report_id = r.id
                 where r.status in %1$s
                 union
                 select s.asset_id, tk.service_id
@@ -293,6 +355,15 @@ public class SummaryService {
         acc.items.clear();
         acc.codes.values().removeIf(c -> !c.billable());
         acc.categories.clear();
+    }
+
+    private static Volume volume(Acc acc, UUID serviceId, String code, String unit) {
+        return acc.volumes.computeIfAbsent(serviceId + "|" + unit, k -> new Volume(serviceId, code, unit));
+    }
+
+    private static void addBreakdown(Map<String, VolumeBreakdown> breakdown, VolumeBreakdown line) {
+        breakdown.merge(line.activityCode() + "|" + line.unit() + "|" + line.fields(), line,
+                (a, b) -> new VolumeBreakdown(a.activityCode(), a.kind(), a.unit(), a.fields(), a.quantity().add(b.quantity())));
     }
 
     private static boolean hasAuthority(String code) {
@@ -357,6 +428,12 @@ public class SummaryService {
         acc.bands.forEach((k, v) -> total.bands.merge(k, v, BigDecimal::add));
         acc.quantities.forEach((k, v) -> total.quantities.merge(k, v, BigDecimal::add));
         total.completed += acc.completed;
+        acc.volumes.forEach((k, v) -> {
+            Volume target = total.volumes.computeIfAbsent(k, key -> new Volume(v.serviceId, v.code, v.unit));
+            target.base = target.base.add(v.base);
+            target.minutes += v.minutes;
+        });
+        acc.breakdown.values().forEach(line -> addBreakdown(total.breakdown, line));
         acc.items.forEach((k, v) -> {
             ItemQuantity current = total.items.get(k);
             total.items.put(k, new ItemQuantity(v.itemId(), v.code(), v.name(), v.unit(),
@@ -385,6 +462,13 @@ public class SummaryService {
                 a.billable, a.nonBillable, categories, new ArrayList<>(a.codes.values()),
                 a.meters.setScale(2, RoundingMode.HALF_UP), a.core.setScale(2, RoundingMode.HALF_UP), recovery, bands,
                 a.quantities.entrySet().stream().map(e -> new UnitQuantity(e.getKey(), e.getValue())).toList(),
-                a.completed, new ArrayList<>(a.items.values()));
+                a.completed, new ArrayList<>(a.items.values()),
+                a.volumes.values().stream().map(v -> {
+                    BigDecimal quantity = Units.fromBase(v.unit, v.base);
+                    return new ServiceVolume(v.serviceId, v.code, v.unit, Units.plain(quantity), v.minutes,
+                            VolumeService.productivity(quantity, v.minutes));
+                }).toList(),
+                a.breakdown.values().stream().map(b -> new VolumeBreakdown(b.activityCode(), b.kind(), b.unit(), b.fields(),
+                        Units.plain(b.quantity()))).toList());
     }
 }

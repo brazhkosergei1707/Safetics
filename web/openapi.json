@@ -5208,6 +5208,37 @@
         }
       }
     },
+    "/api/v1/services/{id}/progress": {
+      "get": {
+        "tags": [
+          "services"
+        ],
+        "operationId": "progress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceProgress"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/role-names": {
       "get": {
         "tags": [
@@ -6772,6 +6803,10 @@
           },
           "comment": {
             "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {}
           }
         },
         "required": [
@@ -6885,12 +6920,33 @@
           },
           "interval": {
             "$ref": "#/components/schemas/DrillIntervalRequest"
+          },
+          "volume": {
+            "$ref": "#/components/schemas/VolumeRequest"
           }
         },
         "required": [
           "activityCodeId",
           "endMinute",
           "startMinute"
+        ]
+      },
+      "VolumeRequest": {
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "number"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity"
         ]
       },
       "CodeTotal": {
@@ -7192,6 +7248,9 @@
           },
           "serviceCode": {
             "type": "string"
+          },
+          "serviceUnit": {
+            "type": "string"
           }
         },
         "required": [
@@ -7226,6 +7285,12 @@
           },
           "recovery": {
             "type": "number"
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VolumeTotal"
+            }
           }
         },
         "required": [
@@ -7233,7 +7298,8 @@
           "byCode",
           "coreLength",
           "meters",
-          "nonBillableMinutes"
+          "nonBillableMinutes",
+          "volumes"
         ]
       },
       "ShiftReportView": {
@@ -7439,6 +7505,18 @@
           "drilling": {
             "type": "boolean"
           },
+          "volumeKind": {
+            "type": "string",
+            "enum": [
+              "none",
+              "interval",
+              "quantity",
+              "items"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
           "taskId": {
             "type": "string",
             "format": "uuid"
@@ -7455,6 +7533,9 @@
           },
           "interval": {
             "$ref": "#/components/schemas/IntervalView"
+          },
+          "volume": {
+            "$ref": "#/components/schemas/VolumeView"
           }
         },
         "required": [
@@ -7465,7 +7546,79 @@
           "category",
           "drilling",
           "endMinute",
-          "startMinute"
+          "startMinute",
+          "volumeKind"
+        ]
+      },
+      "VolumeTotal": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceCode": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "productivity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "minutes",
+          "quantity",
+          "serviceCode",
+          "serviceId"
+        ]
+      },
+      "VolumeView": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceCode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "serviceQuantity": {
+            "type": "number"
+          },
+          "serviceUnit": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields",
+          "quantity",
+          "serviceCode",
+          "serviceId",
+          "serviceQuantity",
+          "serviceUnit",
+          "unit"
         ]
       },
       "CrewEntry": {
@@ -7710,6 +7863,9 @@
             "type": "string",
             "format": "uuid"
           },
+          "contractQuantity": {
+            "type": "number"
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -7809,6 +7965,15 @@
           "datesFromPlan": {
             "type": "boolean"
           },
+          "unit": {
+            "type": "string"
+          },
+          "contractQuantity": {
+            "type": "number"
+          },
+          "typeContractQuantity": {
+            "type": "number"
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -7860,11 +8025,17 @@
             "enum": [
               "m",
               "m2",
+              "ha",
+              "l",
               "m3",
+              "gal",
               "pcs",
               "order",
               "h"
             ]
+          },
+          "contractQuantity": {
+            "type": "number"
           }
         },
         "required": [
@@ -7904,11 +8075,17 @@
             "enum": [
               "m",
               "m2",
+              "ha",
+              "l",
               "m3",
+              "gal",
               "pcs",
               "order",
               "h"
             ]
+          },
+          "contractQuantity": {
+            "type": "number"
           },
           "templateKey": {
             "type": "string"
@@ -9172,6 +9349,33 @@
           },
           "drilling": {
             "type": "boolean"
+          },
+          "volumeKind": {
+            "type": "string",
+            "enum": [
+              "none",
+              "interval",
+              "quantity",
+              "items"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "m",
+              "m2",
+              "ha",
+              "l",
+              "m3",
+              "gal",
+              "pcs"
+            ]
+          },
+          "lineFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldDefinition"
+            }
           }
         },
         "required": [
@@ -9211,6 +9415,33 @@
           "drilling": {
             "type": "boolean"
           },
+          "volumeKind": {
+            "type": "string",
+            "enum": [
+              "none",
+              "interval",
+              "quantity",
+              "items"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "m",
+              "m2",
+              "ha",
+              "l",
+              "m3",
+              "gal",
+              "pcs"
+            ]
+          },
+          "lineFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldDefinition"
+            }
+          },
           "sortOrder": {
             "type": "integer",
             "format": "int32"
@@ -9229,8 +9460,10 @@
           "code",
           "drilling",
           "id",
+          "lineFields",
           "name",
-          "sortOrder"
+          "sortOrder",
+          "volumeKind"
         ]
       },
       "AddUserRequest": {
@@ -9952,6 +10185,13 @@
           },
           "quantity": {
             "type": "number"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "productivity": {
+            "type": "number"
           }
         },
         "required": [
@@ -10204,6 +10444,9 @@
           "assigneeId": {
             "type": "string",
             "format": "uuid"
+          },
+          "contractQuantity": {
+            "type": "number"
           }
         },
         "required": [
@@ -10955,6 +11198,52 @@
           "id"
         ]
       },
+      "ServiceProgress": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "done": {
+            "type": "number"
+          },
+          "contract": {
+            "type": "number"
+          },
+          "remaining": {
+            "type": "number"
+          },
+          "percent": {
+            "type": "number"
+          },
+          "overContract": {
+            "type": "boolean"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "productivity": {
+            "type": "number"
+          },
+          "reachedDepth": {
+            "type": "number"
+          },
+          "drilledMeters": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "done",
+          "minutes",
+          "overContract",
+          "serviceId"
+        ]
+      },
       "RoleNameView": {
         "type": "object",
         "properties": {
@@ -11132,6 +11421,37 @@
           "unit"
         ]
       },
+      "ServiceVolume": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceCode": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "productivity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "minutes",
+          "quantity",
+          "serviceCode",
+          "serviceId"
+        ]
+      },
       "SummaryRow": {
         "type": "object",
         "properties": {
@@ -11219,10 +11539,23 @@
             "items": {
               "$ref": "#/components/schemas/ItemQuantity"
             }
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceVolume"
+            }
+          },
+          "breakdown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VolumeBreakdown"
+            }
           }
         },
         "required": [
           "billableMinutes",
+          "breakdown",
           "byCode",
           "categories",
           "completedServices",
@@ -11235,7 +11568,8 @@
           "reportsDraft",
           "reportsMissing",
           "reportsSubmitted",
-          "shifts"
+          "shifts",
+          "volumes"
         ]
       },
       "SummaryView": {
@@ -11295,6 +11629,40 @@
           }
         },
         "required": [
+          "quantity",
+          "unit"
+        ]
+      },
+      "VolumeBreakdown": {
+        "type": "object",
+        "properties": {
+          "activityCode": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "interval",
+              "quantity"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "activityCode",
+          "fields",
+          "kind",
           "quantity",
           "unit"
         ]

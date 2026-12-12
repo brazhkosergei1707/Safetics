@@ -4,8 +4,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+
+import com.safetics.assets.FieldDefinition;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -17,8 +20,12 @@ public final class ReportCatalogDtos {
 
     /**
      * category: productive — продуктивний час, contractor_npt — непродуктивний з вини підрядника,
-     * client_standby — простій з вини замовника, other — інше. billable — оплачуваний. drilling — «Буріння»:
-     * рядок журналу з цим кодом має задачу свердловини й інтервал (глибина від / до, керн).
+     * client_standby — простій з вини замовника, other — інше. billable — оплачуваний.
+     * volumeKind — вид обсягу рядка: none — без обсягу, interval — інтервал глибини (буріння: задача
+     * свердловини, від / до, усі правила буріння), quantity — кількість в одиниці unit, items — з реєстру
+     * елементів (поки лише в довіднику). unit — одиниця введення (m, m2, ha, l, m3, gal, pcs).
+     * lineFields — поля рядка (типорозмір, керн…), перевіряються як поля обладнання.
+     * drilling = volumeKind interval (сумісність).
      */
     public record ActivityCodeView(
             @NotNull UUID id,
@@ -27,14 +34,19 @@ public final class ReportCatalogDtos {
             @NotNull @Schema(allowableValues = {"productive", "contractor_npt", "client_standby", "other"}) String category,
             @NotNull boolean billable,
             @NotNull boolean drilling,
+            @NotNull @Schema(allowableValues = {"none", "interval", "quantity", "items"}) String volumeKind,
+            @Schema(allowableValues = {"m", "m2", "ha", "l", "m3", "gal", "pcs"}) String unit,
+            @NotNull List<FieldDefinition> lineFields,
             @NotNull int sortOrder,
             String templateKey,
             @NotNull boolean archived) {
     }
 
     /**
-     * billable порожній — за категорією (продуктивний і простій замовника — так); drilling порожній — ні.
-     * code після створення не змінюється.
+     * billable порожній — за категорією (продуктивний і простій замовника — так). volumeKind порожній — none
+     * (або interval, якщо drilling = true — старий формат); unit для interval — m. lineFields порожні для
+     * нового інтервального коду — «Типорозмір» і «Керн»; при зміні порожні — без змін.
+     * code після створення не змінюється; вид обсягу й розмірність коду, що вже є в рапортах, — теж.
      */
     public record ActivityCodeRequest(
             @NotBlank String code,
@@ -42,7 +54,10 @@ public final class ReportCatalogDtos {
             @NotBlank @Schema(allowableValues = {"productive", "contractor_npt", "client_standby", "other"}) String category,
             Boolean billable,
             Integer sortOrder,
-            Boolean drilling) {
+            Boolean drilling,
+            @Schema(allowableValues = {"none", "interval", "quantity", "items"}) String volumeKind,
+            @Schema(allowableValues = {"m", "m2", "ha", "l", "m3", "gal", "pcs"}) String unit,
+            @Valid List<FieldDefinition> lineFields) {
     }
 
     /** serialTracked — облік за серійним номером (коронки, розширювачі). */

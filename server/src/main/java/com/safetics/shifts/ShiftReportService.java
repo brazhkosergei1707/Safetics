@@ -23,6 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.safetics.alerts.AlertService;
+import com.safetics.assets.AttributeValidator;
+import com.safetics.assets.FieldDefinition;
 import com.safetics.core.audit.AuditService;
 import com.safetics.monthly.MonthCloses;
 import com.safetics.core.tenancy.TenantContext;
@@ -30,6 +32,9 @@ import com.safetics.core.web.ApiException;
 import com.safetics.projects.ProjectDtos.ProjectView;
 import com.safetics.projects.ProjectRoles;
 import com.safetics.projects.ProjectService;
+import com.safetics.reports.Units;
+import com.safetics.reports.VolumeService;
+import com.safetics.services.ServiceDtos.ServiceProgress;
 import com.safetics.shifts.ShiftDtos.WorkShiftView;
 import com.safetics.shifts.ShiftReportDtos.CodeTotal;
 import com.safetics.shifts.ShiftReportDtos.ConsumableRequest;
@@ -52,6 +57,9 @@ import com.safetics.shifts.ShiftReportDtos.ShiftReportRequest;
 import com.safetics.shifts.ShiftReportDtos.ShiftReportView;
 import com.safetics.shifts.ShiftReportDtos.TimeEntryRequest;
 import com.safetics.shifts.ShiftReportDtos.TimeEntryView;
+import com.safetics.shifts.ShiftReportDtos.VolumeRequest;
+import com.safetics.shifts.ShiftReportDtos.VolumeTotal;
+import com.safetics.shifts.ShiftReportDtos.VolumeView;
 import com.safetics.tasks.TaskDtos.TaskView;
 import com.safetics.tasks.TaskWorkflow;
 
@@ -74,6 +82,32 @@ public class ShiftReportService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final TypeReference<Map<String, String>> NAME = new TypeReference<>() {
     };
+    private static final TypeReference<Map<String, Object>> VALUES = new TypeReference<>() {
+    };
+    private static final TypeReference<List<FieldDefinition>> FIELDS = new TypeReference<>() {
+    };
+    /** Поля інтервалу, що мають окремі властивості в запиті й IntervalView. */
+    private static final Set<String> INTERVAL_KEYS = Set.of("coreSize", "coreLength");
+
+    /** Код операції для рядка: вид обсягу, одиниця, поля рядка. */
+    private record CodeMeta(String code, String name, String category, boolean billable, String kind, String unit,
+                            List<FieldDefinition> fields, boolean archived) {
+        boolean interval() {
+            return "interval".equals(kind);
+        }
+
+        boolean quantity() {
+            return "quantity".equals(kind);
+        }
+    }
+
+    /** Задача рядка: послуга й одиниця її типу. */
+    private record TaskService(UUID serviceId, String unit) {
+    }
+
+    /** Рядок обсягу: інтервал (для інтервального коду й старих інтервалів) і обсяг. */
+    private record VolumeRow(UUID timeId, IntervalView interval, VolumeView volume) {
+    }
 
     /** Статуси, у яких рапорт редагує підрядник (повернутий і виправлений замовником — теж). */
     static final Set<String> EDITABLE = Set.of("draft", "returned", "corrected");
@@ -103,10 +137,12 @@ public class ShiftReportService {
     private final AuditService audit;
     private final AlertService alerts;
     private final MonthCloses months;
+    private final VolumeService volumes;
 
     public ShiftReportService(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
                               WorkShiftService shifts, TaskWorkflow tasks, AuditService audit, AlertService alerts,
-                              MonthCloses months) {
+                              MonthCloses months, VolumeService volumes) {
+        this.volumes = volumes;
         this.db = db;
         this.json = json;
         this.projects = projects;
@@ -136,6 +172,9 @@ public class ShiftReportService {
 
         List<ReportIssue> errors = timeErrors(times, shift.durationMinutes());
         List<ReportIssue> warnings = warnings(intervals, times, meters, lastDepth);
+        if (reportId != null) {
+            warnings.addAll(overContract(times));
+        }
         UUID reportTask = reportTaskId(shiftId).orElse(null);
         String status = report.map(ReportRow::status).orElse("new");
         // Закритий місяць (звіт затверджено) — рапорт лише для читання
@@ -150,7 +189,7 @@ public class ShiftReportService {
         UUID correctionId = report.map(ReportRow::correctionId).orElse(null);
         return new ShiftReportView(shiftId, reportId, status, shift.date(), shift.startsAt(), shift.durationMinutes(),
                 report.map(ReportRow::notes).orElse(null), times, intervals, quantities, consumables, meters,
-                totals(times, intervals), errors, warnings, reportId == null ? prefill(shift, lastDepth) : List.of(),
+                totals(times, intervals, quantities), errors, warnings, reportId == null ? prefill(shift, lastDepth) : List.of(),
                 open && editable && (onSite || assignee),
                 open && (("submitted".equals(status) && onSite) || ("accepted".equals(status) && manage())),
                 reportTask, report.map(ReportRow::submittedAt).orElse(null),
@@ -201,7 +240,7 @@ public class ShiftReportService {
             if (updated == 0) {
                 throw ApiException.conflict("stale_version");
             }
-            for (String table : List.of("shift_report_time", "shift_report_interval", "shift_report_quantity",
+            for (String table : List.of("shift_report_time", "shift_report_volume", "shift_report_quantity",
                     "shift_report_consumable", "shift_report_meter")) {
                 db.sql("delete from " + table + " where report_id = ?").param(reportId).update();
             }
@@ -395,7 +434,7 @@ public class ShiftReportService {
         UUID clientId = db.sql("select author_id from shift_report_event where id = ?").param(report.correctionId())
                 .query(UUID.class).optional().orElse(null);
         UUID companyId = TenantContext.requireCompanyId();
-        for (String table : List.of("shift_report_time", "shift_report_interval", "shift_report_quantity")) {
+        for (String table : List.of("shift_report_time", "shift_report_volume", "shift_report_quantity")) {
             db.sql("delete from " + table + " where report_id = ?").param(report.id()).update();
         }
         insertRows(companyId, report.id(), new ShiftReportRequest(null, payload.times(), payload.quantities(),
@@ -501,7 +540,8 @@ public class ShiftReportService {
                     intervals.addAll(previewIntervals(payload.legacyIntervals()));
                     return new CorrectionView(rs.getString("comment"), rs.getString("full_name"),
                             rs.getObject("created_at", OffsetDateTime.class), times, intervals,
-                            previewQuantities(payload.quantities()), totals(times, intervals));
+                            previewQuantities(payload.quantities()),
+                            totals(times, intervals, previewQuantities(payload.quantities())));
                 })
                 .single();
     }
@@ -510,33 +550,84 @@ public class ShiftReportService {
     private List<TimeEntryView> previewTimes(List<TimeEntryRequest> requests) {
         List<TimeEntryView> result = new ArrayList<>();
         for (TimeEntryRequest time : requests) {
-            Object[] code = db.sql("select code, name, category, billable, drilling from activity_code where id = ?")
-                    .param(time.activityCodeId())
-                    .query((rs, n) -> new Object[] {rs.getString("code"), rs.getString("name"), rs.getString("category"),
-                            rs.getBoolean("billable"), rs.getBoolean("drilling")})
-                    .optional().orElse(new Object[] {"?", "{}", "other", false, false});
+            CodeMeta code = codeMeta(time.activityCodeId())
+                    .orElse(new CodeMeta("?", "{}", "other", false, "none", null, List.of(), false));
             Object[] task = time.taskId() == null ? null : asSystem(() -> db.sql("""
-                            select t.number, t.title, t.service_id, s.code
-                            from task t left join service s on s.id = t.service_id
+                            select t.number, t.title, t.service_id, s.code, st.unit
+                            from task t
+                                     left join service s on s.id = t.service_id
+                                     left join service_type st on st.id = s.service_type_id
                             where t.id = ?
                             """)
                     .param(time.taskId()).query((rs, n) -> new Object[] {rs.getLong("number"), rs.getString("title"),
-                            rs.getObject("service_id", UUID.class), rs.getString("code")})
+                            rs.getObject("service_id", UUID.class), rs.getString("code"), rs.getString("unit")})
                     .optional().orElse(null));
             IntervalView interval = null;
+            VolumeView volume = null;
             DrillIntervalRequest drill = time.interval();
-            if (drill != null && task != null && task[2] != null) {
-                BigDecimal meters = drill.depthTo().subtract(drill.depthFrom());
-                interval = new IntervalView(true, (UUID) task[2], (String) task[3], drill.depthFrom(), drill.depthTo(),
-                        meters, drill.coreSize(), drill.coreLength(), recovery(drill.coreLength(), meters), drill.comment());
+            if (task != null && task[2] != null) {
+                Map<String, Object> fields = lineValues(code, time);
+                if (drill != null) {
+                    BigDecimal meters = drill.depthTo().subtract(drill.depthFrom());
+                    interval = new IntervalView(true, (UUID) task[2], (String) task[3], drill.depthFrom(), drill.depthTo(),
+                            meters, drill.coreSize(), drill.coreLength(), recovery(drill.coreLength(), meters), drill.comment());
+                    volume = volumeView((UUID) task[2], (String) task[3], (String) task[4], "m", meters, fields, drill.comment());
+                } else if (time.volume() != null && code.unit() != null) {
+                    volume = volumeView((UUID) task[2], (String) task[3], (String) task[4], code.unit(),
+                            Units.toBase(code.unit(), time.volume().quantity()), fields, time.volume().comment());
+                }
             }
-            result.add(new TimeEntryView(time.startMinute(), time.endMinute(), time.activityCodeId(), (String) code[0],
-                    json.readValue((String) code[1], NAME), (String) code[2], (Boolean) code[3], (Boolean) code[4],
-                    time.taskId(), task == null ? null : (Long) task[0], task == null ? null : (String) task[1],
-                    time.comment(), interval));
+            result.add(new TimeEntryView(time.startMinute(), time.endMinute(), time.activityCodeId(), code.code(),
+                    json.readValue(code.name(), NAME), code.category(), code.billable(), code.interval(), code.kind(),
+                    code.unit(), time.taskId(), task == null ? null : (Long) task[0], task == null ? null : (String) task[1],
+                    time.comment(), interval, volume));
         }
         result.sort(Comparator.comparingInt(TimeEntryView::startMinute));
         return result;
+    }
+
+    private Optional<CodeMeta> codeMeta(UUID codeId) {
+        return db.sql("""
+                        select code, name, category, billable, volume_kind, unit, line_fields, archived_at is not null as archived
+                        from activity_code where id = ?
+                        """)
+                .param(codeId)
+                .query((rs, n) -> new CodeMeta(rs.getString("code"), rs.getString("name"), rs.getString("category"),
+                        rs.getBoolean("billable"), rs.getString("volume_kind"), rs.getString("unit"),
+                        json.readValue(rs.getString("line_fields"), FIELDS), rs.getBoolean("archived")))
+                .optional();
+    }
+
+    /** Поля рядка з запиту: fields + типорозмір і керн інтервалу (окремі властивості — сумісність). */
+    private static Map<String, Object> lineInput(TimeEntryRequest time) {
+        Map<String, Object> input = new LinkedHashMap<>();
+        if (time.interval() != null) {
+            if (time.interval().fields() != null) {
+                input.putAll(time.interval().fields());
+            }
+            if (time.interval().coreSize() != null) {
+                input.put("coreSize", time.interval().coreSize());
+            }
+            if (time.interval().coreLength() != null) {
+                input.put("coreLength", time.interval().coreLength());
+            }
+        } else if (time.volume() != null && time.volume().fields() != null) {
+            input.putAll(time.volume().fields());
+        }
+        return input;
+    }
+
+    /** Нормалізовані значення полів рядка за схемою коду (помилки — у validate). */
+    private static Map<String, Object> lineValues(CodeMeta code, TimeEntryRequest time) {
+        return new LinkedHashMap<>(AttributeValidator.validate(code.fields(), lineInput(time)).values());
+    }
+
+    /** Обсяг рядка у view: base — у базовій одиниці; в одиниці коду і в одиниці звітів послуги. */
+    private static VolumeView volumeView(UUID serviceId, String serviceCode, String serviceTypeUnit, String codeUnit,
+                                         BigDecimal base, Map<String, Object> fields, String comment) {
+        String reportUnit = Units.reportUnit(serviceTypeUnit, codeUnit);
+        return new VolumeView(serviceId, serviceCode, Units.plain(Units.fromBase(codeUnit, base)), codeUnit,
+                Units.plain(Units.fromBase(reportUnit, base)), reportUnit, fields, comment);
     }
 
     private List<IntervalView> previewIntervals(List<IntervalRequest> requests) {
@@ -592,31 +683,42 @@ public class ShiftReportService {
             } else if (time.endMinute() > shift.durationMinutes()) {
                 errors.put(prefix + "endMinute", "outside_shift");
             }
-            Optional<boolean[]> code = db.sql("select archived_at is not null as archived, drilling from activity_code where id = ?")
-                    .param(time.activityCodeId())
-                    .query((rs, n) -> new boolean[] {rs.getBoolean("archived"), rs.getBoolean("drilling")}).optional();
+            Optional<CodeMeta> code = codeMeta(time.activityCodeId());
             if (code.isEmpty()) {
                 errors.put(prefix + "activityCodeId", "not_found");
-            } else if (code.get()[0]) {
+            } else if (code.get().archived()) {
                 errors.put(prefix + "activityCodeId", "archived");
             } else if (!allowed.contains(time.activityCodeId())) {
                 errors.put(prefix + "activityCodeId", "not_in_project");
             }
-            boolean drilling = code.map(c -> c[1]).orElse(false);
+            boolean drilling = code.map(CodeMeta::interval).orElse(false);
+            boolean quantity = code.map(CodeMeta::quantity).orElse(false);
             // Задачі проєкту — від імені системи: відповідальний виконавець не бачить задач свердловин (RLS), але пише на них час.
-            // Значення — свердловина задачі (порожньо, якщо задача не про свердловину).
-            Optional<Optional<UUID>> task = time.taskId() == null ? Optional.empty() : asSystem(() -> db.sql(
-                            "select service_id from task where id = ? and project_id = ?")
+            // Значення — послуга задачі й одиниця її типу (порожньо, якщо задача не про послугу).
+            Optional<TaskService> task = time.taskId() == null ? Optional.empty() : asSystem(() -> db.sql("""
+                            select t.service_id, st.unit
+                            from task t
+                                     left join service s on s.id = t.service_id
+                                     left join service_type st on st.id = s.service_type_id
+                            where t.id = ? and t.project_id = ?
+                            """)
                     .params(time.taskId(), shift.projectId())
-                    .query((rs, n) -> Optional.ofNullable(rs.getObject("service_id", UUID.class))).optional());
+                    .query((rs, n) -> new TaskService(rs.getObject("service_id", UUID.class), rs.getString("unit")))
+                    .optional());
             if (time.taskId() != null && task.isEmpty()) {
                 errors.put(prefix + "taskId", "not_found");
             }
-            // Буріння: задача свердловини обов'язкова — з неї свердловина інтервалу
-            if (drilling && time.taskId() == null) {
-                errors.put(prefix + "taskId", "required");
-            } else if (drilling && task.isPresent() && task.get().isEmpty()) {
-                errors.put(prefix + "taskId", "no_service");
+            // Обсяг (інтервал — завжди, кількість — зі значенням): задача послуги обов'язкова, розмірність коду —
+            // як в одиниці типу послуги
+            if (drilling || (quantity && time.volume() != null)) {
+                if (time.taskId() == null) {
+                    errors.put(prefix + "taskId", "required");
+                } else if (task.isPresent() && task.get().serviceId() == null) {
+                    errors.put(prefix + "taskId", "no_service");
+                } else if (task.isPresent() && task.get().unit() != null
+                        && !Units.sameDimension(task.get().unit(), code.get().unit())) {
+                    errors.put(prefix + "taskId", "dimension_mismatch");
+                }
             }
             DrillIntervalRequest interval = time.interval();
             if (interval != null) {
@@ -631,6 +733,21 @@ public class ShiftReportService {
                 }
                 if (interval.coreLength() != null && interval.coreLength().signum() < 0) {
                     errors.put(prefix + "interval.coreLength", "too_small");
+                }
+                if (drilling) {
+                    lineErrors(code.get(), time, prefix + "interval.", errors);
+                }
+            }
+            VolumeRequest volume = time.volume();
+            if (volume != null) {
+                if (code.isPresent() && !quantity) {
+                    errors.put(prefix + "volume", "not_volume");
+                }
+                if (volume.quantity().signum() <= 0) {
+                    errors.put(prefix + "volume.quantity", "too_small");
+                }
+                if (quantity) {
+                    lineErrors(code.get(), time, prefix + "volume.", errors);
                 }
             }
         }
@@ -681,6 +798,13 @@ public class ShiftReportService {
         if (!errors.isEmpty()) {
             throw ApiException.validation(errors);
         }
+    }
+
+    /** Поля рядка — тим самим валідатором, що поля обладнання: times[i].volume.fields.diameter. */
+    private static void lineErrors(CodeMeta code, TimeEntryRequest time, String prefix, Map<String, String> errors) {
+        AttributeValidator.validate(code.fields(), lineInput(time)).errors().forEach((key, error) ->
+                errors.putIfAbsent(prefix + (time.interval() != null && INTERVAL_KEYS.contains(key) ? key : "fields." + key),
+                        error));
     }
 
     /** Журнал часу: без проміжків і перекриттів від 0 до тривалості зміни. */
@@ -743,14 +867,41 @@ public class ShiftReportService {
                 warnings.add(new ReportIssue("drilling_without_interval", Map.of("from", String.valueOf(time.startMinute()),
                         "to", String.valueOf(time.endMinute()))));
             }
+            // Код з обсягом без значення — попередження
+            if ("quantity".equals(time.volumeKind()) && time.volume() == null) {
+                warnings.add(new ReportIssue("volume_without_value", Map.of("from", String.valueOf(time.startMinute()),
+                        "to", String.valueOf(time.endMinute()), "code", time.activityCode())));
+            }
         }
         return warnings;
     }
 
-    private static ReportTotals totals(List<TimeEntryView> times, List<IntervalView> intervals) {
+    /** Сума обсягу за послугою (усі рапорти) понад обсяг за договором — попередження. */
+    private List<ReportIssue> overContract(List<TimeEntryView> times) {
+        Map<UUID, String> services = new LinkedHashMap<>();
+        times.forEach(t -> {
+            if (t.volume() != null) {
+                services.putIfAbsent(t.volume().serviceId(), t.volume().serviceCode());
+            }
+        });
+        List<ReportIssue> result = new ArrayList<>();
+        services.forEach((serviceId, code) -> {
+            ServiceProgress progress = volumes.progress(serviceId);
+            if (progress.overContract()) {
+                result.add(new ReportIssue("over_contract", Map.of("service", code,
+                        "contract", progress.contract().toPlainString(), "done", progress.done().toPlainString(),
+                        "unit", progress.unit() == null ? "" : progress.unit())));
+            }
+        });
+        return result;
+    }
+
+    private static ReportTotals totals(List<TimeEntryView> times, List<IntervalView> intervals,
+                                       List<QuantityView> quantities) {
         int billable = 0;
         int nonBillable = 0;
         Map<String, CodeTotal> byCode = new LinkedHashMap<>();
+        Map<String, VolumeTotal> volumes = new LinkedHashMap<>();
         for (TimeEntryView time : times) {
             int minutes = time.endMinute() - time.startMinute();
             if (time.billable()) {
@@ -761,6 +912,11 @@ public class ShiftReportService {
             CodeTotal current = byCode.get(time.activityCode());
             byCode.put(time.activityCode(), new CodeTotal(time.activityCode(), time.activityName(), time.category(),
                     time.billable(), (current == null ? 0 : current.minutes()) + minutes));
+            VolumeView volume = time.volume();
+            if (volume != null) {
+                addVolume(volumes, volume.serviceId(), volume.serviceCode(), volume.serviceUnit(), volume.serviceQuantity(),
+                        minutes);
+            }
         }
         BigDecimal meters = BigDecimal.ZERO;
         BigDecimal core = BigDecimal.ZERO;
@@ -769,9 +925,28 @@ public class ShiftReportService {
             if (interval.coreLength() != null) {
                 core = core.add(interval.coreLength());
             }
+            // Старі інтервали без рядка журналу — метри без часу
+            if (!interval.linked()) {
+                addVolume(volumes, interval.serviceId(), interval.serviceCode(), "m", interval.meters(), 0);
+            }
         }
+        // Окрема секція «Обсяги» — в одиниці типу послуги, без часу
+        for (QuantityView quantity : quantities) {
+            addVolume(volumes, quantity.serviceId(), quantity.serviceCode(), quantity.unit(), quantity.quantity(), 0);
+        }
+        List<VolumeTotal> volumeTotals = volumes.values().stream()
+                .map(v -> new VolumeTotal(v.serviceId(), v.serviceCode(), v.unit(), Units.plain(v.quantity()), v.minutes(),
+                        VolumeService.productivity(v.quantity(), v.minutes())))
+                .toList();
         return new ReportTotals(billable, nonBillable, new ArrayList<>(byCode.values()), meters, core,
-                recovery(core, meters));
+                recovery(core, meters), volumeTotals);
+    }
+
+    private static void addVolume(Map<String, VolumeTotal> volumes, UUID serviceId, String serviceCode, String unit,
+                                  BigDecimal quantity, long minutes) {
+        volumes.merge(serviceId + "|" + unit, new VolumeTotal(serviceId, serviceCode, unit, quantity, minutes, null),
+                (a, b) -> new VolumeTotal(a.serviceId(), a.serviceCode(), a.unit(), a.quantity().add(b.quantity()),
+                        a.minutes() + b.minutes(), null));
     }
 
     private static BigDecimal recovery(BigDecimal core, BigDecimal meters) {
@@ -797,15 +972,15 @@ public class ShiftReportService {
     }
 
     private List<TimeEntryView> times(UUID reportId) {
-        Map<UUID, IntervalView> byTime = new HashMap<>();
-        intervalRows(reportId).forEach(r -> {
+        Map<UUID, VolumeRow> byTime = new HashMap<>();
+        volumeRows(reportId).forEach(r -> {
             if (r.timeId() != null) {
-                byTime.put(r.timeId(), r.view());
+                byTime.put(r.timeId(), r);
             }
         });
         return asSystem(() -> db.sql("""
                         select r.id, r.start_minute, r.end_minute, r.activity_code_id, ac.code, ac.name, ac.category,
-                               ac.billable, ac.drilling, r.task_id, t.number, t.title, r.comment
+                               ac.billable, ac.volume_kind, ac.unit, r.task_id, t.number, t.title, r.comment
                         from shift_report_time r
                                  join activity_code ac on ac.id = r.activity_code_id
                                  left join task t on t.id = r.task_id
@@ -813,44 +988,63 @@ public class ShiftReportService {
                         order by r.start_minute, r.sort_order
                         """)
                 .param(reportId)
-                .query((rs, n) -> new TimeEntryView(rs.getInt("start_minute"), rs.getInt("end_minute"),
-                        rs.getObject("activity_code_id", UUID.class), rs.getString("code"),
-                        json.readValue(rs.getString("name"), NAME), rs.getString("category"), rs.getBoolean("billable"),
-                        rs.getBoolean("drilling"), rs.getObject("task_id", UUID.class),
-                        rs.getObject("number") == null ? null : rs.getLong("number"), rs.getString("title"),
-                        rs.getString("comment"), byTime.get(rs.getObject("id", UUID.class))))
+                .query((rs, n) -> {
+                    VolumeRow volume = byTime.get(rs.getObject("id", UUID.class));
+                    return new TimeEntryView(rs.getInt("start_minute"), rs.getInt("end_minute"),
+                            rs.getObject("activity_code_id", UUID.class), rs.getString("code"),
+                            json.readValue(rs.getString("name"), NAME), rs.getString("category"), rs.getBoolean("billable"),
+                            "interval".equals(rs.getString("volume_kind")), rs.getString("volume_kind"), rs.getString("unit"),
+                            rs.getObject("task_id", UUID.class),
+                            rs.getObject("number") == null ? null : rs.getLong("number"), rs.getString("title"),
+                            rs.getString("comment"), volume == null ? null : volume.interval(),
+                            volume == null ? null : volume.volume());
+                })
                 .list());
     }
 
     /** Усі інтервали рапорту: за часом рядка журналу, старі (без рядка) — у кінці. */
     private List<IntervalView> intervals(UUID reportId) {
-        return intervalRows(reportId).stream().map(IntervalRow::view).toList();
+        return volumeRows(reportId).stream().map(VolumeRow::interval).filter(java.util.Objects::nonNull).toList();
     }
 
-    private record IntervalRow(UUID timeId, IntervalView view) {
-    }
-
-    private List<IntervalRow> intervalRows(UUID reportId) {
+    /** Обсяги рядків рапорту (інтервали й кількості); quantity — у базовій одиниці, старі інтервали — метри. */
+    private List<VolumeRow> volumeRows(UUID reportId) {
         return db.sql("""
-                        select i.time_id, i.service_id, s.code, i.depth_from, i.depth_to, i.core_size, i.core_length, i.comment
-                        from shift_report_interval i
-                                 join service s on s.id = i.service_id
-                                 left join shift_report_time t on t.id = i.time_id
-                        where i.report_id = ?
-                        order by t.start_minute nulls last, i.sort_order
+                        select v.time_id, v.kind, v.service_id, s.code, st.unit as service_unit, coalesce(ac.unit, 'm') as code_unit,
+                               v.quantity, v.depth_from, v.depth_to, v.fields, v.comment
+                        from shift_report_volume v
+                                 join service s on s.id = v.service_id
+                                 join service_type st on st.id = s.service_type_id
+                                 left join shift_report_time t on t.id = v.time_id
+                                 left join activity_code ac on ac.id = t.activity_code_id
+                        where v.report_id = ?
+                        order by t.start_minute nulls last, v.sort_order
                         """)
                 .param(reportId)
                 .query((rs, n) -> {
-                    BigDecimal from = rs.getBigDecimal("depth_from");
-                    BigDecimal to = rs.getBigDecimal("depth_to");
-                    BigDecimal meters = to.subtract(from);
-                    BigDecimal core = rs.getBigDecimal("core_length");
                     UUID timeId = rs.getObject("time_id", UUID.class);
-                    return new IntervalRow(timeId, new IntervalView(timeId != null, rs.getObject("service_id", UUID.class),
-                            rs.getString("code"), from, to, meters, rs.getString("core_size"), core, recovery(core, meters),
-                            rs.getString("comment")));
+                    UUID serviceId = rs.getObject("service_id", UUID.class);
+                    String serviceCode = rs.getString("code");
+                    Map<String, Object> fields = json.readValue(rs.getString("fields"), VALUES);
+                    IntervalView interval = null;
+                    if ("interval".equals(rs.getString("kind"))) {
+                        BigDecimal from = rs.getBigDecimal("depth_from");
+                        BigDecimal to = rs.getBigDecimal("depth_to");
+                        BigDecimal meters = to.subtract(from);
+                        BigDecimal core = decimal(fields.get("coreLength"));
+                        Object size = fields.get("coreSize");
+                        interval = new IntervalView(timeId != null, serviceId, serviceCode, from, to, meters,
+                                size == null ? null : size.toString(), core, recovery(core, meters), rs.getString("comment"));
+                    }
+                    VolumeView volume = volumeView(serviceId, serviceCode, rs.getString("service_unit"),
+                            rs.getString("code_unit"), rs.getBigDecimal("quantity"), fields, rs.getString("comment"));
+                    return new VolumeRow(timeId, interval, volume);
                 })
                 .list();
+    }
+
+    private static BigDecimal decimal(Object value) {
+        return value == null ? null : new BigDecimal(value.toString());
     }
 
     private List<QuantityView> quantities(UUID reportId) {
@@ -931,11 +1125,11 @@ public class ShiftReportService {
         // Від імені системи: бурильник бачить лише зміни своєї бригади, а «до» могла пробурити інша зміна
         asSystem(() -> db.sql("""
                         select distinct on (i.service_id) i.service_id, i.depth_to as depth
-                        from shift_report_interval i
+                        from shift_report_volume i
                                  join shift_report r on r.id = i.report_id
                                  join work_shift s on s.id = r.shift_id
                                  left join shift_report_time t on t.id = i.time_id
-                        where s.project_id = ? and s.starts_at < ?
+                        where s.project_id = ? and s.starts_at < ? and i.kind = 'interval'
                         order by i.service_id, s.starts_at desc, t.start_minute desc nulls last, i.sort_order desc
                         """)
                 .params(shift.projectId(), shift.startsAt())
@@ -955,13 +1149,14 @@ public class ShiftReportService {
             Map<UUID, IntervalStart> previous = new LinkedHashMap<>();
             db.sql("""
                             select distinct on (i.service_id) i.service_id, sv.code, coalesce(t.task_id, sv.main_task_id) as task_id
-                            from shift_report_interval i
+                            from shift_report_volume i
                                      join service sv on sv.id = i.service_id
                                      left join shift_report_time t on t.id = i.time_id
-                            where sv.status in ('planned', 'in_progress')
+                            where sv.status in ('planned', 'in_progress') and i.kind = 'interval'
                               and i.report_id = (select r.id from shift_report r join work_shift s on s.id = r.shift_id
                                                  where s.asset_id = ? and s.starts_at < ?
-                                                   and exists (select 1 from shift_report_interval x where x.report_id = r.id)
+                                                   and exists (select 1 from shift_report_volume x
+                                                               where x.report_id = r.id and x.kind = 'interval')
                                                  order by s.starts_at desc limit 1)
                             """)
                     .params(shift.assetId(), shift.startsAt())
@@ -1007,20 +1202,34 @@ public class ShiftReportService {
                             blankToNull(time.comment()), i)
                     .query(UUID.class).single();
             DrillIntervalRequest interval = time.interval();
-            if (interval == null) {
+            VolumeRequest volume = time.volume();
+            if (interval == null && volume == null) {
                 continue;
             }
-            // Свердловина — із задачі рядка (перевірено у validate); від імені системи, як і задачі в журналі
+            CodeMeta code = codeMeta(time.activityCodeId()).orElseThrow();
+            String fields = json.writeValueAsString(lineValues(code, time));
+            // Послуга — із задачі рядка (перевірено у validate); від імені системи, як і задачі в журналі
             UUID serviceId = asSystem(() -> db.sql("select service_id from task where id = ?").param(time.taskId())
                     .query(UUID.class).single());
-            db.sql("""
-                            insert into shift_report_interval (company_id, report_id, time_id, service_id, depth_from, depth_to,
-                                                               core_size, core_length, comment, sort_order)
-                            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """)
-                    .params(companyId, reportId, timeId, serviceId, interval.depthFrom(), interval.depthTo(),
-                            blankToNull(interval.coreSize()), interval.coreLength(), blankToNull(interval.comment()), i)
-                    .update();
+            if (interval != null) {
+                db.sql("""
+                                insert into shift_report_volume (company_id, report_id, time_id, service_id, kind, quantity,
+                                                                 depth_from, depth_to, fields, comment, sort_order)
+                                values (?, ?, ?, ?, 'interval', ?, ?, ?, cast(? as jsonb), ?, ?)
+                                """)
+                        .params(companyId, reportId, timeId, serviceId, interval.depthTo().subtract(interval.depthFrom()),
+                                interval.depthFrom(), interval.depthTo(), fields, blankToNull(interval.comment()), i)
+                        .update();
+            } else {
+                db.sql("""
+                                insert into shift_report_volume (company_id, report_id, time_id, service_id, kind, quantity,
+                                                                 fields, comment, sort_order)
+                                values (?, ?, ?, ?, 'quantity', ?, cast(? as jsonb), ?, ?)
+                                """)
+                        .params(companyId, reportId, timeId, serviceId, Units.toBase(code.unit(), volume.quantity()), fields,
+                                blankToNull(volume.comment()), i)
+                        .update();
+            }
         }
         for (int i = 0; i < request.quantities().size(); i++) {
             QuantityRequest quantity = request.quantities().get(i);
@@ -1054,14 +1263,21 @@ public class ShiftReportService {
     private void insertLegacyIntervals(UUID companyId, UUID reportId, List<IntervalRequest> intervals) {
         for (int i = 0; i < intervals.size(); i++) {
             IntervalRequest interval = intervals.get(i);
+            Map<String, Object> fields = new LinkedHashMap<>();
+            if (interval.coreSize() != null && !interval.coreSize().isBlank()) {
+                fields.put("coreSize", interval.coreSize().trim());
+            }
+            if (interval.coreLength() != null) {
+                fields.put("coreLength", interval.coreLength());
+            }
             db.sql("""
-                            insert into shift_report_interval (company_id, report_id, service_id, depth_from, depth_to,
-                                                               core_size, core_length, comment, sort_order)
-                            values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            insert into shift_report_volume (company_id, report_id, service_id, kind, quantity, depth_from,
+                                                             depth_to, fields, comment, sort_order)
+                            values (?, ?, ?, 'interval', ?, ?, ?, cast(? as jsonb), ?, ?)
                             """)
-                    .params(companyId, reportId, interval.serviceId(), interval.depthFrom(), interval.depthTo(),
-                            blankToNull(interval.coreSize()), interval.coreLength(), blankToNull(interval.comment()),
-                            1000 + i)
+                    .params(companyId, reportId, interval.serviceId(), interval.depthTo().subtract(interval.depthFrom()),
+                            interval.depthFrom(), interval.depthTo(), json.writeValueAsString(fields),
+                            blankToNull(interval.comment()), 1000 + i)
                     .update();
         }
     }
@@ -1137,15 +1353,17 @@ public class ShiftReportService {
             }
         });
         return asSystem(() -> db.sql("""
-                        select t.id, t.number, t.title, t.status_category, t.service_id, s.code
-                        from task t left join service s on s.id = t.service_id
+                        select t.id, t.number, t.title, t.status_category, t.service_id, s.code, st.unit
+                        from task t
+                                 left join service s on s.id = t.service_id
+                                 left join service_type st on st.id = s.service_type_id
                         where t.project_id = ? and t.work_shift_id is null
                         order by t.number
                         """)
                 .param(projectId)
                 .query((rs, n) -> new ReportTaskOption(rs.getObject("id", UUID.class), rs.getLong("number"),
                         rs.getString("title"), rs.getString("status_category"), rs.getObject("service_id", UUID.class),
-                        rs.getString("code")))
+                        rs.getString("code"), rs.getString("unit")))
                 .list().stream()
                 .filter(o -> "new".equals(o.statusCategory()) || "active".equals(o.statusCategory()) || used.contains(o.id()))
                 .toList());

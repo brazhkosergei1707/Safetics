@@ -172,11 +172,11 @@ public class EquipmentPlanService {
         db.sql("""
                         select s.asset_id, s.shift_date, sv.id as service_id, sv.code,
                                sum(i.depth_to - i.depth_from) as meters
-                        from shift_report_interval i
+                        from shift_report_volume i
                                  join shift_report r on r.id = i.report_id
                                  join work_shift s on s.id = r.shift_id
                                  join service sv on sv.id = i.service_id
-                        where s.project_id = ? and s.shift_date between ? and ?
+                        where s.project_id = ? and s.shift_date between ? and ? and i.kind = 'interval'
                         group by s.asset_id, s.shift_date, sv.id, sv.code
                         """)
                 .params(projectId, from, to)

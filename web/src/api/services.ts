@@ -42,6 +42,15 @@ export function useCustomerServices(customerId?: string) {
   })
 }
 
+/** Прогрес послуги з рапортів: виконано / залишок / % від обсягу за договором. */
+export function useServiceProgress(id: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['services', 'progress', id],
+    queryFn: () => unwrap(api.GET('/api/v1/services/{id}/progress', { params: { path: { id: id! } } })),
+    enabled: !!id && enabled,
+  })
+}
+
 function useInvalidate(key: string) {
   const client = useQueryClient()
   return () => client.invalidateQueries({ queryKey: [key] })

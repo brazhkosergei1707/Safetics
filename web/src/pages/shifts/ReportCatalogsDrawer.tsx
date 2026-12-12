@@ -1,5 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Drawer, Flex, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag } from 'antd'
+import { Alert, App, Button, Drawer, Flex, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
@@ -14,7 +14,10 @@ import {
   useSaveActivityCode,
   useSaveConsumableItem,
 } from '../../api/reportCatalogs'
+import { FieldsEditor } from '../../components/FieldsEditor'
+import { type FieldFormValues, fieldsFromForm, fieldsToForm } from '../../components/fieldsForm'
 import { localized } from '../../i18n/localized'
+import { CODE_UNITS, unitLabel, VOLUME_KINDS } from './volume'
 
 const CATEGORIES: ActivityCategory[] = ['productive', 'contractor_npt', 'client_standby', 'other']
 const CATEGORY_COLORS: Record<ActivityCategory, string> = {
@@ -29,7 +32,9 @@ interface CodeForm {
   name: string
   category: ActivityCategory
   billable: boolean
-  drilling: boolean
+  volumeKind: ActivityCode['volumeKind']
+  unit?: ActivityCode['unit']
+  lineFields?: FieldFormValues[]
   sortOrder?: number
 }
 
@@ -58,13 +63,23 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
   const [itemForm] = Form.useForm<ItemForm>()
   const required = [{ required: true, message: t('validation.required') }]
   const editing = tab === 'codes' ? editingCode : editingItem
+  const volumeKind = Form.useWatch('volumeKind', codeForm) as CodeForm['volumeKind'] | undefined
 
   const startCode = (code?: ActivityCode) => {
     codeForm.resetFields()
     codeForm.setFieldsValue(
       code
-        ? { code: code.code, name: localized(code.name, lang), category: code.category, billable: code.billable, drilling: code.drilling, sortOrder: code.sortOrder }
-        : { category: 'productive', billable: true, drilling: false },
+        ? {
+            code: code.code,
+            name: localized(code.name, lang),
+            category: code.category,
+            billable: code.billable,
+            volumeKind: code.volumeKind,
+            unit: code.unit ?? undefined,
+            lineFields: fieldsToForm(code.lineFields, lang),
+            sortOrder: code.sortOrder,
+          }
+        : { category: 'productive', billable: true, volumeKind: 'none', lineFields: [] },
     )
     setEditingCode({ code })
   }
@@ -92,7 +107,9 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
           name: { ...(editingCode?.code?.name ?? {}), [lang]: values.name },
           category: values.category,
           billable: values.billable,
-          drilling: values.drilling,
+          volumeKind: values.volumeKind,
+          unit: values.volumeKind === 'none' ? undefined : values.volumeKind === 'interval' ? 'm' : values.unit,
+          lineFields: values.volumeKind === 'none' ? [] : fieldsFromForm(values.lineFields, lang),
           sortOrder: values.sortOrder,
         },
       },
@@ -182,9 +199,10 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
             render: (billable: boolean) => (billable ? t('common.yes') : t('common.no')),
           },
           {
-            title: t('reportCatalogs.drilling'),
-            dataIndex: 'drilling',
-            render: (drilling: boolean) => (drilling ? t('common.yes') : ''),
+            title: t('reportCatalogs.volumeKind'),
+            key: 'volumeKind',
+            render: (_, c) =>
+              c.volumeKind === 'none' ? '' : `${t(`reportCatalogs.volumeKinds.${c.volumeKind}`)}, ${unitLabel(t, c.unit)}`,
           },
           {
             key: 'actions',
@@ -226,13 +244,41 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
         <Form.Item name="billable" label={t('reportCatalogs.billable')} valuePropName="checked">
           <Switch />
         </Form.Item>
-        <Form.Item name="drilling" label={t('reportCatalogs.drilling')} tooltip={t('reportCatalogs.drillingHint')} valuePropName="checked">
-          <Switch />
-        </Form.Item>
         <Form.Item name="sortOrder" label={t('reportCatalogs.sortOrder')}>
           <InputNumber min={0} style={{ width: 100 }} />
         </Form.Item>
       </Flex>
+      <Flex gap={12} wrap>
+        <Form.Item name="volumeKind" label={t('reportCatalogs.volumeKind')} extra={t('reportCatalogs.volumeKindHint')}>
+          <Select
+            style={{ width: 240 }}
+            options={VOLUME_KINDS.map((k) => ({ value: k, label: t(`reportCatalogs.volumeKinds.${k}`) }))}
+            onChange={(k: CodeForm['volumeKind']) => {
+              if (k === 'interval') codeForm.setFieldValue('unit', 'm')
+            }}
+          />
+        </Form.Item>
+        {volumeKind && volumeKind !== 'none' && (
+          <Form.Item
+            name="unit"
+            label={t('reportCatalogs.volumeUnit')}
+            extra={t('reportCatalogs.volumeUnitHint')}
+            rules={volumeKind === 'interval' ? undefined : required}
+          >
+            <Select
+              style={{ width: 160 }}
+              disabled={volumeKind === 'interval'}
+              options={CODE_UNITS.map((u) => ({ value: u, label: unitLabel(t, u) }))}
+            />
+          </Form.Item>
+        )}
+      </Flex>
+      {volumeKind === 'items' && <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('reportCatalogs.itemsHint')} />}
+      {volumeKind && volumeKind !== 'none' && (
+        <Form.Item label={t('reportCatalogs.lineFields')} extra={t('reportCatalogs.lineFieldsHint')}>
+          <FieldsEditor form={codeForm} name="lineFields" />
+        </Form.Item>
+      )}
     </Form>
   )
 

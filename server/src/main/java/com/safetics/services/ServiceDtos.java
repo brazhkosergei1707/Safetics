@@ -1,5 +1,6 @@
 package com.safetics.services;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -26,7 +27,8 @@ public final class ServiceDtos {
             @NotNull Map<String, String> name,
             @NotNull List<FieldDefinition> fields,
             @NotNull UUID taskTypeId,
-            @Schema(allowableValues = {"m", "m2", "m3", "pcs", "order", "h"}) String unit,
+            @Schema(allowableValues = {"m", "m2", "ha", "l", "m3", "gal", "pcs", "order", "h"}) String unit,
+            BigDecimal contractQuantity,
             String templateKey,
             @NotNull boolean archived) {
     }
@@ -34,21 +36,30 @@ public final class ServiceDtos {
     /**
      * code після створення не змінюється. taskTypeId — тип головної задачі (предмет — послуга); порожній
      * при створенні — створюється новий тип «Виконати …», при зміні — лишається поточний. unit —
-     * одиниця обліку обсягів (м, м², шт, замовлення…), для зведених звітів і цін.
+     * одиниця обліку обсягів (м, м², га, л, м³, галон, шт, замовлення, год) — одиниця звітів; з неї —
+     * розмірність (довжина, площа, об'єм, штуки), у рядку журналу з задачею послуги — лише коди тієї ж
+     * розмірності. contractQuantity — обсяг за договором в одиниці типу (за замовчуванням для послуг).
      */
     public record ServiceTypeRequest(
             @NotBlank String code,
             @NotNull Map<String, String> name,
             @NotNull @Valid List<FieldDefinition> fields,
             UUID taskTypeId,
-            @Schema(allowableValues = {"m", "m2", "m3", "pcs", "order", "h"}) String unit) {
+            @Schema(allowableValues = {"m", "m2", "ha", "l", "m3", "gal", "pcs", "order", "h"}) String unit,
+            BigDecimal contractQuantity) {
+
+        public ServiceTypeRequest(String code, Map<String, String> name, List<FieldDefinition> fields, UUID taskTypeId,
+                                  String unit) {
+            this(code, name, fields, taskTypeId, unit, null);
+        }
     }
 
     /**
      * status: planned — заплановано, in_progress — в роботі, completed — завершено, cancelled — скасовано.
      * customerId / customerName — замовник послуги: власний (постійний проєкт) або замовник проєкту.
      * mainTask* і assignee* — головна задача послуги та її виконавець (відповідальний); порожні для
-     * того, хто задач не бачить (портал замовника).
+     * того, хто задач не бачить (портал замовника). unit — одиниця типу; contractQuantity — обсяг за
+     * договором цієї послуги (порожній — з типу: typeContractQuantity), в одиниці типу.
      */
     public record ServiceView(
             @NotNull UUID id,
@@ -73,6 +84,9 @@ public final class ServiceDtos {
             UUID assigneeId,
             String assigneeName,
             @NotNull boolean datesFromPlan,
+            String unit,
+            BigDecimal contractQuantity,
+            BigDecimal typeContractQuantity,
             @NotNull int version,
             @NotNull OffsetDateTime createdAt) {
     }
@@ -91,7 +105,8 @@ public final class ServiceDtos {
             @NotNull Map<String, Object> attributes,
             LocalDate plannedStart,
             LocalDate plannedEnd,
-            UUID assigneeId) {
+            UUID assigneeId,
+            BigDecimal contractQuantity) {
     }
 
     /** assigneeId змінює виконавця головної задачі (поки вона відкрита); замовник його не змінює. */
@@ -104,7 +119,28 @@ public final class ServiceDtos {
             LocalDate plannedStart,
             LocalDate plannedEnd,
             UUID assigneeId,
+            BigDecimal contractQuantity,
             @NotNull Integer version) {
+    }
+
+    /**
+     * Прогрес послуги з рядків журналу (усі збережені рапорти) і окремої секції «Обсяги»: done — виконано в
+     * одиниці unit (одиниця типу або, якщо вона без розмірності, — базова одиниця коду); contract — обсяг за
+     * договором; remaining і percent — порожні без договору. minutes — час рядків з обсягом, productivity —
+     * обсяг за годину. Для інтервалу — reachedDepth (найбільше «до») і drilledMeters.
+     */
+    public record ServiceProgress(
+            @NotNull UUID serviceId,
+            String unit,
+            @NotNull BigDecimal done,
+            BigDecimal contract,
+            BigDecimal remaining,
+            BigDecimal percent,
+            @NotNull boolean overContract,
+            @NotNull long minutes,
+            BigDecimal productivity,
+            BigDecimal reachedDepth,
+            BigDecimal drilledMeters) {
     }
 
     /** Замовник для вибору в послузі проєкту без замовника. */

@@ -33,6 +33,8 @@ import { ReportHistory } from '../review/ReportHistory'
 import { REPORT_STATUS_COLORS } from '../review/reportStatus'
 import { intervalText, type TimeRow, timeRowsFromReport, timeRowsToRequest } from './timeLog'
 import { TimeLogFields } from './TimeLogFields'
+import { unitLabel } from './volume'
+import { VolumeTotals } from './VolumeTotals'
 
 dayjs.extend(utc)
 dayjs.extend(timezone)
@@ -139,6 +141,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
   const values = Form.useWatch([], form) as FormValues | undefined
   const usedServices = (values?.quantities ?? []).map((r) => r?.serviceId ?? '')
   const drillingCodes = new Set((codes.data ?? []).filter((c) => c.drilling).map((c) => c.id))
+  const quantityCodes = new Set((codes.data ?? []).filter((c) => c.volumeKind === 'quantity').map((c) => c.id))
   const legacyIntervals = (data?.intervals ?? []).filter((x) => !x.linked)
   const itemById = new Map((items.data ?? []).map((i) => [i.id, i]))
   const billableCodes = new Set((codes.data ?? []).filter((c) => c.billable).map((c) => c.id))
@@ -146,8 +149,11 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
   const toBody = (v: FormValues) => ({
     notes: v.notes,
     version: data?.version ?? 0,
-    times: timeRowsToRequest(v.times, drillingCodes, (value, isEnd) =>
-      clockToOffset(value, startClock, data!.durationMinutes, isEnd),
+    times: timeRowsToRequest(
+      v.times,
+      drillingCodes,
+      (value, isEnd) => clockToOffset(value, startClock, data!.durationMinutes, isEnd),
+      quantityCodes,
     ),
     quantities: (v.quantities ?? [])
       .filter((x) => x.serviceId && x.quantity != null)
@@ -196,10 +202,11 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
 
   const issueText = (issue: ReportIssue) => {
     const p = { ...issue.params }
-    if (issue.code === 'time_gap' || issue.code === 'time_overlap' || issue.code === 'drilling_without_interval') {
+    if (['time_gap', 'time_overlap', 'drilling_without_interval', 'volume_without_value'].includes(issue.code)) {
       p.from = clock(Number(p.from))
       p.to = clock(Number(p.to))
     }
+    if (issue.code === 'over_contract') p.unit = unitLabel(t, p.unit)
     if (issue.code === 'time_total') {
       p.expected = String(Number(p.expected) / 60)
       p.actual = String(Math.round((Number(p.actual) / 60) * 100) / 100)
@@ -390,6 +397,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
               <Statistic title={t('reports.recovery')} value={data.totals.recovery ?? '—'} suffix={data.totals.recovery != null ? '%' : undefined} />
             </Flex>
           )}
+          <VolumeTotals volumes={data.totals.volumes} />
 
           {(quantityServices.length > 0 || data.quantities.length > 0) && (
             <>

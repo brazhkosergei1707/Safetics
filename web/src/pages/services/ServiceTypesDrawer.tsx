@@ -1,5 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Divider, Drawer, Flex, Form, Input, List, Select, Tag } from 'antd'
+import { App, Button, Divider, Drawer, Flex, Form, Input, InputNumber, List, Select, Tag } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
@@ -8,6 +8,7 @@ import { useTaskTypes } from '../../api/tasks'
 import { FieldsEditor } from '../../components/FieldsEditor'
 import { type FieldFormValues, fieldsFromForm, fieldsToForm } from '../../components/fieldsForm'
 import { localized } from '../../i18n/localized'
+import { SERVICE_UNITS } from '../shifts/volume'
 
 interface FormValues {
   code: string
@@ -15,9 +16,8 @@ interface FormValues {
   fields: FieldFormValues[]
   taskTypeId?: string
   unit?: ServiceType['unit']
+  contractQuantity?: number
 }
-
-const UNITS = ['m', 'm2', 'm3', 'pcs', 'order', 'h'] as const
 
 /** Типи послуг компанії (свердловина, замовлення…): назва, поля й тип головної задачі. catalog.manage. */
 export function ServiceTypesDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -35,7 +35,7 @@ export function ServiceTypesDrawer({ open, onClose }: { open: boolean; onClose: 
     form.resetFields()
     form.setFieldsValue(
       type
-        ? { code: type.code, name: localized(type.name, lang), fields: fieldsToForm(type.fields, lang), taskTypeId: type.taskTypeId, unit: type.unit }
+        ? { code: type.code, name: localized(type.name, lang), fields: fieldsToForm(type.fields, lang), taskTypeId: type.taskTypeId, unit: type.unit, contractQuantity: type.contractQuantity ?? undefined }
         : { fields: [] },
     )
     setEditing({ type })
@@ -51,6 +51,7 @@ export function ServiceTypesDrawer({ open, onClose }: { open: boolean; onClose: 
           fields: fieldsFromForm(values.fields, lang),
           taskTypeId: values.taskTypeId,
           unit: values.unit,
+          contractQuantity: values.contractQuantity,
         },
       },
       {
@@ -142,9 +143,14 @@ export function ServiceTypesDrawer({ open, onClose }: { open: boolean; onClose: 
                 .map((tt) => ({ value: tt.id, label: localized(tt.name, lang) }))}
             />
           </Form.Item>
-          <Form.Item name="unit" label={t('serviceTypes.unit')} extra={t('serviceTypes.unitHint')}>
-            <Select allowClear style={{ width: 200 }} options={UNITS.map((u) => ({ value: u, label: t(`serviceTypes.units.${u}`) }))} />
-          </Form.Item>
+          <Flex gap={12} wrap>
+            <Form.Item name="unit" label={t('serviceTypes.unit')} extra={t('serviceTypes.unitHint')}>
+              <Select allowClear style={{ width: 200 }} options={SERVICE_UNITS.map((u) => ({ value: u, label: t(`serviceTypes.units.${u}`) }))} />
+            </Form.Item>
+            <Form.Item name="contractQuantity" label={t('serviceTypes.contract')} extra={t('serviceTypes.contractHint')}>
+              <InputNumber min={0} decimalSeparator="," style={{ width: 180 }} />
+            </Form.Item>
+          </Flex>
           <Divider titlePlacement="start">{t('assetTypes.fields')}</Divider>
           <FieldsEditor form={form} />
         </Form>

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { MonthlyContent } from '../../api/monthly'
 import { localized } from '../../i18n/localized'
 import { REPORT_STATUS_COLORS } from '../review/reportStatus'
+import { amount, unitLabel } from '../shifts/volume'
 
 interface Props {
   content: MonthlyContent
@@ -28,7 +29,7 @@ export function MonthlyContentView({ content, onInclude, onDeleteAdjustment, onO
         <Statistic title={t('monthly.totalMeters')} value={content.totals.meters} suffix="m" />
         <Statistic title={t('monthly.totalBillable')} value={hours(content.totals.billableMinutes)} suffix={h} />
         {content.totals.quantities.map((q) => (
-          <Statistic key={q.unit ?? '-'} title={t('monthly.totalQuantity')} value={q.quantity} suffix={q.unit ?? ''} />
+          <Statistic key={q.unit ?? '-'} title={t('monthly.totalQuantity')} value={q.quantity} suffix={unitLabel(t, q.unit)} />
         ))}
         <Statistic title={t('monthly.acceptedReports')} value={content.acceptedCount} />
         <Statistic title={t('monthly.draftReports')} value={content.draftCount} />
@@ -75,11 +76,18 @@ export function MonthlyContentView({ content, onInclude, onDeleteAdjustment, onO
                 <Table
                   size="small"
                   pagination={false}
-                  rowKey="serviceCode"
+                  rowKey={(r) => `${r.serviceCode}|${r.unit ?? ''}`}
                   dataSource={asset.quantities}
                   columns={[
-                    { title: t('reports.hole'), dataIndex: 'serviceCode' },
-                    { title: t('reports.quantities'), render: (_, r) => `${r.quantity} ${r.unit ?? ''}`, align: 'right' },
+                    { title: t('volume.service'), dataIndex: 'serviceCode' },
+                    { title: t('reports.quantities'), render: (_, r) => `${amount(r.quantity, lang)} ${unitLabel(t, r.unit)}`, align: 'right' },
+                    { title: t('volume.hours'), render: (_, r) => (r.minutes ? `${hours(r.minutes)} ${h}` : '—'), align: 'right' },
+                    {
+                      title: t('volume.productivity'),
+                      render: (_, r) =>
+                        r.productivity != null ? `${amount(r.productivity, lang)} ${t('volume.perHour', { unit: unitLabel(t, r.unit) })}` : '—',
+                      align: 'right',
+                    },
                   ]}
                 />
               )}

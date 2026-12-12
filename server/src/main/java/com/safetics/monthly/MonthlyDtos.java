@@ -24,7 +24,16 @@ public final class MonthlyDtos {
     public record HoursLine(@NotNull String code, @NotNull Map<String, String> name, @NotNull int minutes) {
     }
 
-    public record QuantityLine(String serviceCode, String unit, @NotNull BigDecimal quantity) {
+    /**
+     * Обсяг послуги в одиниці її типу: окрема секція «Обсяги» + рядки журналу з кодом виду «кількість».
+     * minutes — час рядків з обсягом, productivity — обсяг за годину (порожні в старих версіях звіту).
+     */
+    public record QuantityLine(String serviceCode, String unit, @NotNull BigDecimal quantity, Long minutes,
+                               BigDecimal productivity) {
+
+        public QuantityLine(String serviceCode, String unit, BigDecimal quantity) {
+            this(serviceCode, unit, quantity, null, null);
+        }
     }
 
     /** Бурова за місяць (основна частина: перевірені + включені менеджером). */

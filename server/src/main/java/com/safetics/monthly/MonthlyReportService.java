@@ -39,6 +39,8 @@ import com.safetics.monthly.MonthlyDtos.ShiftOption;
 import com.safetics.monthly.MonthlyDtos.UnreviewedReport;
 import com.safetics.projects.ProjectDtos.ProjectView;
 import com.safetics.projects.ProjectService;
+import com.safetics.reports.Units;
+import com.safetics.reports.VolumeService;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -301,8 +303,8 @@ public class MonthlyReportService {
         List<ReportRow> rows = db.sql("""
                         select r.id as report_id, s.id as shift_id, s.shift_date, s.asset_id, a.code as asset_code, s.shift_name,
                                r.status,
-                               coalesce((select sum(i.depth_to - i.depth_from) from shift_report_interval i
-                                         where i.report_id = r.id), 0) as meters,
+                               coalesce((select sum(i.depth_to - i.depth_from) from shift_report_volume i
+                                         where i.report_id = r.id and i.kind = 'interval'), 0) as meters,
                                coalesce((select sum(t.end_minute - t.start_minute) from shift_report_time t
                                          join activity_code ac on ac.id = t.activity_code_id
                                          where t.report_id = r.id and ac.billable), 0) as billable
@@ -354,11 +356,12 @@ public class MonthlyReportService {
             BigDecimal assetMeters = entry.getValue().stream().map(ReportRow::meters).reduce(BigDecimal.ZERO, BigDecimal::add);
             int assetBillable = entry.getValue().stream().mapToInt(ReportRow::billable).sum();
             List<MetersLine> byHole = db.sql("""
-                            select sv.code, i.core_size, sum(i.depth_to - i.depth_from) as meters, sum(i.core_length) as core
-                            from shift_report_interval i join service sv on sv.id = i.service_id
-                            where i.report_id in (%s)
-                            group by sv.code, i.core_size
-                            order by sv.code, i.core_size
+                            select sv.code, i.fields ->> 'coreSize' as core_size, sum(i.depth_to - i.depth_from) as meters,
+                                   sum((i.fields ->> 'coreLength')::numeric) as core
+                            from shift_report_volume i join service sv on sv.id = i.service_id
+                            where i.report_id in (%s) and i.kind = 'interval'
+                            group by 1, 2
+                            order by 1, 2
                             """.formatted(in))
                     .params(ids.toArray())
                     .query((rs, n) -> new MetersLine(rs.getString("code"), rs.getString("core_size"), rs.getBigDecimal("meters"),
@@ -387,6 +390,7 @@ public class MonthlyReportService {
                     .params(ids.toArray())
                     .query((rs, n) -> new QuantityLine(rs.getString("code"), rs.getString("unit"), rs.getBigDecimal("quantity")))
                     .list();
+            quantities = withVolumes(quantities, in, ids);
             quantities.forEach(q -> quantityByUnit.merge(q.unit() == null ? "" : q.unit(), q.quantity(), BigDecimal::add));
             assets.add(new AssetBlock(entry.getKey(), entry.getValue().get(0).assetCode(), entry.getValue().size(), assetMeters,
                     byHole, assetBillable, hours, quantities));
@@ -410,6 +414,44 @@ public class MonthlyReportService {
         int totalMinutes = billable + adjHours.multiply(BigDecimal.valueOf(60)).setScale(0, java.math.RoundingMode.HALF_UP).intValue();
         MonthlyTotals totals = new MonthlyTotals(meters.add(adjMeters), totalMinutes, totalQuantities, adjMeters, adjHours);
         return new MonthlyContent(assets, unreviewed, adjustments, totals, accepted, drafts);
+    }
+
+    /**
+     * Обсяги з рядків журналу (коди виду «кількість») — в одиниці типу послуги, разом з окремою секцією
+     * «Обсяги» тієї ж послуги й одиниці; час і продуктивність — за рядками з обсягом.
+     */
+    private List<QuantityLine> withVolumes(List<QuantityLine> quantities, String in, List<UUID> ids) {
+        Map<String, Object[]> lines = new LinkedHashMap<>();
+        for (QuantityLine q : quantities) {
+            lines.put(q.serviceCode() + "|" + q.unit(), new Object[] {q.serviceCode(), q.unit(), q.quantity(), 0L});
+        }
+        db.sql("""
+                        select sv.code, st.unit as service_unit, ac.unit as code_unit, sum(v.quantity) as quantity,
+                               sum(t.end_minute - t.start_minute) as minutes
+                        from shift_report_volume v
+                                 join shift_report_time t on t.id = v.time_id
+                                 join activity_code ac on ac.id = t.activity_code_id
+                                 join service sv on sv.id = v.service_id
+                                 join service_type st on st.id = sv.service_type_id
+                        where v.report_id in (%s) and v.kind = 'quantity'
+                        group by 1, 2, 3
+                        order by 1
+                        """.formatted(in))
+                .params(ids.toArray())
+                .query((rs, n) -> {
+                    String unit = Units.reportUnit(rs.getString("service_unit"), rs.getString("code_unit"));
+                    BigDecimal quantity = Units.fromBase(unit, rs.getBigDecimal("quantity"));
+                    lines.merge(rs.getString("code") + "|" + unit,
+                            new Object[] {rs.getString("code"), unit, quantity, rs.getLong("minutes")},
+                            (a, b) -> new Object[] {a[0], a[1], ((BigDecimal) a[2]).add((BigDecimal) b[2]),
+                                    (Long) a[3] + (Long) b[3]});
+                    return null;
+                })
+                .list();
+        return lines.values().stream()
+                .map(l -> new QuantityLine((String) l[0], (String) l[1], Units.plain((BigDecimal) l[2]),
+                        (Long) l[3] == 0 ? null : (Long) l[3], VolumeService.productivity((BigDecimal) l[2], (Long) l[3])))
+                .toList();
     }
 
     private List<AdjustmentView> adjustments(UUID projectId, LocalDate month) {

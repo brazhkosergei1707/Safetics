@@ -17,6 +17,7 @@ import com.safetics.assets.FieldDefinition;
 import com.safetics.core.audit.AuditService;
 import com.safetics.core.tenancy.TenantContext;
 import com.safetics.core.web.ApiException;
+import com.safetics.reports.Units;
 import com.safetics.services.ServiceDtos.ServiceTypeRequest;
 import com.safetics.services.ServiceDtos.ServiceTypeView;
 import com.safetics.tasks.TaskDtos.TaskTypeView;
@@ -37,7 +38,8 @@ public class ServiceTypeService {
     private static final TypeReference<Map<String, String>> NAME = new TypeReference<>() {
     };
 
-    private static final String SELECT = "select id, code, name, fields, task_type_id, unit, template_key, archived_at from service_type";
+    private static final String SELECT =
+            "select id, code, name, fields, task_type_id, unit, contract_quantity, template_key, archived_at from service_type";
 
     private final JdbcClient db;
     private final JsonMapper json;
@@ -79,12 +81,14 @@ public class ServiceTypeService {
                 ? checkTaskType(request.taskTypeId())
                 : taskTypes.createPerformType(request.code(), request.name(), templateKey).id();
         UUID id = db.sql("""
-                        insert into service_type (company_id, code, name, fields, task_type_id, unit, template_key)
-                        values (?, ?, cast(? as jsonb), cast(? as jsonb), ?, ?, ?)
+                        insert into service_type (company_id, code, name, fields, task_type_id, unit, contract_quantity,
+                                                  template_key)
+                        values (?, ?, cast(? as jsonb), cast(? as jsonb), ?, ?, ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()),
-                        json.writeValueAsString(request.fields()), taskTypeId, blankToNull(request.unit()), templateKey)
+                        json.writeValueAsString(request.fields()), taskTypeId, blankToNull(request.unit()),
+                        Units.toBase(blankToNull(request.unit()), request.contractQuantity()), templateKey)
                 .query(UUID.class).single();
         audit.record("service_type", id, "create", Map.of("code", request.code()));
         return get(id);
@@ -104,11 +108,11 @@ public class ServiceTypeService {
         }
         db.sql("""
                         update service_type set name = cast(? as jsonb), fields = cast(? as jsonb), task_type_id = ?,
-                                                unit = ?, updated_at = now()
+                                                unit = ?, contract_quantity = ?, updated_at = now()
                         where id = ?
                         """)
                 .params(json.writeValueAsString(request.name()), json.writeValueAsString(request.fields()), taskTypeId,
-                        blankToNull(request.unit()), id)
+                        blankToNull(request.unit()), Units.toBase(blankToNull(request.unit()), request.contractQuantity()), id)
                 .update();
         audit.record("service_type", id, "update", Map.of("code", request.code()));
         return get(id);
@@ -149,12 +153,15 @@ public class ServiceTypeService {
         if (request.unit() != null && !request.unit().isBlank() && !UNITS.contains(request.unit())) {
             errors.put("unit", "invalid_option");
         }
+        if (request.contractQuantity() != null && request.contractQuantity().signum() <= 0) {
+            errors.put("contractQuantity", "too_small");
+        }
         if (!errors.isEmpty()) {
             throw ApiException.validation(errors);
         }
     }
 
-    static final java.util.Set<String> UNITS = java.util.Set.of("m", "m2", "m3", "pcs", "order", "h");
+    static final java.util.Set<String> UNITS = java.util.Set.copyOf(Units.SERVICE_UNITS);
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
@@ -168,6 +175,8 @@ public class ServiceTypeService {
                 json.readValue(rs.getString("fields"), FIELDS),
                 rs.getObject("task_type_id", UUID.class),
                 rs.getString("unit"),
+                rs.getBigDecimal("contract_quantity") == null ? null
+                        : Units.plain(Units.fromBase(rs.getString("unit"), rs.getBigDecimal("contract_quantity"))),
                 rs.getString("template_key"),
                 rs.getObject("archived_at") != null);
     }

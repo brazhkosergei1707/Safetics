@@ -30,6 +30,8 @@ import { useProjectServices } from '../../api/services'
 import { localized } from '../../i18n/localized'
 import { intervalText, type TimeRow, timeRowsFromReport, timeRowsToRequest } from '../shifts/timeLog'
 import { TimeLogFields } from '../shifts/TimeLogFields'
+import { amount, unitLabel } from '../shifts/volume'
+import { VolumeTotals } from '../shifts/VolumeTotals'
 import { ReportHistory } from './ReportHistory'
 import { REPORT_STATUS_COLORS } from './reportStatus'
 
@@ -164,11 +166,17 @@ export function ReviewDrawer({ shiftId, onClose }: { shiftId?: string; onClose: 
               { title: t('reports.task'), render: (_, r) => (r.taskNumber ? `#${r.taskNumber} ${r.taskTitle ?? ''}` : '') },
               {
                 title: t('reports.interval'),
-                render: (_, r) => (r.interval ? `${r.interval.serviceCode}: ${intervalText(r.interval, t)}` : ''),
+                render: (_, r) =>
+                  r.interval
+                    ? `${r.interval.serviceCode}: ${intervalText(r.interval, t)}`
+                    : r.volume
+                      ? `${r.volume.serviceCode}: ${amount(r.volume.quantity, lang)} ${unitLabel(t, r.volume.unit)}`
+                      : '',
               },
               { title: t('reports.comment'), dataIndex: 'comment' },
             ]}
           />
+          <VolumeTotals volumes={data.report.totals.volumes} />
 
           {data.report.intervals.some((x) => !x.linked) && (
             <>
@@ -301,6 +309,7 @@ function CorrectionModal({ data, startsAt, onCancel, onDone }: {
   }
   const required = [{ required: true, message: t('validation.required') }]
   const drillingCodes = new Set((codes.data ?? []).filter((c) => c.drilling).map((c) => c.id))
+  const quantityCodes = new Set((codes.data ?? []).filter((c) => c.volumeKind === 'quantity').map((c) => c.id))
   const serviceOptions = (services.data ?? []).map((s) => ({ value: s.id, label: s.code }))
 
   const initial: CorrectionValues = {
@@ -318,7 +327,7 @@ function CorrectionModal({ data, startsAt, onCancel, onDone }: {
           body: {
             version: report.version,
             comment: v.comment,
-            times: timeRowsToRequest(v.times, drillingCodes, toOffset),
+            times: timeRowsToRequest(v.times, drillingCodes, toOffset, quantityCodes),
             quantities: (v.quantities ?? [])
               .filter((x) => x.serviceId && x.quantity != null)
               .map((x) => ({ serviceId: x.serviceId!, quantity: x.quantity!, comment: x.comment })),

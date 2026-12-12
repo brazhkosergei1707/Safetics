@@ -76,8 +76,8 @@ public class ReportReviewService {
             return db.sql("""
                             select s.id, s.project_id, p.code as project_code, a.code as asset_code, s.shift_date, s.shift_name,
                                    r.status, r.submitted_at,
-                                   coalesce((select sum(i.depth_to - i.depth_from) from shift_report_interval i
-                                             where i.report_id = r.id), 0) as meters,
+                                   coalesce((select sum(i.depth_to - i.depth_from) from shift_report_volume i
+                                             where i.report_id = r.id and i.kind = 'interval'), 0) as meters,
                                    coalesce((select sum(t.end_minute - t.start_minute) from shift_report_time t
                                              join activity_code ac on ac.id = t.activity_code_id
                                              where t.report_id = r.id and ac.billable), 0) as billable

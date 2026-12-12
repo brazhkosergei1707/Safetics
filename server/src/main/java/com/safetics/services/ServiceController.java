@@ -112,6 +112,11 @@ public class ServiceController {
         return services.get(id);
     }
 
+    @GetMapping("/services/{id}/progress")
+    public ServiceDtos.ServiceProgress progress(@PathVariable("id") UUID id) {
+        return services.progress(id);
+    }
+
     @PutMapping("/services/{id}")
     public ServiceView update(@PathVariable("id") UUID id, @Valid @RequestBody ServiceUpdateRequest request) {
         return services.update(id, request);

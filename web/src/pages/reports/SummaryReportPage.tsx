@@ -7,6 +7,7 @@ import { useAssets, useAssetTypes } from '../../api/assets'
 import { useProjects } from '../../api/projects'
 import { type SummaryPeriod, type SummaryRow, useSummary } from '../../api/reports'
 import { localized } from '../../i18n/localized'
+import { amount, unitLabel } from '../shifts/volume'
 
 const DATE = 'YYYY-MM-DD'
 const CATEGORY_COLORS: Record<string, string> = {
@@ -61,6 +62,20 @@ export function SummaryReportPage() {
     return [...keys.entries()].sort((a, b) => a[0] - b[0])
   }, [summary.data])
 
+  /** Обсяги за послугами: «AREA-1: 1,7 га · 0,14 га/год». */
+  const volumeText = (r: SummaryRow, withProductivity = true) =>
+    r.volumes
+      .map(
+        (v) =>
+          `${v.serviceCode}: ${amount(v.quantity, lang)} ${unitLabel(t, v.unit)}` +
+          (withProductivity && v.productivity != null
+            ? ` · ${amount(v.productivity, lang)} ${t('volume.perHour', { unit: unitLabel(t, v.unit) })}`
+            : ''),
+      )
+      .join('; ')
+  // Колонка обсягів — коли є обсяги не в метрах (метри — окремою колонкою)
+  const showVolumes = (summary.data?.total.volumes ?? []).some((v) => v.unit !== 'm')
+
   const exportCsv = () => {
     const data = summary.data
     if (!data) return
@@ -78,6 +93,7 @@ export function SummaryReportPage() {
       t('summary.recovery'),
       ...allBands.map(([f, to]) => bandLabel(f, to)),
       t('summary.completed'),
+      t('volume.volumes'),
     ]
     const line = (r: SummaryRow) => [
       r.assetCode ?? t('summary.total'),
@@ -93,6 +109,7 @@ export function SummaryReportPage() {
       r.recovery ?? '',
       ...allBands.map(([f]) => r.depthBands.find((b) => Number(b.from) === f)?.meters ?? 0),
       r.completedServices,
+      volumeText(r),
     ]
     const rows = [header, ...data.rows.map(line), line(data.total)]
     const csv = rows
@@ -149,6 +166,34 @@ export function SummaryReportPage() {
             : '—',
         },
         {
+          label: t('volume.volumes'),
+          children: r.volumes.length ? (
+            <Flex vertical gap={2}>
+              {r.volumes.map((v) => (
+                <span key={`${v.serviceId}|${v.unit ?? ''}`}>
+                  {v.serviceCode}: {amount(v.quantity, lang)} {unitLabel(t, v.unit)}
+                  {v.minutes > 0 && ` · ${hours(v.minutes)} ${t('projects.hoursShort')}`}
+                  {v.productivity != null && ` · ${amount(v.productivity, lang)} ${t('volume.perHour', { unit: unitLabel(t, v.unit) })}`}
+                </span>
+              ))}
+            </Flex>
+          ) : (
+            '—'
+          ),
+        },
+        {
+          label: t('volume.breakdown'),
+          children: r.breakdown.length
+            ? r.breakdown
+                .map(
+                  (b) =>
+                    `${b.activityCode}${Object.keys(b.fields).length ? ` (${Object.values(b.fields).join(', ')})` : ''}: ` +
+                    `${amount(b.quantity, lang)} ${unitLabel(t, b.unit)}`,
+                )
+                .join(' · ')
+            : '—',
+        },
+        {
           label: t('summary.consumables'),
           children: r.consumables.length
             ? r.consumables.map((c) => `${localized(c.name, lang)}: ${Number(c.quantity)} ${c.unit}`).join(' · ')
@@ -183,6 +228,9 @@ export function SummaryReportPage() {
       align: 'right' as const,
       render: (_: unknown, r: SummaryRow) => num(r.depthBands.find((b) => Number(b.from) === from)?.meters ?? 0),
     })),
+    ...(showVolumes
+      ? [{ title: t('volume.volumes'), key: 'volumes', render: (_: unknown, r: SummaryRow) => volumeText(r, false) }]
+      : []),
     { title: t('summary.completed'), key: 'completed', align: 'right' as const, render: (_: unknown, r: SummaryRow) => r.completedServices },
   ]
 

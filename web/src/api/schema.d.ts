@@ -1748,6 +1748,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/services/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/role-names": {
         parameters: {
             query?: never;
@@ -2361,6 +2377,9 @@ export interface components {
             coreSize?: string;
             coreLength?: number;
             comment?: string;
+            fields?: {
+                [key: string]: unknown;
+            };
         };
         MeterRequest: {
             /** Format: uuid */
@@ -2394,6 +2413,14 @@ export interface components {
             taskId?: string;
             comment?: string;
             interval?: components["schemas"]["DrillIntervalRequest"];
+            volume?: components["schemas"]["VolumeRequest"];
+        };
+        VolumeRequest: {
+            quantity: number;
+            fields?: {
+                [key: string]: unknown;
+            };
+            comment?: string;
         };
         CodeTotal: {
             activityCode: string;
@@ -2487,6 +2514,7 @@ export interface components {
             /** Format: uuid */
             serviceId?: string;
             serviceCode?: string;
+            serviceUnit?: string;
         };
         ReportTotals: {
             /** Format: int32 */
@@ -2497,6 +2525,7 @@ export interface components {
             meters: number;
             coreLength: number;
             recovery?: number;
+            volumes: components["schemas"]["VolumeTotal"][];
         };
         ShiftReportView: {
             /** Format: uuid */
@@ -2554,6 +2583,9 @@ export interface components {
             category: string;
             billable: boolean;
             drilling: boolean;
+            /** @enum {string} */
+            volumeKind: "none" | "interval" | "quantity" | "items";
+            unit?: string;
             /** Format: uuid */
             taskId?: string;
             /** Format: int64 */
@@ -2561,6 +2593,30 @@ export interface components {
             taskTitle?: string;
             comment?: string;
             interval?: components["schemas"]["IntervalView"];
+            volume?: components["schemas"]["VolumeView"];
+        };
+        VolumeTotal: {
+            /** Format: uuid */
+            serviceId: string;
+            serviceCode: string;
+            unit?: string;
+            quantity: number;
+            /** Format: int64 */
+            minutes: number;
+            productivity?: number;
+        };
+        VolumeView: {
+            /** Format: uuid */
+            serviceId: string;
+            serviceCode: string;
+            quantity: number;
+            unit: string;
+            serviceQuantity: number;
+            serviceUnit: string;
+            fields: {
+                [key: string]: unknown;
+            };
+            comment?: string;
         };
         CrewEntry: {
             /** Format: uuid */
@@ -2644,6 +2700,7 @@ export interface components {
             plannedEnd?: string;
             /** Format: uuid */
             assigneeId?: string;
+            contractQuantity?: number;
             /** Format: int32 */
             version: number;
         };
@@ -2685,6 +2742,9 @@ export interface components {
             assigneeId?: string;
             assigneeName?: string;
             datesFromPlan: boolean;
+            unit?: string;
+            contractQuantity?: number;
+            typeContractQuantity?: number;
             /** Format: int32 */
             version: number;
             /** Format: date-time */
@@ -2699,7 +2759,8 @@ export interface components {
             /** Format: uuid */
             taskTypeId?: string;
             /** @enum {string} */
-            unit?: "m" | "m2" | "m3" | "pcs" | "order" | "h";
+            unit?: "m" | "m2" | "ha" | "l" | "m3" | "gal" | "pcs" | "order" | "h";
+            contractQuantity?: number;
         };
         ServiceTypeView: {
             /** Format: uuid */
@@ -2712,7 +2773,8 @@ export interface components {
             /** Format: uuid */
             taskTypeId: string;
             /** @enum {string} */
-            unit?: "m" | "m2" | "m3" | "pcs" | "order" | "h";
+            unit?: "m" | "m2" | "ha" | "l" | "m3" | "gal" | "pcs" | "order" | "h";
+            contractQuantity?: number;
             templateKey?: string;
             archived: boolean;
         };
@@ -3109,6 +3171,11 @@ export interface components {
             /** Format: int32 */
             sortOrder?: number;
             drilling?: boolean;
+            /** @enum {string} */
+            volumeKind?: "none" | "interval" | "quantity" | "items";
+            /** @enum {string} */
+            unit?: "m" | "m2" | "ha" | "l" | "m3" | "gal" | "pcs";
+            lineFields?: components["schemas"]["FieldDefinition"][];
         };
         ActivityCodeView: {
             /** Format: uuid */
@@ -3121,6 +3188,11 @@ export interface components {
             category: "productive" | "contractor_npt" | "client_standby" | "other";
             billable: boolean;
             drilling: boolean;
+            /** @enum {string} */
+            volumeKind: "none" | "interval" | "quantity" | "items";
+            /** @enum {string} */
+            unit?: "m" | "m2" | "ha" | "l" | "m3" | "gal" | "pcs";
+            lineFields: components["schemas"]["FieldDefinition"][];
             /** Format: int32 */
             sortOrder: number;
             templateKey?: string;
@@ -3335,6 +3407,9 @@ export interface components {
             serviceCode?: string;
             unit?: string;
             quantity: number;
+            /** Format: int64 */
+            minutes?: number;
+            productivity?: number;
         };
         UnreviewedReport: {
             /** Format: uuid */
@@ -3427,6 +3502,7 @@ export interface components {
             plannedEnd?: string;
             /** Format: uuid */
             assigneeId?: string;
+            contractQuantity?: number;
         };
         InclusionRequest: {
             /** Format: uuid */
@@ -3647,6 +3723,21 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        ServiceProgress: {
+            /** Format: uuid */
+            serviceId: string;
+            unit?: string;
+            done: number;
+            contract?: number;
+            remaining?: number;
+            percent?: number;
+            overContract: boolean;
+            /** Format: int64 */
+            minutes: number;
+            productivity?: number;
+            reachedDepth?: number;
+            drilledMeters?: number;
+        };
         RoleNameView: {
             code: string;
             name: string;
@@ -3701,6 +3792,16 @@ export interface components {
             unit: string;
             quantity: number;
         };
+        ServiceVolume: {
+            /** Format: uuid */
+            serviceId: string;
+            serviceCode: string;
+            unit?: string;
+            quantity: number;
+            /** Format: int64 */
+            minutes: number;
+            productivity?: number;
+        };
         SummaryRow: {
             /** Format: uuid */
             assetId?: string;
@@ -3732,6 +3833,8 @@ export interface components {
             /** Format: int64 */
             completedServices: number;
             consumables: components["schemas"]["ItemQuantity"][];
+            volumes: components["schemas"]["ServiceVolume"][];
+            breakdown: components["schemas"]["VolumeBreakdown"][];
         };
         SummaryView: {
             /** @enum {string} */
@@ -3748,6 +3851,16 @@ export interface components {
         };
         UnitQuantity: {
             unit: string;
+            quantity: number;
+        };
+        VolumeBreakdown: {
+            activityCode: string;
+            /** @enum {string} */
+            kind: "interval" | "quantity";
+            unit: string;
+            fields: {
+                [key: string]: string;
+            };
             quantity: number;
         };
         BoardAsset: {
@@ -7420,6 +7533,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TaskView"][];
+                };
+            };
+        };
+    };
+    progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceProgress"];
                 };
             };
         };

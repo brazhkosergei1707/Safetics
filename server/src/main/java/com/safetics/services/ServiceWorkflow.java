@@ -33,7 +33,10 @@ import com.safetics.customers.CustomerService;
 import com.safetics.projects.ProjectDtos.ProjectView;
 import com.safetics.projects.ProjectRoles;
 import com.safetics.projects.ProjectService;
+import com.safetics.reports.Units;
+import com.safetics.reports.VolumeService;
 import com.safetics.services.ServiceDtos.ServiceCreateRequest;
+import com.safetics.services.ServiceDtos.ServiceProgress;
 import com.safetics.services.ServiceDtos.ServiceTypeView;
 import com.safetics.services.ServiceDtos.ServiceUpdateRequest;
 import com.safetics.services.ServiceDtos.ServiceView;
@@ -73,6 +76,7 @@ public class ServiceWorkflow {
                    mt.assignee_id, au.full_name as assignee_name,
                    exists (select 1 from task pt where pt.service_id = s.id and pt.asset_id is not null
                                                   and pt.status_category <> 'cancelled') as dates_from_plan,
+                   t.unit, s.contract_quantity, t.contract_quantity as type_contract_quantity,
                    s.version, s.created_at
             from service s
                      join service_type t on t.id = s.service_type_id
@@ -101,9 +105,12 @@ public class ServiceWorkflow {
     private final CustomerService customers;
     private final TaskWorkflow tasks;
     private final AuditService audit;
+    private final VolumeService volumes;
 
     public ServiceWorkflow(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
-                           ServiceTypeService types, CustomerService customers, TaskWorkflow tasks, AuditService audit) {
+                           ServiceTypeService types, CustomerService customers, TaskWorkflow tasks, AuditService audit,
+                           VolumeService volumes) {
+        this.volumes = volumes;
         this.db = db;
         this.json = json;
         this.projects = projects;
@@ -143,6 +150,13 @@ public class ServiceWorkflow {
         return db.sql(SELECT + " where s.id = ?").param(id).query(this::map).optional();
     }
 
+    /** Прогрес послуги з рапортів: виконано / залишок / % від обсягу за договором. */
+    @Transactional(readOnly = true)
+    public ServiceProgress progress(UUID id) {
+        get(id);
+        return volumes.progress(id);
+    }
+
     // ---------------------------------------------------------------- зміни
 
     @Transactional
@@ -163,16 +177,18 @@ public class ServiceWorkflow {
         UUID customerId = customer(project, request.customerId(), request.newCustomerName(), null);
         checkDates(request.plannedStart(), request.plannedEnd());
         Map<String, Object> attributes = validAttributes(type, request.attributes());
+        checkContract(request.contractQuantity());
 
         UUID id = db.sql("""
                         insert into service (company_id, project_id, service_type_id, code, name, customer_id, attributes,
-                                             planned_start, planned_end, created_by)
-                        values (?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?)
+                                             planned_start, planned_end, contract_quantity, created_by)
+                        values (?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), projectId, type.id(), request.code().trim(),
                         blankToNull(request.name()), customerId, json.writeValueAsString(attributes),
-                        request.plannedStart(), request.plannedEnd(), currentUserId())
+                        request.plannedStart(), request.plannedEnd(),
+                        Units.toBase(type.unit(), request.contractQuantity()), currentUserId())
                 .query(UUID.class).single();
         audit.record("service", id, "create", Map.of("projectId", projectId, "type", type.code(), "code", request.code().trim()));
         // Замовник відповідального не обирає — супервайзер проєкту
@@ -202,6 +218,7 @@ public class ServiceWorkflow {
             throw ApiException.validation("plannedStart", "from_plan");
         }
         Map<String, Object> attributes = validAttributes(type, request.attributes());
+        checkContract(request.contractQuantity());
         // Значення полів, яких уже немає в схемі типу, не губляться
         existing.attributes().forEach((key, value) -> {
             if (type.fields().stream().noneMatch(f -> f.key().equals(key))) {
@@ -212,11 +229,12 @@ public class ServiceWorkflow {
         int updated = db.sql("""
                         update service
                         set code = ?, name = ?, customer_id = ?, attributes = cast(? as jsonb), planned_start = ?,
-                            planned_end = ?, version = version + 1, updated_at = now()
+                            planned_end = ?, contract_quantity = ?, version = version + 1, updated_at = now()
                         where id = ? and version = ?
                         """)
                 .params(request.code().trim(), blankToNull(request.name()), customerId, json.writeValueAsString(attributes),
-                        request.plannedStart(), request.plannedEnd(), id, request.version())
+                        request.plannedStart(), request.plannedEnd(), Units.toBase(type.unit(), request.contractQuantity()),
+                        id, request.version())
                 .update();
         if (updated == 0) {
             throw ApiException.conflict("stale_version");
@@ -447,6 +465,12 @@ public class ServiceWorkflow {
         return project.customerId() == null ? service.customerId() : null;
     }
 
+    private static void checkContract(BigDecimal contract) {
+        if (contract != null && contract.signum() <= 0) {
+            throw ApiException.validation("contractQuantity", "too_small");
+        }
+    }
+
     private static void checkDates(LocalDate start, LocalDate end) {
         if (start != null && end != null && end.isBefore(start)) {
             throw ApiException.validation("plannedEnd", "before_start");
@@ -470,6 +494,7 @@ public class ServiceWorkflow {
         compare(changes, "customerId", before.customerId(), after.customerId());
         compare(changes, "plannedStart", before.plannedStart(), after.plannedStart());
         compare(changes, "plannedEnd", before.plannedEnd(), after.plannedEnd());
+        compare(changes, "contractQuantity", before.contractQuantity(), after.contractQuantity());
         Set<String> keys = new LinkedHashSet<>(before.attributes().keySet());
         keys.addAll(after.attributes().keySet());
         for (String key : keys) {
@@ -523,6 +548,11 @@ public class ServiceWorkflow {
                 rs.getObject("assignee_id", UUID.class),
                 rs.getString("assignee_name"),
                 rs.getBoolean("dates_from_plan"),
+                rs.getString("unit"),
+                rs.getBigDecimal("contract_quantity") == null ? null
+                        : Units.plain(Units.fromBase(rs.getString("unit"), rs.getBigDecimal("contract_quantity"))),
+                rs.getBigDecimal("type_contract_quantity") == null ? null
+                        : Units.plain(Units.fromBase(rs.getString("unit"), rs.getBigDecimal("type_contract_quantity"))),
                 rs.getInt("version"),
                 rs.getObject("created_at", OffsetDateTime.class));
     }

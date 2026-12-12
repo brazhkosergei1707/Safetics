@@ -24,7 +24,11 @@ public final class ShiftReportDtos {
     private ShiftReportDtos() {
     }
 
-    /** drilling — код «Буріння»: у рядку інтервал (свердловина — із задачі рядка). */
+    /**
+     * volumeKind — вид обсягу коду (none / interval / quantity / items), unit — одиниця коду. drilling —
+     * інтервальний код («Буріння»): у рядку інтервал (свердловина — із задачі рядка). volume — обсяг рядка
+     * (для інтервалу — метри), зокрема в одиниці послуги.
+     */
     public record TimeEntryView(
             @NotNull int startMinute,
             @NotNull int endMinute,
@@ -34,11 +38,39 @@ public final class ShiftReportDtos {
             @NotNull String category,
             @NotNull boolean billable,
             @NotNull boolean drilling,
+            @NotNull @Schema(allowableValues = {"none", "interval", "quantity", "items"}) String volumeKind,
+            String unit,
             UUID taskId,
             Long taskNumber,
             String taskTitle,
             String comment,
-            IntervalView interval) {
+            IntervalView interval,
+            VolumeView volume) {
+    }
+
+    /**
+     * Обсяг рядка журналу: quantity — в одиниці коду unit; serviceQuantity — в одиниці звітів serviceUnit
+     * (одиниця типу послуги або базова одиниця розмірності коду). fields — поля рядка за кодом.
+     */
+    public record VolumeView(
+            @NotNull UUID serviceId,
+            @NotNull String serviceCode,
+            @NotNull BigDecimal quantity,
+            @NotNull String unit,
+            @NotNull BigDecimal serviceQuantity,
+            @NotNull String serviceUnit,
+            @NotNull Map<String, Object> fields,
+            String comment) {
+    }
+
+    /** Обсяг послуги в рапорті: в одиниці звітів, час рядків з обсягом і продуктивність (обсяг / год). */
+    public record VolumeTotal(
+            @NotNull UUID serviceId,
+            @NotNull String serviceCode,
+            String unit,
+            @NotNull BigDecimal quantity,
+            @NotNull long minutes,
+            BigDecimal productivity) {
     }
 
     /**
@@ -87,7 +119,8 @@ public final class ShiftReportDtos {
     /**
      * Помилка (блокує подання) або попередження. code: time_empty, time_gap, time_overlap,
      * time_total, depth_gap, core_over_100, meter_mismatch, drilling_without_interval (буріння без інтервалу:
-     * params from, to — хвилини).
+     * params from, to — хвилини), volume_without_value (код з обсягом без значення: from, to, code),
+     * over_contract (сума за послугою понад договір: service, contract, done, unit).
      */
     public record ReportIssue(
             @NotNull String code,
@@ -108,7 +141,8 @@ public final class ShiftReportDtos {
             @NotNull List<CodeTotal> byCode,
             @NotNull BigDecimal meters,
             @NotNull BigDecimal coreLength,
-            BigDecimal recovery) {
+            BigDecimal recovery,
+            @NotNull List<VolumeTotal> volumes) {
     }
 
     /** Початок інтервалу для нового рапорту: свердловина й останнє «до» з попередніх рапортів. */
@@ -119,14 +153,18 @@ public final class ShiftReportDtos {
             UUID taskId) {
     }
 
-    /** Задача проєкту для рядка журналу часу (буріння свердловини, переїзд, ТО…); serviceId — свердловина задачі. */
+    /**
+     * Задача проєкту для рядка журналу часу (буріння свердловини, переїзд, ТО…); serviceId — свердловина
+     * (послуга) задачі, serviceUnit — одиниця типу послуги (у рядку з обсягом — лише коди тієї ж розмірності).
+     */
     public record ReportTaskOption(
             @NotNull UUID id,
             @NotNull long number,
             @NotNull String title,
             @NotNull String statusCategory,
             UUID serviceId,
-            String serviceCode) {
+            String serviceCode,
+            String serviceUnit) {
     }
 
     /** Подія рапорту: подано, повернуто / виправлено / перевірено замовником, погоджено, повернуто в чернетку. */
@@ -188,21 +226,34 @@ public final class ShiftReportDtos {
             @NotNull List<UUID> activityCodeIds) {
     }
 
-    /** interval — лише для коду «Буріння» (без нього — попередження); свердловина — із задачі рядка. */
+    /**
+     * interval — лише для інтервального коду («Буріння»), volume — лише для коду виду «кількість» (без
+     * значення — попередження); послуга — із задачі рядка (з обсягом задача послуги обов'язкова).
+     */
     public record TimeEntryRequest(
             @NotNull Integer startMinute,
             @NotNull Integer endMinute,
             @NotNull UUID activityCodeId,
             UUID taskId,
             String comment,
-            @Valid DrillIntervalRequest interval) {
+            @Valid DrillIntervalRequest interval,
+            @Valid VolumeRequest volume) {
     }
 
+    /** coreSize і coreLength — поля рядка «Типорозмір» і «Керн»; fields — інші поля рядка за кодом. */
     public record DrillIntervalRequest(
             @NotNull BigDecimal depthFrom,
             @NotNull BigDecimal depthTo,
             String coreSize,
             BigDecimal coreLength,
+            String comment,
+            Map<String, Object> fields) {
+    }
+
+    /** Кількість в одиниці коду (> 0) і поля рядка за кодом. */
+    public record VolumeRequest(
+            @NotNull BigDecimal quantity,
+            Map<String, Object> fields,
             String comment) {
     }
 

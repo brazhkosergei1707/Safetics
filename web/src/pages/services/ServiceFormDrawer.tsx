@@ -1,4 +1,4 @@
-import { App, Alert, Button, DatePicker, Descriptions, Divider, Drawer, Flex, Form, Input, Select, Typography } from 'antd'
+import { App, Alert, Button, DatePicker, Descriptions, Divider, Drawer, Flex, Form, Input, InputNumber, Progress, Select, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,10 +6,18 @@ import { hasPermission, useSession } from '../../api/auth'
 import { ApiError } from '../../api/client'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import type { Project } from '../../api/projects'
-import { type ServiceItem, type ServiceType, useCreateService, useCustomerOptions, useUpdateService } from '../../api/services'
+import {
+  type ServiceItem,
+  type ServiceType,
+  useCreateService,
+  useCustomerOptions,
+  useServiceProgress,
+  useUpdateService,
+} from '../../api/services'
 import { useServiceTasks, useTaskTypes } from '../../api/tasks'
 import { AttributeField } from '../../components/AttributeField'
 import { localized } from '../../i18n/localized'
+import { amount, unitLabel } from '../shifts/volume'
 import { TaskTable } from '../tasks/TaskTable'
 import { useAssigneeOptions } from '../tasks/taskRights'
 
@@ -23,6 +31,7 @@ interface FormValues {
   plannedStart?: Dayjs
   plannedEnd?: Dayjs
   assigneeId?: string
+  contractQuantity?: number
   attributes: Record<string, unknown>
 }
 
@@ -73,6 +82,8 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
   const showTasks = open && !!service && !!onOpenTask && hasPermission(session, 'task.view')
   const serviceTasks = useServiceTasks(service?.id, showTasks)
   const taskTypes = useTaskTypes(true, showTasks)
+  const progress = useServiceProgress(service?.id, open)
+  const lang = i18n.language
 
   useEffect(() => {
     if (!open) return
@@ -86,6 +97,7 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
             plannedStart: service.plannedStart ? dayjs(service.plannedStart) : undefined,
             plannedEnd: service.plannedEnd ? dayjs(service.plannedEnd) : undefined,
             assigneeId: service.assigneeId ?? undefined,
+            contractQuantity: service.contractQuantity ?? undefined,
             attributes: service.attributes,
           }
         : { attributes: {} },
@@ -108,6 +120,7 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
       plannedEnd: values.plannedEnd?.format('YYYY-MM-DD'),
       // Без права призначати — лишаємо поточного (сервер усе одно не змінить)
       assigneeId: canAssign ? values.assigneeId : (service?.assigneeId ?? undefined),
+      contractQuantity: values.contractQuantity,
       attributes,
     }
     const handlers = {
@@ -163,6 +176,48 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
               : []),
           ]}
         />
+      )}
+      {progress.data && (progress.data.done > 0 || progress.data.contract != null) && (
+        <div data-testid="service-progress" style={{ marginBottom: 16 }}>
+          <Typography.Text strong>{t('volume.progress')}</Typography.Text>
+          {progress.data.percent != null && (
+            <Progress
+              percent={Math.min(100, progress.data.percent)}
+              format={() => `${progress.data.percent}%`}
+              status={progress.data.overContract ? 'exception' : undefined}
+            />
+          )}
+          <Descriptions
+            size="small"
+            column={2}
+            items={[
+              { label: t('volume.done'), children: `${amount(progress.data.done, lang)} ${unitLabel(t, progress.data.unit)}` },
+              ...(progress.data.contract != null
+                ? [
+                    { label: t('volume.contract'), children: `${amount(progress.data.contract, lang)} ${unitLabel(t, progress.data.unit)}` },
+                    { label: t('volume.remaining'), children: `${amount(progress.data.remaining, lang)} ${unitLabel(t, progress.data.unit)}` },
+                  ]
+                : []),
+              ...(progress.data.productivity != null
+                ? [
+                    {
+                      label: t('volume.productivity'),
+                      children: `${amount(progress.data.productivity, lang)} ${t('volume.perHour', { unit: unitLabel(t, progress.data.unit) })}`,
+                    },
+                  ]
+                : []),
+              ...(progress.data.reachedDepth != null
+                ? [{ label: t('volume.reachedDepth'), children: `${amount(progress.data.reachedDepth, lang)} m` }]
+                : []),
+              ...(progress.data.drilledMeters != null
+                ? [{ label: t('volume.drilledMeters'), children: `${amount(progress.data.drilledMeters, lang)} m` }]
+                : []),
+            ]}
+          />
+          {progress.data.overContract && (
+            <Alert type="warning" showIcon style={{ marginTop: 8 }} title={t('volume.overContract')} />
+          )}
+        </div>
       )}
       {service?.cancelReason && (
         <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t('services.cancelReason')} description={service.cancelReason} />
@@ -222,6 +277,17 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
             </Form.Item>
           )
         )}
+        <Form.Item
+          name="contractQuantity"
+          label={t('volume.contractOwn')}
+          extra={
+            type.contractQuantity != null
+              ? t('volume.contractFromType', { value: amount(type.contractQuantity, lang), unit: unitLabel(t, type.unit) })
+              : undefined
+          }
+        >
+          <InputNumber min={0} decimalSeparator="," suffix={unitLabel(t, type.unit)} style={{ width: 200 }} />
+        </Form.Item>
         {type.fields.map((field) => (
           <AttributeField key={field.key} field={field} language={i18n.language} />
         ))}

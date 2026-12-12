@@ -9,9 +9,20 @@ export interface IntervalFields {
   coreSize?: string
   coreLength?: number
   comment?: string
+  /** Інші поля рядка інтервального коду (крім типорозміру й керна) */
+  fields?: Record<string, unknown>
 }
 
-/** Рядок журналу часу; interval — лише для коду «Буріння» (рядок часу = один інтервал). */
+/** Обсяг рядка з кодом виду «кількість»: в одиниці коду, поля рядка за кодом. */
+export interface VolumeFields {
+  quantity?: number
+  fields?: Record<string, unknown>
+  comment?: string
+}
+
+const INTERVAL_KEYS = new Set(['coreSize', 'coreLength'])
+
+/** Рядок журналу часу; interval — лише для інтервального коду («Буріння»), volume — для коду «кількість». */
 export interface TimeRow {
   from?: Dayjs
   to?: Dayjs
@@ -19,6 +30,7 @@ export interface TimeRow {
   taskId?: string
   comment?: string
   interval?: IntervalFields
+  volume?: VolumeFields
 }
 
 /** Рядки рапорту → рядки форми (час — у годинник зміни). */
@@ -36,22 +48,41 @@ export function timeRowsFromReport(times: ShiftReport['times'], toClock: (offset
           coreSize: x.interval.coreSize ?? undefined,
           coreLength: x.interval.coreLength ?? undefined,
           comment: x.interval.comment ?? undefined,
+          fields: Object.fromEntries(Object.entries(x.volume?.fields ?? {}).filter(([key]) => !INTERVAL_KEYS.has(key))),
         }
       : undefined,
+    volume:
+      x.volumeKind === 'quantity' && x.volume
+        ? { quantity: x.volume.quantity, fields: { ...x.volume.fields }, comment: x.volume.comment ?? undefined }
+        : undefined,
   }))
 }
 
-/** Рядки форми → запит. Інтервал надсилається лише для коду «Буріння» з глибинами. */
+/** Порожні значення полів рядка не надсилаються. */
+function cleanFields(fields: Record<string, unknown> | undefined) {
+  const result = Object.fromEntries(
+    Object.entries(fields ?? {}).filter(([, value]) => value != null && !(typeof value === 'string' && value.trim() === '')),
+  )
+  return Object.keys(result).length > 0 ? result : undefined
+}
+
+/**
+ * Рядки форми → запит. Інтервал надсилається лише для інтервального коду з глибинами, обсяг — лише для
+ * коду «кількість» зі значенням.
+ */
 export function timeRowsToRequest(
   rows: TimeRow[] | undefined,
   drillingCodes: Set<string>,
   toOffset: (value: Dayjs, isEnd: boolean) => number,
+  quantityCodes: Set<string> = new Set(),
 ): Schemas['TimeEntryRequest'][] {
   return (rows ?? [])
     .filter((x) => x.from && x.to && x.activityCodeId)
     .map((x) => {
       const i = x.interval
       const withInterval = drillingCodes.has(x.activityCodeId!) && i?.depthFrom != null && i?.depthTo != null
+      const v = x.volume
+      const withVolume = quantityCodes.has(x.activityCodeId!) && v?.quantity != null
       return {
         startMinute: toOffset(x.from!, false),
         endMinute: toOffset(x.to!, true),
@@ -59,8 +90,16 @@ export function timeRowsToRequest(
         taskId: x.taskId,
         comment: x.comment,
         interval: withInterval
-          ? { depthFrom: i.depthFrom!, depthTo: i.depthTo!, coreSize: i.coreSize, coreLength: i.coreLength, comment: i.comment }
+          ? {
+              depthFrom: i.depthFrom!,
+              depthTo: i.depthTo!,
+              coreSize: i.coreSize,
+              coreLength: i.coreLength,
+              comment: i.comment,
+              fields: cleanFields(i.fields),
+            }
           : undefined,
+        volume: withVolume ? { quantity: v.quantity!, fields: cleanFields(v.fields), comment: v.comment } : undefined,
       }
     })
 }
