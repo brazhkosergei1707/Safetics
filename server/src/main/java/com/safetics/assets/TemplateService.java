@@ -17,6 +17,11 @@ import com.safetics.assets.AssetDtos.AssetTypeRequest;
 import com.safetics.assets.AssetDtos.InstallTemplateResponse;
 import com.safetics.core.audit.AuditService;
 import com.safetics.core.web.ApiException;
+import com.safetics.items.ItemDtos.ItemTypeRequest;
+import com.safetics.items.ItemDtos.LookupListRequest;
+import com.safetics.items.ItemDtos.LookupValueRequest;
+import com.safetics.items.ItemTypeService;
+import com.safetics.items.LookupService;
 import com.safetics.personnel.PersonnelDtos.PositionRequest;
 import com.safetics.personnel.PositionService;
 import com.safetics.reports.ActivityCodeService;
@@ -43,7 +48,15 @@ public class TemplateService {
     public record TemplateDefinition(String key, Map<String, String> name, List<AssetTypeRequest> assetTypes,
                                      List<PositionRequest> positions, List<TemplateServiceType> serviceTypes,
                                      List<TaskTypeRequest> taskTypes, List<ActivityCodeRequest> activityCodes,
-                                     List<ConsumableItemRequest> consumableItems) {
+                                     List<ConsumableItemRequest> consumableItems, List<TemplateLookupList> lookupLists,
+                                     List<ItemTypeRequest> itemTypes) {
+    }
+
+    /** Довідник у шаблоні: значення з вкладеними (категорія → модель). */
+    public record TemplateLookupList(String code, Map<String, String> name, List<TemplateLookupValue> values) {
+    }
+
+    public record TemplateLookupValue(String code, Map<String, String> label, List<TemplateLookupValue> children) {
     }
 
     /** Тип послуги в шаблоні: taskType — код типу головної задачі з цього ж шаблону (порожній — «Виконати …»). */
@@ -59,10 +72,15 @@ public class TemplateService {
     private final ActivityCodeService activityCodes;
     private final ConsumableItemService consumableItems;
     private final AuditService audit;
+    private final LookupService lookups;
+    private final ItemTypeService itemTypes;
 
     public TemplateService(JsonMapper json, AssetTypeService types, PositionService positions,
                            ServiceTypeService serviceTypes, TaskTypeService taskTypes, ActivityCodeService activityCodes,
-                           ConsumableItemService consumableItems, AuditService audit) {
+                           ConsumableItemService consumableItems, AuditService audit, LookupService lookups,
+                           ItemTypeService itemTypes) {
+        this.lookups = lookups;
+        this.itemTypes = itemTypes;
         this.taskTypes = taskTypes;
         this.activityCodes = activityCodes;
         this.consumableItems = consumableItems;
@@ -148,6 +166,20 @@ public class TemplateService {
                 installedServiceTypes.add(serviceType.code());
             }
         }
+        // Довідники — до типів елементів (поле «довідник» посилається на код довідника)
+        for (TemplateLookupList list : template.lookupLists() == null ? List.<TemplateLookupList>of() : template.lookupLists()) {
+            if (lookups.findByCode(list.code()).isEmpty()) {
+                UUID listId = lookups.create(new LookupListRequest(list.code(), list.name()), key).id();
+                addLookupValues(listId, null, list.values());
+            }
+        }
+        List<String> installedItemTypes = new ArrayList<>();
+        for (ItemTypeRequest itemType : template.itemTypes() == null ? List.<ItemTypeRequest>of() : template.itemTypes()) {
+            if (itemTypes.findByCode(itemType.code()).isEmpty()) {
+                itemTypes.create(itemType, key);
+                installedItemTypes.add(itemType.code());
+            }
+        }
         List<String> installedCodes = new ArrayList<>();
         for (ActivityCodeRequest code : template.activityCodes() == null ? List.<ActivityCodeRequest>of() : template.activityCodes()) {
             if (activityCodes.findByCode(code.code()).isEmpty()) {
@@ -164,8 +196,19 @@ public class TemplateService {
         }
         audit.record("template", key, "install", Map.of("installed", installed, "skipped", skipped,
                 "positions", installedPositions, "serviceTypes", installedServiceTypes, "taskTypes", installedTaskTypes,
-                "activityCodes", installedCodes, "consumableItems", installedItems));
+                "activityCodes", installedCodes, "consumableItems", installedItems, "itemTypes", installedItemTypes));
         return new InstallTemplateResponse(installed, skipped, installedPositions, installedServiceTypes,
                 installedTaskTypes);
+    }
+
+    private void addLookupValues(UUID listId, UUID parentId, List<TemplateLookupValue> values) {
+        if (values == null) {
+            return;
+        }
+        for (TemplateLookupValue value : values) {
+            var list = lookups.addValue(listId, new LookupValueRequest(parentId, value.code(), value.label(), null, true));
+            UUID id = list.values().stream().filter(v -> v.code().equals(value.code())).findFirst().orElseThrow().id();
+            addLookupValues(listId, id, value.children());
+        }
     }
 }

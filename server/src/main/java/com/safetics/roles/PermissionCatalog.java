@@ -38,6 +38,8 @@ public final class PermissionCatalog {
         add("work", Scope.STAFF, "task.view", "task.view_all");
         add("reports", Scope.BOTH, "report.view");
         add("reports", Scope.PORTAL, "report.review");
+        add("items", Scope.STAFF, "item.view");
+        add("items", Scope.PORTAL, "item.view_client");
         add("monthly", Scope.STAFF, "monthly_report.manage");
         add("monthly", Scope.PORTAL, "monthly_report.approve");
     }

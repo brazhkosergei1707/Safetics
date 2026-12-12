@@ -1302,5 +1302,196 @@
       "unit": "pcs",
       "serialTracked": false
     }
+  ],
+  "lookupLists": [
+    {
+      "code": "rock_type",
+      "name": {
+        "en": "Rock type",
+        "uk": "Порода",
+        "pt": "Tipo de rocha"
+      },
+      "values": [
+        {
+          "code": "igneous",
+          "label": {
+            "en": "Igneous",
+            "uk": "Магматичні",
+            "pt": "Ígneas"
+          },
+          "children": [
+            {
+              "code": "granite",
+              "label": {
+                "en": "Granite",
+                "uk": "Граніт",
+                "pt": "Granito"
+              }
+            },
+            {
+              "code": "basalt",
+              "label": {
+                "en": "Basalt",
+                "uk": "Базальт",
+                "pt": "Basalto"
+              }
+            }
+          ]
+        },
+        {
+          "code": "sedimentary",
+          "label": {
+            "en": "Sedimentary",
+            "uk": "Осадові",
+            "pt": "Sedimentares"
+          },
+          "children": [
+            {
+              "code": "sandstone",
+              "label": {
+                "en": "Sandstone",
+                "uk": "Пісковик",
+                "pt": "Arenito"
+              }
+            },
+            {
+              "code": "limestone",
+              "label": {
+                "en": "Limestone",
+                "uk": "Вапняк",
+                "pt": "Calcário"
+              }
+            }
+          ]
+        },
+        {
+          "code": "metamorphic",
+          "label": {
+            "en": "Metamorphic",
+            "uk": "Метаморфічні",
+            "pt": "Metamórficas"
+          },
+          "children": [
+            {
+              "code": "schist",
+              "label": {
+                "en": "Schist",
+                "uk": "Сланець",
+                "pt": "Xisto"
+              }
+            },
+            {
+              "code": "gneiss",
+              "label": {
+                "en": "Gneiss",
+                "uk": "Гнейс",
+                "pt": "Gnaisse"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "itemTypes": [
+    {
+      "code": "core_sample",
+      "name": {
+        "en": "Core sample",
+        "uk": "Зразок керна",
+        "pt": "Amostra de testemunho"
+      },
+      "numberPrefix": "S",
+      "fields": [
+        {
+          "key": "depthFrom",
+          "label": {
+            "en": "Depth from",
+            "uk": "Глибина від",
+            "pt": "Profundidade de"
+          },
+          "type": "number",
+          "unit": "m",
+          "min": 0
+        },
+        {
+          "key": "depthTo",
+          "label": {
+            "en": "Depth to",
+            "uk": "Глибина до",
+            "pt": "Profundidade até"
+          },
+          "type": "number",
+          "unit": "m",
+          "min": 0
+        },
+        {
+          "key": "rockType",
+          "label": {
+            "en": "Rock",
+            "uk": "Порода",
+            "pt": "Rocha"
+          },
+          "type": "lookup",
+          "lookup": "rock_type"
+        },
+        {
+          "key": "analysis",
+          "label": {
+            "en": "Analysis",
+            "uk": "Тип аналізу",
+            "pt": "Análise"
+          },
+          "type": "enum",
+          "options": [
+            "assay",
+            "petrography",
+            "density"
+          ]
+        },
+        {
+          "key": "result",
+          "label": {
+            "en": "Lab result",
+            "uk": "Результат лабораторії",
+            "pt": "Resultado do laboratório"
+          },
+          "type": "text"
+        }
+      ],
+      "statuses": [
+        {
+          "code": "sampled",
+          "label": {
+            "en": "Sampled",
+            "uk": "Відібрано",
+            "pt": "Amostrado"
+          },
+          "color": "blue"
+        },
+        {
+          "code": "in_lab",
+          "label": {
+            "en": "In the lab",
+            "uk": "У лабораторії",
+            "pt": "No laboratório"
+          },
+          "color": "orange"
+        },
+        {
+          "code": "result_received",
+          "label": {
+            "en": "Result received",
+            "uk": "Результат отримано",
+            "pt": "Resultado recebido"
+          },
+          "color": "green"
+        }
+      ],
+      "requiresCoordinates": false,
+      "requiresPhoto": false,
+      "clientVisible": true,
+      "sortOrder": 10
+    }
   ]
 }

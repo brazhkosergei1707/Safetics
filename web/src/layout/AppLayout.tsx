@@ -14,6 +14,7 @@ import {
   TeamOutlined,
   UserOutlined,
   GlobalOutlined,
+  TagsOutlined,
 } from '@ant-design/icons'
 import { Button, Flex, Layout, Menu, Select, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
@@ -60,6 +61,9 @@ export function AppLayout() {
         ]
       : []),
     { key: '/reports', icon: <FileTextOutlined />, label: t('nav.reports') },
+    ...(hasPermission(session, 'item.view') || hasPermission(session, 'item.view_client')
+      ? [{ key: '/items', icon: <TagsOutlined />, label: t('nav.items') }]
+      : []),
     { key: '/stock', icon: <InboxOutlined />, label: t('nav.stock') },
     { key: '/hse', icon: <AlertOutlined />, label: t('nav.hse') },
     ...(hasPermission(session, 'staff.manage')

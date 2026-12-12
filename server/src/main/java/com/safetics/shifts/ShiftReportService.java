@@ -29,6 +29,7 @@ import com.safetics.core.audit.AuditService;
 import com.safetics.monthly.MonthCloses;
 import com.safetics.core.tenancy.TenantContext;
 import com.safetics.core.web.ApiException;
+import com.safetics.items.ItemService;
 import com.safetics.projects.ProjectDtos.ProjectView;
 import com.safetics.projects.ProjectRoles;
 import com.safetics.projects.ProjectService;
@@ -138,11 +139,13 @@ public class ShiftReportService {
     private final AlertService alerts;
     private final MonthCloses months;
     private final VolumeService volumes;
+    private final ItemService items;
 
     public ShiftReportService(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
                               WorkShiftService shifts, TaskWorkflow tasks, AuditService audit, AlertService alerts,
-                              MonthCloses months, VolumeService volumes) {
+                              MonthCloses months, VolumeService volumes, ItemService items) {
         this.volumes = volumes;
+        this.items = items;
         this.db = db;
         this.json = json;
         this.projects = projects;
@@ -199,7 +202,9 @@ public class ShiftReportService {
                 open && "corrected".equals(status) && (onSite || assignee), taskOptions(shift.projectId(), times),
                 open && "submitted".equals(status) && approver,
                 task.filter(TaskView::requiresApproval).map(TaskView::approverName).orElse(null),
-                allowedCodes(shift));
+                allowedCodes(shift),
+                // Портал (без item.view) — лише типи «видно замовнику»
+                reportId == null ? List.of() : items.reportItems(reportId, !hasAuthority("item.view")));
     }
 
     // ---------------------------------------------------------------- зміни
@@ -246,6 +251,11 @@ public class ShiftReportService {
             }
         }
         insertRows(companyId, reportId, request);
+        if (request.items() != null) {
+            items.applyReport(new ItemService.ReportContext(shift.projectId(), shiftId, shift.startsAt(), shift.assetId(),
+                    reportId), request.items(), itemRows(request.times()));
+        }
+        insertItemVolumes(companyId, reportId, request.times());
         syncTaskLinks(shiftId, reportId);
         audit.record("shift_report", reportId, existing.isEmpty() ? "create" : "update",
                 Map.of("shiftId", shiftId, "times", request.times().size()));
@@ -439,6 +449,7 @@ public class ShiftReportService {
         }
         insertRows(companyId, report.id(), new ShiftReportRequest(null, payload.times(), payload.quantities(),
                 List.of(), List.of(), version));
+        insertItemVolumes(companyId, report.id(), payload.times());
         insertLegacyIntervals(companyId, report.id(), payload.legacyIntervals());
         syncTaskLinks(shiftId, report.id());
         db.sql("""
@@ -693,6 +704,10 @@ public class ShiftReportService {
             }
             boolean drilling = code.map(CodeMeta::interval).orElse(false);
             boolean quantity = code.map(CodeMeta::quantity).orElse(false);
+            // Код «з реєстру елементів» з елементами в цьому рядку — теж обсяг
+            int row = i;
+            boolean itemsVolume = code.map(c -> "items".equals(c.kind())).orElse(false) && request.items() != null
+                    && request.items().stream().anyMatch(e -> e.timeIndex() != null && e.timeIndex() == row);
             // Задачі проєкту — від імені системи: відповідальний виконавець не бачить задач свердловин (RLS), але пише на них час.
             // Значення — послуга задачі й одиниця її типу (порожньо, якщо задача не про послугу).
             Optional<TaskService> task = time.taskId() == null ? Optional.empty() : asSystem(() -> db.sql("""
@@ -710,13 +725,14 @@ public class ShiftReportService {
             }
             // Обсяг (інтервал — завжди, кількість — зі значенням): задача послуги обов'язкова, розмірність коду —
             // як в одиниці типу послуги
-            if (drilling || (quantity && time.volume() != null)) {
+            if (drilling || (quantity && time.volume() != null) || itemsVolume) {
                 if (time.taskId() == null) {
                     errors.put(prefix + "taskId", "required");
                 } else if (task.isPresent() && task.get().serviceId() == null) {
                     errors.put(prefix + "taskId", "no_service");
-                } else if (task.isPresent() && task.get().unit() != null
+                } else if (task.isPresent() && task.get().unit() != null && !itemsVolume
                         && !Units.sameDimension(task.get().unit(), code.get().unit())) {
+                    // Елементи (шт) рахуються на будь-якій послузі — зразки на свердловині
                     errors.put(prefix + "taskId", "dimension_mismatch");
                 }
             }
@@ -795,6 +811,10 @@ public class ShiftReportService {
                 errors.put(prefix + "endValue", "before_start");
             }
         }
+        if (request.items() != null) {
+            UUID reportId = row(shift.id()).map(ReportRow::id).orElse(null);
+            items.validateReport(shift.projectId(), shift.id(), reportId, request.items(), itemRows(request.times()), errors);
+        }
         if (!errors.isEmpty()) {
             throw ApiException.validation(errors);
         }
@@ -868,7 +888,7 @@ public class ShiftReportService {
                         "to", String.valueOf(time.endMinute()))));
             }
             // Код з обсягом без значення — попередження
-            if ("quantity".equals(time.volumeKind()) && time.volume() == null) {
+            if (("quantity".equals(time.volumeKind()) || "items".equals(time.volumeKind())) && time.volume() == null) {
                 warnings.add(new ReportIssue("volume_without_value", Map.of("from", String.valueOf(time.startMinute()),
                         "to", String.valueOf(time.endMinute()), "code", time.activityCode())));
             }
@@ -1282,6 +1302,53 @@ public class ShiftReportService {
         }
     }
 
+    private static List<ItemService.ReportRow> itemRows(List<TimeEntryRequest> times) {
+        return times.stream().map(t -> new ItemService.ReportRow(t.taskId(), t.startMinute())).toList();
+    }
+
+    /**
+     * Обсяг рядків з кодом «з реєстру елементів»: кількість елементів, створених (код без статусу) або
+     * переведених у статус коду в цьому рядку; лише на задачі послуги.
+     */
+    private void insertItemVolumes(UUID companyId, UUID reportId, List<TimeEntryRequest> times) {
+        List<ItemService.ReportLink> links = items.reportLinks(reportId);
+        if (links.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < times.size(); i++) {
+            TimeEntryRequest time = times.get(i);
+            int index = i;
+            Object[] code = db.sql("select volume_kind, item_type_id, item_status from activity_code where id = ?")
+                    .param(time.activityCodeId())
+                    .query((rs, n) -> new Object[] {rs.getString("volume_kind"), rs.getObject("item_type_id", UUID.class),
+                            rs.getString("item_status")})
+                    .optional().orElse(null);
+            if (code == null || !"items".equals(code[0]) || code[1] == null || time.taskId() == null) {
+                continue;
+            }
+            long count = links.stream()
+                    .filter(l -> l.timeIndex() != null && l.timeIndex() == index && code[1].equals(l.typeId())
+                            && (code[2] == null ? "create".equals(l.action()) : code[2].equals(l.statusTo())))
+                    .count();
+            if (count == 0) {
+                continue;
+            }
+            UUID serviceId = asSystem(() -> db.sql("select service_id from task where id = ?").param(time.taskId())
+                    .query(UUID.class).optional().orElse(null));
+            UUID timeId = db.sql("select id from shift_report_time where report_id = ? and sort_order = ?")
+                    .params(reportId, i).query(UUID.class).optional().orElse(null);
+            if (serviceId == null || timeId == null) {
+                continue;
+            }
+            db.sql("""
+                            insert into shift_report_volume (company_id, report_id, time_id, service_id, kind, quantity, fields,
+                                                             sort_order)
+                            values (?, ?, ?, ?, 'items', ?, '{}', ?)
+                            """)
+                    .params(companyId, reportId, timeId, serviceId, BigDecimal.valueOf(count), i).update();
+        }
+    }
+
     /** Мотогодини з поданого рапорту — у поле engineHours обладнання (якщо воно є в типі й значення більше). */
     private void updateEngineHours(UUID reportId) {
         db.sql("""
@@ -1382,6 +1449,11 @@ public class ShiftReportService {
 
     private boolean exists(String sql, Object... params) {
         return db.sql("select exists (" + sql + ")").params(params).query(Boolean.class).single();
+    }
+
+    private static boolean hasAuthority(String code) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream().anyMatch(a -> code.equals(a.getAuthority()));
     }
 
     private static boolean manage() {

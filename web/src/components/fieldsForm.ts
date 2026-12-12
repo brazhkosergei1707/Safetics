@@ -2,12 +2,16 @@ import type { FieldDefinition } from '../api/assets'
 import { localized } from '../i18n/localized'
 
 export const FIELD_TYPES = ['string', 'text', 'number', 'integer', 'boolean', 'date', 'enum'] as const
+/** Тип «довідник» — поки лише в типах елементів. */
+export const LOOKUP_TYPE = 'lookup' as const
 
 /** Поле в редакторі: назва лише поточною мовою, переклади іншими мовами зберігаються в otherLabels. */
 export interface FieldFormValues {
   key: string
   label: string
-  type: (typeof FIELD_TYPES)[number]
+  type: (typeof FIELD_TYPES)[number] | typeof LOOKUP_TYPE
+  /** Код довідника для типу «довідник» */
+  lookup?: string
   unit?: string
   required?: boolean
   min?: number
@@ -26,6 +30,7 @@ export function fieldsToForm(fields: FieldDefinition[], language: string): Field
     min: f.min ?? undefined,
     max: f.max ?? undefined,
     options: f.options ?? undefined,
+    lookup: f.lookup ?? undefined,
     otherLabels: f.label,
   }))
 }
@@ -40,5 +45,6 @@ export function fieldsFromForm(values: FieldFormValues[] | undefined, language: 
     min: f.min ?? undefined,
     max: f.max ?? undefined,
     options: f.type === 'enum' ? f.options : undefined,
+    lookup: f.type === LOOKUP_TYPE ? f.lookup : undefined,
   }))
 }

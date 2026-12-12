@@ -14,6 +14,7 @@ import { PersonnelPage } from './pages/personnel/PersonnelPage'
 import { PlatformCompaniesPage } from './pages/platform/PlatformCompaniesPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { SummaryReportPage } from './pages/reports/SummaryReportPage'
+import { ItemsPage } from './pages/items/ItemsPage'
 import { ProjectDetailPage } from './pages/projects/ProjectDetailPage'
 import { ProjectsPage } from './pages/projects/ProjectsPage'
 import { MyTasksPage } from './pages/tasks/MyTasksPage'
@@ -41,6 +42,7 @@ const router = createBrowserRouter([
       { path: 'platform', element: <PlatformCompaniesPage /> },
       { path: 'assets', element: <AssetsPage /> },
       { path: 'reports', element: <SummaryReportPage /> },
+      { path: 'items', element: <ItemsPage /> },
       { path: 'review', element: <ReviewPage /> },
       { path: 'monthly', element: <PortalMonthlyPage /> },
       { path: 'stock', element: <PlaceholderPage titleKey="nav.stock" /> },

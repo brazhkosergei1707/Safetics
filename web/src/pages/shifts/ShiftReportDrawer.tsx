@@ -33,6 +33,10 @@ import { ReportHistory } from '../review/ReportHistory'
 import { REPORT_STATUS_COLORS } from '../review/reportStatus'
 import { intervalText, type TimeRow, timeRowsFromReport, timeRowsToRequest } from './timeLog'
 import { TimeLogFields } from './TimeLogFields'
+import { hasPermission, useSession } from '../../api/auth'
+import { useWorkShift } from '../../api/shifts'
+import { ReportItemsSection } from '../items/ReportItemsSection'
+import { type ReportItemEntry, entriesFromReport, entriesToRequest } from '../items/reportItems'
 import { unitLabel } from './volume'
 import { VolumeTotals } from './VolumeTotals'
 
@@ -96,6 +100,10 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
   const data = report.data
   const editable = !!data?.canEdit
   const [returning, setReturning] = useState(false)
+  const { data: session } = useSession()
+  const showItems = hasPermission(session, 'item.view')
+  const shift = useWorkShift(showItems ? shiftId : undefined)
+  const [reportItems, setReportItems] = useState<ReportItemEntry[]>([])
   const [returnForm] = Form.useForm<{ comment: string }>()
 
   const start = data ? dayjs(data.startsAt).tz(project.timeZone) : undefined
@@ -107,6 +115,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
     if (!data) return
     form.resetFields()
     form.setFieldsValue(toForm(data))
+    setReportItems(entriesFromReport(data.items))
     // toForm залежить лише від data і часу початку
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, form])
@@ -164,6 +173,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
     meters: (v.meters ?? [])
       .filter((m) => m.startValue != null && m.endValue != null)
       .map((m) => ({ assetId: m.assetId, startValue: m.startValue!, endValue: m.endValue! })),
+    items: showItems ? entriesToRequest(reportItems) : undefined,
   })
 
   const onSave = (v: FormValues) => {
@@ -229,6 +239,17 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
     return { ...data.totals, billableMinutes, nonBillableMinutes }
   }
   const totals = liveTotals()
+
+  // Рядки журналу для прив'язки елементів: індекс — серед заповнених рядків (як у запиті)
+  const codeById = new Map((codes.data ?? []).map((c) => [c.id, c]))
+  const itemRows = (values?.times ?? [])
+    .filter((x) => x?.from && x?.to && x?.activityCodeId)
+    .map((x, i) => ({
+      value: i,
+      label: `${x.from!.format('HH:mm')}–${x.to!.format('HH:mm')} · ${codeById.get(x.activityCodeId!)?.code ?? ''}`,
+    }))
+  const itemCounts = new Map<number, number>()
+  for (const e of reportItems) if (e.timeIndex != null) itemCounts.set(e.timeIndex, (itemCounts.get(e.timeIndex) ?? 0) + 1)
 
   const hours = (minutes: number) => `${Math.round((minutes / 60) * 100) / 100} ${t('projects.hoursShort')}`
   const required = [{ required: true, message: t('validation.required') }]
@@ -369,6 +390,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
             prefill={data.prefill}
             editable={editable}
             firstFrom={() => offsetToClock(0)}
+            itemCounts={itemCounts}
           />
           {legacyIntervals.length > 0 && (
             <Alert
@@ -492,6 +514,18 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
                 }
               </Form.List>
             </>
+          )}
+
+          {showItems && (
+            <ReportItemsSection
+              projectId={project.id}
+              value={reportItems}
+              onChange={setReportItems}
+              editable={editable}
+              rows={itemRows}
+              people={(shift.data?.crew ?? []).map((c) => ({ value: c.personnelId, label: c.fullName }))}
+              services={openServices.map((x) => ({ value: x.id, label: x.code }))}
+            />
           )}
 
           <Divider titlePlacement="start">{t('reports.notes')}</Divider>

@@ -40,6 +40,23 @@ public final class TestApi {
         return send(request(path).GET().build());
     }
 
+    /** Файл (експорт): статус і байти; Accept — будь-який тип. */
+    public record Raw(int status, String contentType, byte[] body) {
+        public String text() {
+            return new String(body, java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    public Raw raw(String path) {
+        try {
+            HttpRequest.Builder builder = request(path).GET().setHeader("Accept", "*/*");
+            HttpResponse<byte[]> response = HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+            return new Raw(response.statusCode(), response.headers().firstValue("content-type").orElse(""), response.body());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public Response post(String path, Object body) {
         return send(request(path).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))).build());

@@ -314,6 +314,12 @@ public class AssetTypeService {
 
     /** @param path назва списку в помилках: fields[0].key, closingFields[1].type */
     public static void validateFields(List<FieldDefinition> fields, Map<String, String> errors, String path) {
+        validateFields(fields, errors, path, false);
+    }
+
+    /** @param allowLookup дозволено тип «довідник» (типи елементів); код довідника перевіряє той, хто викликає */
+    public static void validateFields(List<FieldDefinition> fields, Map<String, String> errors, String path,
+                                      boolean allowLookup) {
         Set<String> keys = new HashSet<>();
         for (int i = 0; i < fields.size(); i++) {
             FieldDefinition field = fields.get(i);
@@ -323,8 +329,12 @@ public class AssetTypeService {
             } else if (!keys.add(field.key())) {
                 errors.put(prefix + "key", "duplicate");
             }
-            if (!FieldDefinition.TYPES.contains(field.type())) {
+            boolean lookup = allowLookup && FieldDefinition.LOOKUP.equals(field.type());
+            if (!FieldDefinition.TYPES.contains(field.type()) && !lookup) {
                 errors.put(prefix + "type", "invalid_option");
+            }
+            if (lookup && (field.lookup() == null || field.lookup().isBlank())) {
+                errors.put(prefix + "lookup", "required");
             }
             if ("enum".equals(field.type()) && (field.options() == null || field.options().isEmpty())) {
                 errors.put(prefix + "options", "required");

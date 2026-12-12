@@ -163,7 +163,7 @@ public class ReportReviewService {
                 full.correction(), false,
                 // Для правки замовника — лише задачі свердловин (рядок буріння обирає свердловину)
                 full.taskOptions().stream().filter(o -> o.serviceId() != null).toList(),
-                false, full.approverName(), full.activityCodeIds());
+                false, full.approverName(), full.activityCodeIds(), full.items());
         ProjectView project = projects.get(shift.projectId());
         boolean canReview = "submitted".equals(full.status()) && "active".equals(project.status()) && hasAuthority("report.review")
                 && !reports.contractorApproves(shiftId);

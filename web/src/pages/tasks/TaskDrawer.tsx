@@ -26,6 +26,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAssets } from '../../api/assets'
+import { hasPermission, useSession } from '../../api/auth'
 import { ApiError } from '../../api/client'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { type Project, useProjectEquipment } from '../../api/projects'
@@ -52,6 +53,7 @@ import { ShiftChecklistDrawer } from '../shifts/ShiftChecklistDrawer'
 import { ShiftReportDrawer } from '../shifts/ShiftReportDrawer'
 import { ServiceFormDrawer } from '../services/ServiceFormDrawer'
 import { useAssigneeOptions, useTaskRights } from './taskRights'
+import { ItemsBlock } from '../items/ItemsBlock'
 
 interface FormValues {
   title: string
@@ -96,6 +98,7 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
   const links = useTaskLinks(open ? taskId : undefined)
   const history = useTaskHistory(open ? taskId : undefined)
   const rights = useTaskRights(project)
+  const { data: session } = useSession()
   const assignees = useAssigneeOptions(project)
   const create = useCreateTask(project.id)
   const update = useUpdateTask()
@@ -521,6 +524,8 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
               </Button>
             </Dropdown>
           )}
+
+          {hasPermission(session, 'item.view') && <ItemsBlock taskId={current.id} canCreate={fullEdit} />}
 
           <Divider titlePlacement="start">{t('tasks.links')}</Divider>
           {(['blockedBy', 'blocks', 'related'] as const).map((group) =>

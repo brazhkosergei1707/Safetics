@@ -30,6 +30,8 @@ import { useProjectServices } from '../../api/services'
 import { localized } from '../../i18n/localized'
 import { intervalText, type TimeRow, timeRowsFromReport, timeRowsToRequest } from '../shifts/timeLog'
 import { TimeLogFields } from '../shifts/TimeLogFields'
+import { ReportItemsSection } from '../items/ReportItemsSection'
+import { entriesFromReport } from '../items/reportItems'
 import { amount, unitLabel } from '../shifts/volume'
 import { VolumeTotals } from '../shifts/VolumeTotals'
 import { ReportHistory } from './ReportHistory'
@@ -210,6 +212,21 @@ export function ReviewDrawer({ shiftId, onClose }: { shiftId?: string; onClose: 
                 ))}
               </Flex>
             </>
+          )}
+
+          {(data.report.items ?? []).length > 0 && (
+            <ReportItemsSection
+              projectId={data.projectId}
+              value={entriesFromReport(data.report.items)}
+              onChange={() => undefined}
+              editable={false}
+              people={[]}
+              services={[]}
+              rows={data.report.times.map((x, i) => ({
+                value: i,
+                label: `${clock(x.startMinute)}–${clock(x.endMinute)} · ${x.activityCode}`,
+              }))}
+            />
           )}
 
           <Divider titlePlacement="start">{t('shifts.crew')}</Divider>

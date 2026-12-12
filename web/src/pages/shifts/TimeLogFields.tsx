@@ -70,6 +70,8 @@ interface Props {
   /** Замовник: задачу обирає лише в рядках буріння (як свердловину), інші задачі не бачить */
   client?: boolean
   firstFrom: () => Dayjs
+  /** Кількість елементів рапорту за індексом рядка (серед заповнених рядків, як у запиті) */
+  itemCounts?: Map<number, number>
 }
 
 /**
@@ -77,17 +79,25 @@ interface Props {
  * (глибина від / до, типорозмір, керн, вихід, інші поля коду), код «кількість» — кількість в одиниці коду й
  * поля рядка. Задача (послуга тієї ж розмірності) й «від» підставляються з попередніх рядків або зміни.
  */
-export function TimeLogFields({ form, codes, taskOptions, prefill, editable, client, firstFrom }: Props) {
+export function TimeLogFields({ form, codes, taskOptions, prefill, editable, client, firstFrom, itemCounts }: Props) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const rows = Form.useWatch('times', form) as TimeRow[] | undefined
   const drilling = new Set(codes.filter((c) => c.volumeKind === 'interval').map((c) => c.id))
   const quantityCodes = new Set(codes.filter((c) => c.volumeKind === 'quantity').map((c) => c.id))
+  const itemCodes = new Set(codes.filter((c) => c.volumeKind === 'items').map((c) => c.id))
+  // Індекс рядка в запиті: лише заповнені рядки (з часом і кодом)
+  const requestIndex = new Map<number, number>()
+  ;(rows ?? []).forEach((x, i) => {
+    if (x?.from && x?.to && x?.activityCodeId) requestIndex.set(i, requestIndex.size)
+  })
   const codeById = new Map(codes.map((c) => [c.id, c]))
   const serviceOf = new Map(taskOptions.map((o) => [o.id, o.serviceId ?? undefined]))
   const holeTasks = taskOptions.filter((o) => o.serviceId)
   /** Задачі послуг, що підходять коду за розмірністю. */
   const tasksFor = (codeId: string | undefined) => {
+    // Обсяг «з реєстру елементів» — у штуках на будь-якій послузі
+    if (codeId && itemCodes.has(codeId)) return holeTasks
     const unit = codeId ? codeById.get(codeId)?.unit : undefined
     return holeTasks.filter((o) => fitsUnit(o.serviceUnit, unit))
   }
@@ -138,7 +148,7 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
   }
 
   const onCodeChange = (index: number, codeId: string) => {
-    if (!drilling.has(codeId) && !quantityCodes.has(codeId)) return
+    if (!drilling.has(codeId) && !quantityCodes.has(codeId) && !itemCodes.has(codeId)) return
     let task = current()[index]?.taskId
     if (!task || !tasksFor(codeId).some((o) => o.id === task)) {
       task = defaultTask(index, codeId)
@@ -155,6 +165,9 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
             const row = rows?.[field.name]
             const isDrilling = !!row?.activityCodeId && drilling.has(row.activityCodeId)
             const isQuantity = !!row?.activityCodeId && quantityCodes.has(row.activityCodeId)
+            const isItems = !!row?.activityCodeId && itemCodes.has(row.activityCodeId)
+            const rowIndex = requestIndex.get(field.name)
+            const itemCount = rowIndex != null ? (itemCounts?.get(rowIndex) ?? 0) : 0
             const code = row?.activityCodeId ? codeById.get(row.activityCodeId) : undefined
             const extraFields = (code?.lineFields ?? []).filter((f) => !isDrilling || !INTERVAL_KEYS.has(f.key))
             const interval = row?.interval
@@ -177,7 +190,7 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
                       onChange={(value: string) => onCodeChange(field.name, value)}
                     />
                   </Form.Item>
-                  {client && !isDrilling && !isQuantity ? (
+                  {client && !isDrilling && !isQuantity && !isItems ? (
                     <Form.Item name={[field.name, 'taskId']} hidden>
                       <Input />
                     </Form.Item>
@@ -190,8 +203,8 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
                       <Select
                         allowClear={!isDrilling}
                         showSearch={{ optionFilterProp: 'label' }}
-                        placeholder={isDrilling ? t('reports.hole') : isQuantity ? t('volume.service') : t('reports.task')}
-                        options={isDrilling || isQuantity ? serviceTaskOptions(row?.activityCodeId) : allTaskOptions}
+                        placeholder={isDrilling ? t('reports.hole') : isQuantity || isItems ? t('volume.service') : t('reports.task')}
+                        options={isDrilling || isQuantity || isItems ? serviceTaskOptions(row?.activityCodeId) : allTaskOptions}
                         onChange={(value: string | undefined) => isDrilling && fillDepth(field.name, value)}
                       />
                     </Form.Item>
@@ -228,6 +241,11 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
                         : ''}
                     </Typography.Text>
                   </Flex>
+                )}
+                {(isItems || itemCount > 0) && (
+                  <Typography.Text type="secondary" data-testid={`row-items-${field.name}`} style={{ display: 'block', paddingInlineStart: 24, marginBottom: 8 }}>
+                    {t('items.inRow', { count: itemCount })}
+                  </Typography.Text>
                 )}
                 {isQuantity && (
                   <Flex gap={8} align="start" wrap style={{ paddingInlineStart: 24 }}>

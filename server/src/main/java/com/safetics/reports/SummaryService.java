@@ -258,7 +258,7 @@ public class SummaryService {
                     Volume volume = volume(acc, rs.getObject("service_id", UUID.class), rs.getString("service_code"), unit);
                     volume.base = volume.base.add(base);
                     volume.minutes += rs.getLong("minutes");
-                    if ("quantity".equals(kind)) {
+                    if (!"interval".equals(kind)) {
                         acc.quantities.merge(unit, Units.fromBase(unit, base), BigDecimal::add);
                     }
                     Map<String, String> fields = new TreeMap<>();

@@ -1,5 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { Alert, App, Button, Drawer, Flex, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag } from 'antd'
+import { App, Button, Drawer, Flex, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
@@ -17,6 +17,7 @@ import {
 import { FieldsEditor } from '../../components/FieldsEditor'
 import { type FieldFormValues, fieldsFromForm, fieldsToForm } from '../../components/fieldsForm'
 import { localized } from '../../i18n/localized'
+import { useItemTypes } from '../../api/items'
 import { CODE_UNITS, unitLabel, VOLUME_KINDS } from './volume'
 
 const CATEGORIES: ActivityCategory[] = ['productive', 'contractor_npt', 'client_standby', 'other']
@@ -35,6 +36,8 @@ interface CodeForm {
   volumeKind: ActivityCode['volumeKind']
   unit?: ActivityCode['unit']
   lineFields?: FieldFormValues[]
+  itemTypeId?: string
+  itemStatus?: string
   sortOrder?: number
 }
 
@@ -64,6 +67,9 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
   const required = [{ required: true, message: t('validation.required') }]
   const editing = tab === 'codes' ? editingCode : editingItem
   const volumeKind = Form.useWatch('volumeKind', codeForm) as CodeForm['volumeKind'] | undefined
+  const itemTypeId = Form.useWatch('itemTypeId', codeForm) as string | undefined
+  const itemTypes = useItemTypes(true, volumeKind === 'items')
+  const itemType = (itemTypes.data ?? []).find((x) => x.id === itemTypeId)
 
   const startCode = (code?: ActivityCode) => {
     codeForm.resetFields()
@@ -77,6 +83,8 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
             volumeKind: code.volumeKind,
             unit: code.unit ?? undefined,
             lineFields: fieldsToForm(code.lineFields, lang),
+            itemTypeId: code.itemTypeId ?? undefined,
+            itemStatus: code.itemStatus ?? undefined,
             sortOrder: code.sortOrder,
           }
         : { category: 'productive', billable: true, volumeKind: 'none', lineFields: [] },
@@ -108,7 +116,16 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
           category: values.category,
           billable: values.billable,
           volumeKind: values.volumeKind,
-          unit: values.volumeKind === 'none' ? undefined : values.volumeKind === 'interval' ? 'm' : values.unit,
+          unit:
+            values.volumeKind === 'none'
+              ? undefined
+              : values.volumeKind === 'interval'
+                ? 'm'
+                : values.volumeKind === 'items'
+                  ? 'pcs'
+                  : values.unit,
+          itemTypeId: values.volumeKind === 'items' ? values.itemTypeId : undefined,
+          itemStatus: values.volumeKind === 'items' ? values.itemStatus : undefined,
           lineFields: values.volumeKind === 'none' ? [] : fieldsFromForm(values.lineFields, lang),
           sortOrder: values.sortOrder,
         },
@@ -255,6 +272,7 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
             options={VOLUME_KINDS.map((k) => ({ value: k, label: t(`reportCatalogs.volumeKinds.${k}`) }))}
             onChange={(k: CodeForm['volumeKind']) => {
               if (k === 'interval') codeForm.setFieldValue('unit', 'm')
+              if (k === 'items') codeForm.setFieldValue('unit', 'pcs')
             }}
           />
         </Form.Item>
@@ -263,17 +281,38 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
             name="unit"
             label={t('reportCatalogs.volumeUnit')}
             extra={t('reportCatalogs.volumeUnitHint')}
-            rules={volumeKind === 'interval' ? undefined : required}
+            rules={volumeKind === 'interval' || volumeKind === 'items' ? undefined : required}
           >
             <Select
               style={{ width: 160 }}
-              disabled={volumeKind === 'interval'}
+              disabled={volumeKind === 'interval' || volumeKind === 'items'}
               options={CODE_UNITS.map((u) => ({ value: u, label: unitLabel(t, u) }))}
             />
           </Form.Item>
         )}
       </Flex>
-      {volumeKind === 'items' && <Alert type="info" showIcon style={{ marginBottom: 12 }} title={t('reportCatalogs.itemsHint')} />}
+      {volumeKind === 'items' && (
+        <Flex gap={12} wrap>
+          <Form.Item name="itemTypeId" label={t('reportCatalogs.itemType')} rules={required}>
+            <Select
+              style={{ width: 240 }}
+              loading={itemTypes.isPending}
+              onChange={() => codeForm.setFieldValue('itemStatus', undefined)}
+              options={(itemTypes.data ?? [])
+                .filter((x) => !x.archived || x.id === itemTypeId)
+                .map((x) => ({ value: x.id, label: localized(x.name, lang) }))}
+            />
+          </Form.Item>
+          <Form.Item name="itemStatus" label={t('reportCatalogs.itemStatus')} extra={t('reportCatalogs.itemStatusHint')}>
+            <Select
+              allowClear
+              style={{ width: 240 }}
+              placeholder={t('items.actions.create')}
+              options={(itemType?.statuses ?? []).map((st) => ({ value: st.code, label: localized(st.label, lang) }))}
+            />
+          </Form.Item>
+        </Flex>
+      )}
       {volumeKind && volumeKind !== 'none' && (
         <Form.Item label={t('reportCatalogs.lineFields')} extra={t('reportCatalogs.lineFieldsHint')}>
           <FieldsEditor form={codeForm} name="lineFields" />

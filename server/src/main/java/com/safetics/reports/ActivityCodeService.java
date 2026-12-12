@@ -18,6 +18,7 @@ import com.safetics.assets.FieldDefinition;
 import com.safetics.core.audit.AuditService;
 import com.safetics.core.tenancy.TenantContext;
 import com.safetics.core.web.ApiException;
+import com.safetics.items.ItemTypeService;
 import com.safetics.reports.ReportCatalogDtos.ActivityCodeRequest;
 import com.safetics.reports.ReportCatalogDtos.ActivityCodeView;
 
@@ -47,14 +48,17 @@ public class ActivityCodeService {
     private static final TypeReference<Map<String, String>> NAME = new TypeReference<>() {
     };
     private static final String SELECT =
-            "select id, code, name, category, billable, volume_kind, unit, line_fields, sort_order, template_key, archived_at"
+            "select id, code, name, category, billable, volume_kind, unit, line_fields, item_type_id, item_status, sort_order,"
+                    + " template_key, archived_at"
                     + " from activity_code";
 
     private final JdbcClient db;
     private final JsonMapper json;
     private final AuditService audit;
+    private final ItemTypeService itemTypes;
 
-    public ActivityCodeService(JdbcClient db, JsonMapper json, AuditService audit) {
+    public ActivityCodeService(JdbcClient db, JsonMapper json, AuditService audit, ItemTypeService itemTypes) {
+        this.itemTypes = itemTypes;
         this.db = db;
         this.json = json;
         this.audit = audit;
@@ -116,17 +120,19 @@ public class ActivityCodeService {
         List<FieldDefinition> fields = request.lineFields() != null ? request.lineFields()
                 : "interval".equals(kind) ? DRILLING_FIELDS : List.of();
         validate(request, kind, unit, fields);
+        validateItems(kind, request.itemTypeId(), request.itemStatus());
         if (findByCode(request.code()).isPresent()) {
             throw ApiException.validation("code", "duplicate");
         }
         UUID id = db.sql("""
                         insert into activity_code (company_id, code, name, category, billable, volume_kind, unit, line_fields,
-                                                   sort_order, template_key)
-                        values (?, ?, cast(? as jsonb), ?, ?, ?, ?, cast(? as jsonb), ?, ?)
+                                                   item_type_id, item_status, sort_order, template_key)
+                        values (?, ?, cast(? as jsonb), ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()),
                         request.category(), billable(request), kind, unit, json.writeValueAsString(fields),
+                        itemType(kind, request.itemTypeId()), itemStatus(kind, request.itemStatus()),
                         request.sortOrder() == null ? 0 : request.sortOrder(),
                         templateKey)
                 .query(UUID.class).single();
@@ -145,6 +151,7 @@ public class ActivityCodeService {
                 : kind.equals(existing.volumeKind()) ? existing.lineFields()
                 : "interval".equals(kind) ? DRILLING_FIELDS : List.of();
         validate(request, kind, unit, fields);
+        validateItems(kind, request.itemTypeId(), request.itemStatus());
         // Код у рапортах: вид обсягу й розмірність не змінюються (збережені обсяги — у базовій одиниці)
         boolean changesMeaning = !kind.equals(existing.volumeKind())
                 || (unit != null && existing.unit() != null && !Units.sameDimension(unit, existing.unit()));
@@ -154,12 +161,14 @@ public class ActivityCodeService {
         }
         db.sql("""
                         update activity_code set name = cast(? as jsonb), category = ?, billable = ?, volume_kind = ?, unit = ?,
-                                                 line_fields = cast(? as jsonb), sort_order = ?, updated_at = now()
+                                                 line_fields = cast(? as jsonb), item_type_id = ?, item_status = ?,
+                                                 sort_order = ?, updated_at = now()
                         where id = ?
                         """)
                 .params(json.writeValueAsString(request.name()), request.category(), billable(request), kind, unit,
-                        json.writeValueAsString(fields), request.sortOrder() == null ? existing.sortOrder() : request.sortOrder(),
-                        id)
+                        json.writeValueAsString(fields), itemType(kind, request.itemTypeId()),
+                        itemStatus(kind, request.itemStatus()),
+                        request.sortOrder() == null ? existing.sortOrder() : request.sortOrder(), id)
                 .update();
         audit.record("activity_code", id, "update", Map.of("code", request.code()));
         return get(id);
@@ -196,13 +205,39 @@ public class ActivityCodeService {
         return current;
     }
 
-    /** Інтервал — завжди метри; без обсягу — без одиниці. */
+    /** Обсяг «з реєстру елементів»: тип елементів обов'язковий, статус — зі статусів типу. */
+    private void validateItems(String kind, UUID itemTypeId, String itemStatus) {
+        if (!"items".equals(kind)) {
+            return;
+        }
+        if (itemTypeId == null) {
+            throw ApiException.validation("itemTypeId", "required");
+        }
+        var type = itemTypes.find(itemTypeId).orElseThrow(() -> ApiException.validation("itemTypeId", "not_found"));
+        if (itemStatus != null && !itemStatus.isBlank()
+                && type.statuses().stream().noneMatch(s -> s.code().equals(itemStatus))) {
+            throw ApiException.validation("itemStatus", "invalid_option");
+        }
+    }
+
+    private static UUID itemType(String kind, UUID itemTypeId) {
+        return "items".equals(kind) ? itemTypeId : null;
+    }
+
+    private static String itemStatus(String kind, String itemStatus) {
+        return "items".equals(kind) && itemStatus != null && !itemStatus.isBlank() ? itemStatus : null;
+    }
+
+    /** Інтервал — завжди метри; елементи — штуки; без обсягу — без одиниці. */
     private static String unit(String kind, String unit) {
         if ("none".equals(kind)) {
             return null;
         }
         if ("interval".equals(kind)) {
             return "m";
+        }
+        if ("items".equals(kind)) {
+            return "pcs";
         }
         return unit == null || unit.isBlank() ? null : unit;
     }
@@ -244,6 +279,8 @@ public class ActivityCodeService {
                 rs.getString("volume_kind"),
                 rs.getString("unit"),
                 json.readValue(rs.getString("line_fields"), FIELDS),
+                rs.getObject("item_type_id", UUID.class),
+                rs.getString("item_status"),
                 rs.getInt("sort_order"),
                 rs.getString("template_key"),
                 rs.getObject("archived_at") != null);

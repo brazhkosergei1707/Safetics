@@ -6,13 +6,15 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Перевіряє і нормалізує значення полів об'єкта за схемою його типу.
  *
  * <p>Коди помилок для клієнта: {@code required}, {@code unknown_field}, {@code not_a_number},
  * {@code not_an_integer}, {@code not_a_boolean}, {@code invalid_date}, {@code invalid_option},
- * {@code too_small}, {@code too_large}, {@code too_long}.
+ * {@code too_small}, {@code too_large}, {@code too_long}, {@code inactive} (деактивоване значення довідника).
  *
  * <p>Нормалізація: числа — BigDecimal, дати — рядок yyyy-MM-dd, порожні рядки — відсутнє значення.
  */
@@ -30,8 +32,24 @@ public final class AttributeValidator {
         }
     }
 
+    /** Значення довідників для поля типу lookup. */
+    public interface Lookups {
+        /** Значення списку listCode: порожньо — немає в списку; true — активне, false — деактивоване. */
+        Optional<Boolean> find(String listCode, UUID valueId);
+    }
+
     public static Result validate(List<FieldDefinition> fields, Map<String, Object> input) {
+        return validate(fields, input, null, Map.of());
+    }
+
+    /**
+     * @param lookups  довідники (без них поле lookup — {@code unsupported_type})
+     * @param previous збережені значення: деактивоване значення довідника лишається дійсним, якщо не змінилось
+     */
+    public static Result validate(List<FieldDefinition> fields, Map<String, Object> input, Lookups lookups,
+                                  Map<String, Object> previous) {
         Map<String, Object> source = input == null ? Map.of() : input;
+        Map<String, Object> before = previous == null ? Map.of() : previous;
         Map<String, Object> values = new LinkedHashMap<>();
         Map<String, String> errors = new LinkedHashMap<>();
 
@@ -53,7 +71,7 @@ public final class AttributeValidator {
                 continue;
             }
             try {
-                values.put(field.key(), convert(field, raw));
+                values.put(field.key(), convert(field, raw, lookups, before.get(field.key())));
             } catch (FieldError e) {
                 errors.put(field.key(), e.getMessage());
             }
@@ -65,8 +83,27 @@ public final class AttributeValidator {
         return value == null || (value instanceof String s && s.isBlank());
     }
 
-    private static Object convert(FieldDefinition field, Object raw) {
+    private static Object convert(FieldDefinition field, Object raw, Lookups lookups, Object previous) {
         return switch (field.type()) {
+            case "lookup" -> {
+                if (lookups == null || field.lookup() == null) {
+                    throw new FieldError("unsupported_type");
+                }
+                UUID id;
+                try {
+                    id = UUID.fromString(raw.toString().trim());
+                } catch (IllegalArgumentException e) {
+                    throw new FieldError("invalid_option");
+                }
+                Optional<Boolean> active = lookups.find(field.lookup(), id);
+                if (active.isEmpty()) {
+                    throw new FieldError("invalid_option");
+                }
+                if (!active.get() && (previous == null || !id.toString().equals(previous.toString()))) {
+                    throw new FieldError("inactive");
+                }
+                yield id.toString();
+            }
             case "string" -> text(raw, MAX_STRING);
             case "text" -> text(raw, MAX_TEXT);
             case "number" -> checkRange(field, number(raw));

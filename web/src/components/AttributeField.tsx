@@ -1,7 +1,8 @@
-import { DatePicker, Form, Input, InputNumber, Select, Switch } from 'antd'
+import { DatePicker, Form, Input, InputNumber, Select, Switch, TreeSelect } from 'antd'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
 import type { FieldDefinition } from '../api/assets'
+import { type LookupValue, useLookupLists } from '../api/items'
 import { localized } from '../i18n/localized'
 
 /** Поле форми за описом поля типу (обладнання чи послуги). Значення — у attributes.<key>. */
@@ -16,6 +17,7 @@ export function AttributeField({
   namePrefix?: string
 }) {
   const { t } = useTranslation()
+  const lists = useLookupLists(field.type === 'lookup')
   const name = [namePrefix, field.key]
   const label = localized(field.label, language)
   const rules = field.required ? [{ required: true, message: t('validation.required') }] : []
@@ -53,6 +55,25 @@ export function AttributeField({
           <DatePicker style={{ width: '100%' }} format="DD.MM.YYYY" />
         </Form.Item>
       )
+    case 'lookup': {
+      // Дерево довідника; деактивовані значення не обираються, але показуються, якщо вже збережені
+      const values = (lists.data ?? []).find((l) => l.code === field.lookup)?.values ?? []
+      interface Node {
+        value: string
+        title: string
+        disabled: boolean
+        children: Node[]
+      }
+      const tree = (parent?: string): Node[] =>
+        values
+          .filter((v: LookupValue) => (v.parentId ?? undefined) === parent)
+          .map((v: LookupValue) => ({ value: v.id, title: localized(v.label, language), disabled: !v.active, children: tree(v.id) }))
+      return (
+        <Form.Item name={name} label={label} rules={rules}>
+          <TreeSelect allowClear showSearch treeNodeFilterProp="title" treeDefaultExpandAll treeData={tree()} />
+        </Form.Item>
+      )
+    }
     case 'enum':
       return (
         <Form.Item name={name} label={label} rules={rules}>

@@ -7,6 +7,7 @@ import { Link } from 'react-router'
 import { hasPermission, useSession } from '../../api/auth'
 import { type Project, shiftsSummary, useProjects } from '../../api/projects'
 import { ServiceTypesDrawer } from '../services/ServiceTypesDrawer'
+import { ItemTypesDrawer } from '../items/ItemTypesDrawer'
 import { ReportCatalogsDrawer } from '../shifts/ReportCatalogsDrawer'
 import { TaskTypesDrawer } from '../tasks/TaskTypesDrawer'
 import { ProjectCreateDrawer } from './ProjectCreateDrawer'
@@ -20,6 +21,7 @@ export function ProjectsPage() {
   const [typesOpen, setTypesOpen] = useState(false)
   const [taskTypesOpen, setTaskTypesOpen] = useState(false)
   const [catalogsOpen, setCatalogsOpen] = useState(false)
+  const [itemTypesOpen, setItemTypesOpen] = useState(false)
   const projects = useProjects({ status: status === 'all' ? undefined : status, q: query })
 
   return (
@@ -39,6 +41,9 @@ export function ProjectsPage() {
               </Button>
               <Button icon={<SettingOutlined />} onClick={() => setCatalogsOpen(true)}>
                 {t('reportCatalogs.button')}
+              </Button>
+              <Button icon={<SettingOutlined />} onClick={() => setItemTypesOpen(true)}>
+                {t('items.types')}
               </Button>
             </>
           )}
@@ -109,6 +114,7 @@ export function ProjectsPage() {
       <ServiceTypesDrawer open={typesOpen} onClose={() => setTypesOpen(false)} />
       <TaskTypesDrawer open={taskTypesOpen} onClose={() => setTaskTypesOpen(false)} />
       <ReportCatalogsDrawer open={catalogsOpen} onClose={() => setCatalogsOpen(false)} />
+      <ItemTypesDrawer open={itemTypesOpen} onClose={() => setItemTypesOpen(false)} />
     </>
   )
 }

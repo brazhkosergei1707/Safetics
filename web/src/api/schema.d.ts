@@ -4,6 +4,586 @@
  */
 
 export interface paths {
+    "/api/v1/lookup-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LookupListView"][];
+                };
+            };
+        };
+    };
+        put?: never;
+        post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupListRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LookupListView"];
+                };
+            };
+        };
+    };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup-lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupListRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LookupListView"];
+                };
+            };
+        };
+    };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup-lists/{id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupValueRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LookupListView"];
+                };
+            };
+        };
+    };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lookup-values/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupValueRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LookupListView"];
+                };
+            };
+        };
+    };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/item-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+        parameters: {
+            query?: {
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemTypeView"][];
+                };
+            };
+        };
+    };
+        put?: never;
+        post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemTypeRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemTypeView"];
+                };
+            };
+        };
+    };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/item-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemTypeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemTypeView"];
+                };
+            };
+        };
+    };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/item-types/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemTypeView"];
+                };
+            };
+        };
+    };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/item-types/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemTypeView"];
+                };
+            };
+        };
+    };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+        parameters: {
+            query?: {
+                typeId?: string;
+                projectId?: string;
+                serviceId?: string;
+                taskId?: string;
+                status?: string;
+                from?: string;
+                to?: string;
+                field?: string;
+                value?: string;
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemPage"];
+                };
+            };
+        };
+    };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+        parameters: {
+            query?: {
+                format?: string;
+                typeId?: string;
+                projectId?: string;
+                serviceId?: string;
+                taskId?: string;
+                status?: string;
+                from?: string;
+                to?: string;
+                field?: string;
+                value?: string;
+                q?: string;
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemDetail"];
+                };
+            };
+        };
+    };
+        put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemView"];
+                };
+            };
+        };
+    };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{taskId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemView"];
+                };
+            };
+        };
+    };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/services/{serviceId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ItemView"];
+                };
+            };
+        };
+    };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{userId}/role": {
         parameters: {
             query?: never;
@@ -2184,6 +2764,196 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LookupValueView: {
+            id: string;
+            parentId?: string;
+            code: string;
+            label: {
+                [key: string]: string;
+            };
+            sortOrder: number;
+            active: boolean;
+        };
+        LookupListView: {
+            id: string;
+            code: string;
+            name: {
+                [key: string]: string;
+            };
+            templateKey?: string;
+            values: components["schemas"]["LookupValueView"][];
+        };
+        LookupListRequest: {
+            code: string;
+            name: {
+                [key: string]: string;
+            };
+        };
+        LookupValueRequest: {
+            parentId?: string;
+            code: string;
+            label: {
+                [key: string]: string;
+            };
+            sortOrder?: number;
+            active?: boolean;
+        };
+        ItemTypeView: {
+            id: string;
+            code: string;
+            name: {
+                [key: string]: string;
+            };
+            numberPrefix: string;
+            fields: components["schemas"]["FieldDefinition"][];
+            statuses: components["schemas"]["StatusDefinition"][];
+            requiresCoordinates: boolean;
+            requiresPhoto: boolean;
+            clientVisible: boolean;
+            sortOrder: number;
+            templateKey?: string;
+            archived: boolean;
+        };
+        ItemTypeRequest: {
+            code: string;
+            name: {
+                [key: string]: string;
+            };
+            numberPrefix: string;
+            fields: components["schemas"]["FieldDefinition"][];
+            statuses: components["schemas"]["StatusDefinition"][];
+            requiresCoordinates?: boolean;
+            requiresPhoto?: boolean;
+            clientVisible?: boolean;
+            sortOrder?: number;
+        };
+        ItemView: {
+            id: string;
+            typeId: string;
+            typeCode: string;
+            typeName: {
+                [key: string]: string;
+            };
+            number: string;
+            status: string;
+            projectId: string;
+            projectCode: string;
+            serviceId?: string;
+            serviceCode?: string;
+            attributes: {
+                [key: string]: unknown;
+            };
+            latitude?: number;
+            longitude?: number;
+            foundAt: string;
+            foundById?: string;
+            foundByName?: string;
+            assetId?: string;
+            assetCode?: string;
+            /** @enum {string} */
+            source: "report" | "task" | "service" | "card";
+            shiftId?: string;
+            shiftDate?: string;
+            reportId?: string;
+            taskId?: string;
+            taskNumber?: number;
+            locked: boolean;
+            canEdit: boolean;
+            version: number;
+            createdAt: string;
+        };
+        ItemPage: {
+            items: components["schemas"]["ItemView"][];
+            total: number;
+        };
+        ItemHistoryView: {
+            /** @enum {string} */
+            action: "create" | "update" | "status";
+            changes: {
+                [key: string]: unknown;
+            };
+            reportId?: string;
+            shiftId?: string;
+            shiftDate?: string;
+            assetCode?: string;
+            taskId?: string;
+            taskNumber?: number;
+            authorName?: string;
+            createdAt: string;
+        };
+        ItemReportLink: {
+            shiftId: string;
+            date: string;
+            assetCode: string;
+            shiftName: string;
+            /** @enum {string} */
+            action: "create" | "status";
+            statusTo?: string;
+        };
+        ItemDetail: {
+            item: components["schemas"]["ItemView"];
+            history: components["schemas"]["ItemHistoryView"][];
+            reports: components["schemas"]["ItemReportLink"][];
+        };
+        ItemCreateRequest: {
+            typeId: string;
+            serviceId?: string;
+            status?: string;
+            attributes?: {
+                [key: string]: unknown;
+            };
+            foundById?: string;
+            foundAt?: string;
+            latitude?: number;
+            longitude?: number;
+        };
+        ItemUpdateRequest: {
+            status?: string;
+            attributes?: {
+                [key: string]: unknown;
+            };
+            foundById?: string;
+            latitude?: number;
+            longitude?: number;
+            taskId?: string;
+            version: number;
+        };
+        ReportItemRequest: {
+            itemId?: string;
+            typeId?: string;
+            timeIndex?: number;
+            serviceId?: string;
+            status?: string;
+            attributes?: {
+                [key: string]: unknown;
+            };
+            foundById?: string;
+            latitude?: number;
+            longitude?: number;
+        };
+        ReportItemView: {
+            itemId: string;
+            number: string;
+            typeId: string;
+            typeName: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            action: "create" | "status";
+            timeIndex?: number;
+            serviceId?: string;
+            serviceCode?: string;
+            status: string;
+            statusFrom?: string;
+            attributes: {
+                [key: string]: unknown;
+            };
+            foundById?: string;
+            foundByName?: string;
+            latitude?: number;
+            longitude?: number;
+            locked: boolean;
+        };
         ChangeRoleRequest: {
             role: string;
         };
@@ -2295,12 +3065,13 @@ export interface components {
                 [key: string]: string;
             };
             /** @enum {string} */
-            type: "string" | "text" | "number" | "integer" | "boolean" | "date" | "enum";
+            type: "string" | "text" | "number" | "integer" | "boolean" | "date" | "enum" | "lookup";
             unit?: string;
             required?: boolean;
             min?: number;
             max?: number;
             options?: string[];
+            lookup?: string;
         };
         TaskRule: {
             /** @enum {string} */
@@ -2401,6 +3172,7 @@ export interface components {
             meters: components["schemas"]["MeterRequest"][];
             /** Format: int32 */
             version: number;
+            items?: components["schemas"]["ReportItemRequest"][];
         };
         TimeEntryRequest: {
             /** Format: int32 */
@@ -2568,6 +3340,7 @@ export interface components {
             canApprove: boolean;
             approverName?: string;
             activityCodeIds: string[];
+            items: components["schemas"]["ReportItemView"][];
         };
         TimeEntryView: {
             /** Format: int32 */
@@ -3176,6 +3949,9 @@ export interface components {
             /** @enum {string} */
             unit?: "m" | "m2" | "ha" | "l" | "m3" | "gal" | "pcs";
             lineFields?: components["schemas"]["FieldDefinition"][];
+            /** Format: uuid */
+            itemTypeId?: string;
+            itemStatus?: string;
         };
         ActivityCodeView: {
             /** Format: uuid */
@@ -3193,6 +3969,9 @@ export interface components {
             /** @enum {string} */
             unit?: "m" | "m2" | "ha" | "l" | "m3" | "gal" | "pcs";
             lineFields: components["schemas"]["FieldDefinition"][];
+            /** Format: uuid */
+            itemTypeId?: string;
+            itemStatus?: string;
             /** Format: int32 */
             sortOrder: number;
             templateKey?: string;

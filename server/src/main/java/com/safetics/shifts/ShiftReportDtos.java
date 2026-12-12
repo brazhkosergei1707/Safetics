@@ -11,6 +11,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import com.safetics.items.ItemDtos.ReportItemRequest;
+import com.safetics.items.ItemDtos.ReportItemView;
 import com.safetics.shifts.ShiftDtos.CrewMemberView;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -223,7 +225,8 @@ public final class ShiftReportDtos {
             @NotNull List<ReportTaskOption> taskOptions,
             @NotNull boolean canApprove,
             String approverName,
-            @NotNull List<UUID> activityCodeIds) {
+            @NotNull List<UUID> activityCodeIds,
+            @NotNull List<ReportItemView> items) {
     }
 
     /**
@@ -285,14 +288,23 @@ public final class ShiftReportDtos {
             @NotNull BigDecimal endValue) {
     }
 
-    /** version: 0 — новий рапорт. */
+    /**
+     * version: 0 — новий рапорт. items — розділ «Елементи» (нові й змінені елементи); порожній (null) — елементи
+     * рапорту не змінюються.
+     */
     public record ShiftReportRequest(
             String notes,
             @NotNull @Valid List<TimeEntryRequest> times,
             @NotNull @Valid List<QuantityRequest> quantities,
             @NotNull @Valid List<ConsumableRequest> consumables,
             @NotNull @Valid List<MeterRequest> meters,
-            @NotNull Integer version) {
+            @NotNull Integer version,
+            @Valid List<ReportItemRequest> items) {
+
+        public ShiftReportRequest(String notes, List<TimeEntryRequest> times, List<QuantityRequest> quantities,
+                                  List<ConsumableRequest> consumables, List<MeterRequest> meters, Integer version) {
+            this(notes, times, quantities, consumables, meters, version, null);
+        }
     }
 
     public record ReportActionRequest(@NotNull Integer version) {

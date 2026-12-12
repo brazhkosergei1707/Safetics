@@ -18,8 +18,9 @@ import { useServiceTasks, useTaskTypes } from '../../api/tasks'
 import { AttributeField } from '../../components/AttributeField'
 import { localized } from '../../i18n/localized'
 import { amount, unitLabel } from '../shifts/volume'
+import { ItemsBlock } from '../items/ItemsBlock'
 import { TaskTable } from '../tasks/TaskTable'
-import { useAssigneeOptions } from '../tasks/taskRights'
+import { useAssigneeOptions, useTaskRights } from '../tasks/taskRights'
 
 /** Значення вибору «новий замовник: <назва>» у полі замовника. */
 const NEW_CUSTOMER = 'new:'
@@ -83,6 +84,7 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
   const serviceTasks = useServiceTasks(service?.id, showTasks)
   const taskTypes = useTaskTypes(true, showTasks)
   const progress = useServiceProgress(service?.id, open)
+  const rights = useTaskRights(project)
   const lang = i18n.language
 
   useEffect(() => {
@@ -304,6 +306,9 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
             onOpen={onOpenTask!}
           />
         </>
+      )}
+      {open && service && hasPermission(session, 'item.view') && (
+        <ItemsBlock serviceId={service.id} canCreate={rights.full && (service.status === 'planned' || service.status === 'in_progress')} />
       )}
     </Drawer>
   )

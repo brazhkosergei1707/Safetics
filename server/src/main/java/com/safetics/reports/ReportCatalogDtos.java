@@ -24,7 +24,8 @@ public final class ReportCatalogDtos {
      * volumeKind — вид обсягу рядка: none — без обсягу, interval — інтервал глибини (буріння: задача
      * свердловини, від / до, усі правила буріння), quantity — кількість в одиниці unit, items — з реєстру
      * елементів (поки лише в довіднику). unit — одиниця введення (m, m2, ha, l, m3, gal, pcs).
-     * lineFields — поля рядка (типорозмір, керн…), перевіряються як поля обладнання.
+     * lineFields — поля рядка (типорозмір, керн…), перевіряються як поля обладнання. Для items: itemTypeId —
+     * тип елементів, itemStatus — статус, перехід у який рахується (порожній — рахуються створені), одиниця — шт.
      * drilling = volumeKind interval (сумісність).
      */
     public record ActivityCodeView(
@@ -37,6 +38,8 @@ public final class ReportCatalogDtos {
             @NotNull @Schema(allowableValues = {"none", "interval", "quantity", "items"}) String volumeKind,
             @Schema(allowableValues = {"m", "m2", "ha", "l", "m3", "gal", "pcs"}) String unit,
             @NotNull List<FieldDefinition> lineFields,
+            UUID itemTypeId,
+            String itemStatus,
             @NotNull int sortOrder,
             String templateKey,
             @NotNull boolean archived) {
@@ -57,7 +60,9 @@ public final class ReportCatalogDtos {
             Boolean drilling,
             @Schema(allowableValues = {"none", "interval", "quantity", "items"}) String volumeKind,
             @Schema(allowableValues = {"m", "m2", "ha", "l", "m3", "gal", "pcs"}) String unit,
-            @Valid List<FieldDefinition> lineFields) {
+            @Valid List<FieldDefinition> lineFields,
+            UUID itemTypeId,
+            String itemStatus) {
     }
 
     /** serialTracked — облік за серійним номером (коронки, розширювачі). */

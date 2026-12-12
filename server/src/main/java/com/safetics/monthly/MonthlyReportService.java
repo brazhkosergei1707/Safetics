@@ -433,7 +433,7 @@ public class MonthlyReportService {
                                  join activity_code ac on ac.id = t.activity_code_id
                                  join service sv on sv.id = v.service_id
                                  join service_type st on st.id = sv.service_type_id
-                        where v.report_id in (%s) and v.kind = 'quantity'
+                        where v.report_id in (%s) and v.kind <> 'interval'
                         group by 1, 2, 3
                         order by 1
                         """.formatted(in))
