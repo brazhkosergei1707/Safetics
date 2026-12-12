@@ -118,9 +118,13 @@ public class TaskWorkflow {
     private final ProjectRoles roles;
     private final TaskTypeService types;
     private final AuditService audit;
+    /** Послуги з правил (create_service): лінива залежність — ServiceWorkflow сам залежить від задач. */
+    private final org.springframework.beans.factory.ObjectProvider<com.safetics.services.ServiceWorkflow> services;
 
     public TaskWorkflow(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
-                        TaskTypeService types, AuditService audit) {
+                        TaskTypeService types, AuditService audit,
+                        org.springframework.beans.factory.ObjectProvider<com.safetics.services.ServiceWorkflow> services) {
+        this.services = services;
         this.db = db;
         this.json = json;
         this.projects = projects;
@@ -254,6 +258,10 @@ public class TaskWorkflow {
         TaskTypeView type = types.find(request.typeId()).orElseThrow(() -> ApiException.validation("typeId", "not_found"));
         if (type.archived()) {
             throw ApiException.validation("typeId", "archived");
+        }
+        // Задача, що керує статусом послуги, — лише головна задача (створюється разом з послугою)
+        if (type.syncService()) {
+            throw ApiException.validation("typeId", "main_task_only");
         }
         checkSubject(type, project, request.serviceId(), request.assetId());
         if (request.parentId() != null) {
@@ -1191,12 +1199,21 @@ public class TaskWorkflow {
             if (!trigger.equals(rule.trigger()) || ("status_category".equals(trigger) && !Objects.equals(category, rule.category()))) {
                 continue;
             }
+            if ("create_service".equals(rule.action())) {
+                runCreateService(task, i, rule);
+                continue;
+            }
             Optional<TaskTypeView> childType = types.findByCode(rule.taskType()).filter(t -> !t.archived());
             if (childType.isEmpty()) {
                 history(task.id(), "automation_skipped", Map.of("rule", i, "reason", "type_not_found", "taskType", rule.taskType()));
                 continue;
             }
             TaskTypeView ct = childType.get();
+            if (ct.syncService()) {
+                // Головна задача послуги створюється лише разом з послугою
+                history(task.id(), "automation_skipped", Map.of("rule", i, "reason", "main_task_only", "taskType", rule.taskType()));
+                continue;
+            }
             UUID serviceId = "service".equals(ct.subjectKind()) ? task.serviceId() : null;
             UUID assetId = "asset".equals(ct.subjectKind()) ? task.assetId() : null;
             if (("service".equals(ct.subjectKind()) && serviceId == null) || ("asset".equals(ct.subjectKind()) && assetId == null)) {
@@ -1232,6 +1249,30 @@ public class TaskWorkflow {
         if (!numbers.isEmpty()) {
             history(task.id(), "automation", Map.of("created", numbers));
         }
+    }
+
+    /**
+     * Правило create_service: нова послуга з послуги задачі (тип за кодом, код + суфікс); головна задача
+     * нової послуги — «пов'язана» з цією. Немає послуги в задачі, типу чи головного типу задачі — пропуск
+     * із записом в історії.
+     */
+    private void runCreateService(TaskView task, int ruleIndex, TaskRule rule) {
+        if (task.serviceId() == null) {
+            history(task.id(), "automation_skipped", Map.of("rule", ruleIndex, "reason", "no_subject",
+                    "serviceType", String.valueOf(rule.serviceType())));
+            return;
+        }
+        Optional<com.safetics.services.ServiceWorkflow.CreatedByRule> created = services.getObject()
+                .createByRule(task.serviceId(), rule.serviceType(), rule.codeSuffix());
+        if (created.isEmpty()) {
+            history(task.id(), "automation_skipped", Map.of("rule", ruleIndex, "reason", "type_not_found",
+                    "serviceType", String.valueOf(rule.serviceType())));
+            return;
+        }
+        UUID mainTask = created.get().mainTaskId();
+        db.sql("insert into task_link (company_id, from_task, to_task, kind) values (?, ?, ?, 'relates') on conflict do nothing")
+                .params(TenantContext.requireCompanyId(), task.id(), mainTask).update();
+        history(task.id(), "automation", Map.of("rule", ruleIndex, "createdService", created.get().code()));
     }
 
     /** Виконавець підзадачі за роллю: людина з входом, яка сьогодні на проєкті на посаді з цією роллю. */

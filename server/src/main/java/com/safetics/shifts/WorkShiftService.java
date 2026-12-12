@@ -225,6 +225,55 @@ public class WorkShiftService {
     }
 
     /** Бригада зміни повністю замінюється. Бурильник зміни — один; змінився — задачі зміни переходять до нього. */
+    /**
+     * Видалити зміну (менеджер, супервайзер проєкту): лише поки рапорт не подано (чернетка видаляється
+     * разом) і чек-лист не подано, місяць не закрито; не можна, якщо на зміну посилаються елементи чи
+     * коригування місячного звіту (shift_in_use). Задачі зміни видаляються (від імені системи).
+     */
+    @Transactional
+    public void delete(UUID id) {
+        WorkShiftView shift = get(id);
+        ProjectView project = openProject(shift.projectId());
+        requireEditor(project);
+        if (Boolean.TRUE.equals(db.sql("select exists (select 1 from project_month_close where project_id = ? and month = ?)")
+                .params(shift.projectId(), shift.date().withDayOfMonth(1)).query(Boolean.class).single())) {
+            throw ApiException.conflict("month_closed");
+        }
+        if (Boolean.TRUE.equals(db.sql("select exists (select 1 from shift_report where shift_id = ? and status <> 'draft')")
+                .param(id).query(Boolean.class).single())) {
+            throw ApiException.conflict("report_submitted");
+        }
+        if (Boolean.TRUE.equals(db.sql("select exists (select 1 from shift_checklist where shift_id = ?)")
+                .param(id).query(Boolean.class).single())) {
+            throw ApiException.conflict("checklist_submitted");
+        }
+        String previous = db.sql("select coalesce(current_setting('app.system', true), '')").query(String.class).single();
+        db.sql("select set_config('app.system', 'on', true)").query(String.class).single();
+        try {
+            boolean items = Boolean.TRUE.equals(db.sql("""
+                            select exists (select 1 from item i
+                                           where i.shift_id = ?
+                                              or i.task_id in (select t.id from task t where t.work_shift_id = ?))
+                            """)
+                    .params(id, id).query(Boolean.class).single());
+            boolean adjustments = Boolean.TRUE.equals(db.sql("select exists (select 1 from monthly_adjustment where corrects_shift_id = ?)")
+                    .param(id).query(Boolean.class).single());
+            if (items || adjustments) {
+                throw ApiException.conflict("shift_in_use");
+            }
+            List<Long> numbers = db.sql("select number from task where work_shift_id = ? order by number").param(id)
+                    .query(Long.class).list();
+            db.sql("delete from task where work_shift_id = ?").param(id).update();
+            db.sql("delete from shift_report where shift_id = ?").param(id).update();
+            db.sql("delete from work_shift_crew where shift_id = ?").param(id).update();
+            db.sql("delete from work_shift where id = ?").param(id).update();
+            audit.record("work_shift", id, "delete", Map.of("projectId", shift.projectId(), "date", shift.date().toString(),
+                    "shift", shift.shiftCode(), "tasks", numbers));
+        } finally {
+            db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
+        }
+    }
+
     @Transactional
     public WorkShiftView updateCrew(UUID id, CrewUpdateRequest request) {
         WorkShiftView shift = get(id);

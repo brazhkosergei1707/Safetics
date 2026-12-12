@@ -162,7 +162,9 @@ public class TemplateService {
         for (TemplateServiceType serviceType : template.serviceTypes() == null ? List.<TemplateServiceType>of() : template.serviceTypes()) {
             if (serviceTypes.findByCode(serviceType.code()).isEmpty()) {
                 UUID taskTypeId = serviceType.taskType() == null ? null
-                        : taskTypes.findByCode(serviceType.taskType()).map(t -> t.id()).orElse(null);
+                        : taskTypes.findByCode(serviceType.taskType())
+                                // Тип задачі вже головний для іншого типу послуги (1 : 1) — новий парний тип
+                                .filter(t -> t.serviceTypeId() == null).map(t -> t.id()).orElse(null);
                 serviceTypes.create(new ServiceTypeRequest(serviceType.code(), serviceType.name(),
                         serviceType.fields() == null ? List.of() : serviceType.fields(), taskTypeId, serviceType.unit()), key);
                 installedServiceTypes.add(serviceType.code());

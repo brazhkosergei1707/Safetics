@@ -46,6 +46,15 @@ export function useCreateShift(projectId: string) {
   })
 }
 
+/** Видалити зміну (рапорт і чек-лист не подано, місяць не закрито). */
+export function useDeleteShift() {
+  const invalidate = useInvalidateShifts()
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.DELETE('/api/v1/shifts/{id}', { params: { path: { id } } })),
+    onSuccess: invalidate,
+  })
+}
+
 export function useUpdateCrew() {
   const invalidate = useInvalidateShifts()
   return useMutation({

@@ -1,11 +1,11 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
-import { App, Button, Descriptions, Divider, Drawer, Empty, Flex, Form, InputNumber, List, Select, Spin, Tag, Typography } from 'antd'
+import { App, Button, Descriptions, Divider, Drawer, Empty, Flex, Form, InputNumber, List, Popconfirm, Select, Spin, Tag, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage, leadRename } from '../../api/formErrors'
 import { type Project, useProjectPersonnel } from '../../api/projects'
-import { useUpdateCrew, useWorkShift } from '../../api/shifts'
+import { useDeleteShift, useUpdateCrew, useWorkShift } from '../../api/shifts'
 import { CATEGORY_COLORS, type TaskType } from '../../api/tasks'
 import { localized } from '../../i18n/localized'
 import { ShiftChecklistDrawer } from './ShiftChecklistDrawer'
@@ -41,6 +41,7 @@ export function ShiftDrawer({ project, shiftId, types, canEdit, onClose, onOpenT
   const shift = useWorkShift(shiftId)
   const personnel = useProjectPersonnel(project.id)
   const update = useUpdateCrew()
+  const remove = useDeleteShift()
   const current = shift.data
   const crew = Form.useWatch('crew', form)
   const leadId = Form.useWatch('leadId', form)
@@ -125,6 +126,22 @@ export function ShiftDrawer({ project, shiftId, types, canEdit, onClose, onOpenT
         canEdit &&
         current && (
           <Flex justify="flex-end" gap={8}>
+            <Popconfirm
+              title={t('shifts.deleteConfirm')}
+              onConfirm={() =>
+                remove.mutate(current.id, {
+                  onSuccess: () => {
+                    message.success(t('shifts.deleted'))
+                    onClose()
+                  },
+                  onError: (e) => message.error(errorMessage(e, t)),
+                })
+              }
+            >
+              <Button danger loading={remove.isPending} style={{ marginInlineEnd: 'auto' }}>
+                {t('common.delete')}
+              </Button>
+            </Popconfirm>
             <Button onClick={onClose}>{t('common.cancel')}</Button>
             <Button type="primary" loading={update.isPending} onClick={() => form.submit()}>
               {t('common.save')}

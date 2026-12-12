@@ -5714,6 +5714,28 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "shifts"
+        ],
+        "operationId": "deleteShift",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
       }
     },
     "/api/v1/services/{serviceId}/tasks": {
@@ -7381,12 +7403,12 @@
           "action": {
             "type": "string",
             "enum": [
-              "create_subtask"
+              "create_subtask",
+              "create_service"
             ]
           },
           "taskType": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "title": {
             "type": "string"
@@ -7409,10 +7431,15 @@
           "blockedBy": {
             "type": "integer",
             "format": "int32"
+          },
+          "serviceType": {
+            "type": "string"
+          },
+          "codeSuffix": {
+            "type": "string"
           }
         },
         "required": [
-          "taskType",
           "trigger"
         ]
       },
@@ -7509,6 +7536,10 @@
           },
           "requiresApproval": {
             "type": "boolean"
+          },
+          "serviceTypeId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -7585,6 +7616,10 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "serviceTypeId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [

@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -115,6 +116,13 @@ public class ShiftController {
     @ResponseStatus(HttpStatus.CREATED)
     public WorkShiftView create(@PathVariable("projectId") UUID projectId, @Valid @RequestBody WorkShiftCreateRequest request) {
         return shifts.createManual(projectId, request);
+    }
+
+    /** Видалити зміну: рапорт і чек-лист не подано, місяць не закрито; задачі зміни видаляються. */
+    @DeleteMapping("/shifts/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteShift(@PathVariable("id") UUID id) {
+        shifts.delete(id);
     }
 
     @GetMapping("/shifts/{id}")

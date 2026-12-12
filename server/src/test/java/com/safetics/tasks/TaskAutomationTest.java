@@ -76,10 +76,10 @@ class TaskAutomationTest extends AbstractIntegrationTest {
 
     @Test
     void orderCreatesChainOfSubtasks() {
+        // «Замовлення» керує статусом послуги — це головна задача, створена разом з послугою
         String service = order(projectWithCrew, "2026-014");
-        Response order = admin.post(tasks(projectWithCrew), Map.of("plannedStart", "2026-12-01", "typeId", typeIds.get("order"), "title", "School furniture",
-                "serviceId", service));
-        assertThat(order.status()).isEqualTo(201);
+        Response order = admin.get("/api/v1/tasks/" + admin.get("/api/v1/services/" + service).str("mainTaskId"));
+        assertThat(order.str("typeCode")).isEqualTo("order");
         assertThat(order.at("childrenTotal")).isEqualTo(3);
 
         Map<?, ?> links = admin.get("/api/v1/tasks/" + order.str("id") + "/links").map();
@@ -106,8 +106,7 @@ class TaskAutomationTest extends AbstractIntegrationTest {
     @Test
     void withoutSupervisorSubtasksHaveNoAssignee() {
         String service = order(projectEmpty, "2026-015");
-        String id = admin.post(tasks(projectEmpty), Map.of("plannedStart", "2026-12-01", "typeId", typeIds.get("order"), "title", "Kitchen",
-                "serviceId", service)).str("id");
+        String id = admin.get("/api/v1/services/" + service).str("mainTaskId");
         List<?> children = (List<?>) admin.get("/api/v1/tasks/" + id + "/links").at("children");
         assertThat(children).hasSize(3);
         Response first = admin.get("/api/v1/tasks/" + ((Map<?, ?>) children.getFirst()).get("id"));

@@ -250,29 +250,28 @@ class TaskApiTest extends AbstractIntegrationTest {
         hole.put("typeId", holeType);
         hole.put("code", "TSK-BH-1");
         hole.put("attributes", Map.of("plannedDepth", 300));
-        String serviceId = admin.post("/api/v1/projects/" + projectA + "/services", hole).str("id");
+        Response hole1 = admin.post("/api/v1/projects/" + projectA + "/services", hole);
+        String serviceId = hole1.str("id");
 
-        Map<String, Object> noSubject = general("Drill without hole", null);
-        noSubject.put("typeId", typeIds.get("drilling"));
-        assertThat(admin.post(tasks(projectA), noSubject).field("serviceId")).isEqualTo("required");
-
+        // Задача, що керує статусом послуги, — лише головна задача послуги (створюється з послугою)
         Map<String, Object> body = general("Drill TSK-BH-1", null);
         body.put("typeId", typeIds.get("drilling"));
         body.put("serviceId", serviceId);
-        assertThat(admin.post(tasks(projectB), body).field("serviceId")).isEqualTo("other_project");
-        String id = admin.post(tasks(projectA), body).str("id");
+        assertThat(admin.post(tasks(projectA), body).field("typeId")).isEqualTo("main_task_only");
+        String id = hole1.str("mainTaskId");
 
         // Послугу задачі не змінити
         Response created = admin.get("/api/v1/tasks/" + id);
         Map<String, Object> noService = update(created, created.str("title"));
         assertThat(admin.put("/api/v1/tasks/" + id, noService).field("serviceId")).isEqualTo("immutable");
 
-        supervisor.post(status(id), Map.of("status", "in_progress", "version", 1));
+        int version = ((Number) admin.get("/api/v1/tasks/" + id).at("version")).intValue();
+        supervisor.post(status(id), Map.of("status", "in_progress", "version", version));
         assertThat(admin.get("/api/v1/services/" + serviceId).str("status")).isEqualTo("in_progress");
 
-        Response missing = supervisor.post(status(id), Map.of("status", "done", "version", 2));
+        Response missing = supervisor.post(status(id), Map.of("status", "done", "version", version + 1));
         assertThat(missing.field("closingValues.actualDepth")).isEqualTo("required");
-        Response done = supervisor.post(status(id), Map.of("status", "done", "version", 2,
+        Response done = supervisor.post(status(id), Map.of("status", "done", "version", version + 1,
                 "closingValues", Map.of("actualDepth", 312.5, "completionReason", "target_depth")));
         assertThat(done.str("status")).isEqualTo("done");
         assertThat(done.str("closingValues.actualDepth")).isEqualTo("312.5");
@@ -280,7 +279,7 @@ class TaskApiTest extends AbstractIntegrationTest {
         Response service = admin.get("/api/v1/services/" + serviceId);
         assertThat(service.str("status")).isEqualTo("completed");
         assertThat(service.str("attributes.actualDepth")).as("фактична глибина — у паспорт свердловини").isEqualTo("312.5");
-        assertThat(admin.get(tasks(projectA) + "?serviceId=" + serviceId).list()).as("головна + окрема").hasSize(2);
+        assertThat(admin.get(tasks(projectA) + "?serviceId=" + serviceId).list()).as("лише головна").hasSize(1);
     }
 
     private String tasks(String projectId) {

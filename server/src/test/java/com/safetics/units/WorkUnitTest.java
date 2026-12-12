@@ -149,9 +149,16 @@ class WorkUnitTest extends AbstractIntegrationTest {
         plan.put("endDate", d.toString());
         assertThat(admin.post("/api/v1/projects/" + project + "/plan", plan).field("assetId"))
                 .isEqualTo("service_not_supported");
+        // Окрема задача послуги (тип без керування статусом послуги)
+        Map<String, Object> visitType = new HashMap<>();
+        visitType.put("code", "unit_visit");
+        visitType.put("name", Map.of("uk", "Виїзд"));
+        visitType.put("subjectKind", "service");
+        visitType.put("statuses", List.of(Map.of("code", "new", "label", Map.of("uk", "Нова"), "category", "new"),
+                Map.of("code", "done", "label", Map.of("uk", "Готово"), "category", "done")));
         Map<String, Object> task = new HashMap<>(Map.of("title", "Огляд", "serviceId", inspection.str("id"),
                 "assetId", rig, "plannedStart", d.toString(), "attributes", Map.of()));
-        task.put("typeId", admin.get("/api/v1/tasks/" + inspection.str("mainTaskId")).str("typeId"));
+        task.put("typeId", admin.post("/api/v1/task-types", visitType).str("id"));
         assertThat(admin.post("/api/v1/projects/" + project + "/tasks", task).field("assetId"))
                 .isEqualTo("service_not_supported");
     }
@@ -187,6 +194,32 @@ class WorkUnitTest extends AbstractIntegrationTest {
         assertThat(admin.get("/api/v1/tasks/" + reportTask).str("parentId")).isNull();
         assertThat(admin.get("/api/v1/projects/" + project + "/tasks").list().stream()
                 .map(t -> (Object) ((Map<?, ?>) t).get("typeCode")).toList()).doesNotContain("rig_on_project");
+    }
+
+    @Test
+    void deleteShiftRemovesItsTasks() {
+        Response shift = admin.post("/api/v1/projects/" + project + "/shifts",
+                Map.of("assetId", rig, "date", today().minusDays(6).toString(), "shiftCode", "day"));
+        assertThat(shift.status()).isEqualTo(201);
+        String id = shift.str("id");
+        List<String> taskIds = ((List<?>) admin.get("/api/v1/shifts/" + id).at("tasks")).stream()
+                .map(t -> ((Map<?, ?>) t).get("id").toString()).toList();
+        assertThat(taskIds).hasSize(2);
+        assertThat(admin.delete("/api/v1/shifts/" + id).status()).isEqualTo(204);
+        assertThat(admin.get("/api/v1/shifts/" + id).status()).isEqualTo(404);
+        for (String task : taskIds) {
+            assertThat(admin.get("/api/v1/tasks/" + task).status()).as("задачі зміни видалено").isEqualTo(404);
+        }
+
+        // Поданий чек-лист — видалити не можна
+        String second = admin.post("/api/v1/projects/" + project + "/shifts",
+                Map.of("assetId", rig, "date", today().minusDays(7).toString(), "shiftCode", "day")).str("id");
+        List<Map<String, Object>> answers = ((List<?>) type(rigType).get("checklist")).stream()
+                .map(item -> Map.<String, Object>of("key", ((Map<?, ?>) item).get("key"), "result", "pass")).toList();
+        assertThat(admin.post("/api/v1/shifts/" + second + "/checklist", Map.of("answers", answers)).status()).isEqualTo(200);
+        Response refused = admin.delete("/api/v1/shifts/" + second);
+        assertThat(refused.status()).isEqualTo(409);
+        assertThat(refused.str("error")).isEqualTo("checklist_submitted");
     }
 
     // ---------------------------------------------------------------- допоміжне

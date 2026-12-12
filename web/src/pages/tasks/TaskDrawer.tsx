@@ -509,7 +509,7 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
           {fullEdit && (
             <Dropdown
               menu={{
-                items: types.filter((tt) => !tt.archived).map((tt) => ({ key: tt.id, label: localized(tt.name, lang) })),
+                items: types.filter((tt) => !tt.archived && !tt.syncService).map((tt) => ({ key: tt.id, label: localized(tt.name, lang) })),
                 onClick: ({ key }) => {
                   const childType = types.find((tt) => tt.id === key)
                   if (childType) onAddChild(current, childType)

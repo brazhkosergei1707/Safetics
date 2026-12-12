@@ -290,6 +290,62 @@ public class ServiceWorkflow {
         return saved;
     }
 
+    /** Послуга, створена правилом задачі: id, код, головна задача. */
+    public record CreatedByRule(UUID id, String code, UUID mainTaskId) {
+    }
+
+    /**
+     * Правило задачі create_service: нова послуга типу typeCode в проєкті послуги-джерела (від імені
+     * системи — права перевірено, коли змінювали задачу). Код — код джерела + суфікс; зайнятий — з номером
+     * (-B2, -B3…). Власний замовник постійного проєкту — з джерела. Поля з тим самим ключем копіюються
+     * (обов'язкові без значення заповнить менеджер). Головна задача — як при створенні вручну. Порожньо,
+     * якщо типу немає, він в архіві або без типу головної задачі.
+     */
+    @Transactional
+    public Optional<CreatedByRule> createByRule(UUID sourceServiceId, String typeCode, String suffix) {
+        String previous = db.sql("select coalesce(current_setting('app.system', true), '')").query(String.class).single();
+        db.sql("select set_config('app.system', 'on', true)").query(String.class).single();
+        try {
+            Optional<ServiceTypeView> found = types.findByCode(typeCode).filter(x -> !x.archived() && x.taskTypeId() != null);
+            if (found.isEmpty()) {
+                return Optional.empty();
+            }
+            ServiceTypeView type = found.get();
+            ServiceView source = get(sourceServiceId);
+            ProjectView project = projects.get(source.projectId());
+            String base = source.code() + suffix;
+            String code = base;
+            for (int n = 2; Boolean.TRUE.equals(db.sql("select exists (select 1 from service where project_id = ? and code = ?)")
+                    .params(project.id(), code).query(Boolean.class).single()); n++) {
+                code = base + n;
+            }
+            Map<String, Object> attributes = new LinkedHashMap<>();
+            type.fields().forEach(f -> {
+                Object value = source.attributes().get(f.key());
+                if (value != null) {
+                    attributes.put(f.key(), value);
+                }
+            });
+            UUID customerId = project.customerId() == null ? source.customerId() : null;
+            UUID id = db.sql("""
+                            insert into service (company_id, project_id, service_type_id, code, customer_id, attributes,
+                                                 created_by)
+                            values (?, ?, ?, ?, ?, cast(? as jsonb), ?)
+                            returning id
+                            """)
+                    .params(TenantContext.requireCompanyId(), project.id(), type.id(), code, customerId,
+                            json.writeValueAsString(attributes), currentUserId())
+                    .query(UUID.class).single();
+            audit.record("service", id, "create", Map.of("projectId", project.id(), "type", type.code(), "code", code,
+                    "byRule", source.code()));
+            UUID mainTask = tasks.createMainTask(project, type.taskTypeId(), id, code, null, null, null);
+            db.sql("update service set main_task_id = ? where id = ?").params(mainTask, id).update();
+            return Optional.of(new CreatedByRule(id, code, mainTask));
+        } finally {
+            db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
+        }
+    }
+
     /** Заплановано → в роботі: головна задача — в роботу. Фактичний початок — зараз. */
     @Transactional
     public ServiceView start(UUID id) {

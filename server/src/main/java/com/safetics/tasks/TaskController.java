@@ -59,7 +59,7 @@ public class TaskController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('catalog.manage')")
     public TaskTypeView createType(@Valid @RequestBody TaskTypeRequest request) {
-        return types.create(request, null);
+        return types.createManaged(request);
     }
 
     @PutMapping("/task-types/{id}")

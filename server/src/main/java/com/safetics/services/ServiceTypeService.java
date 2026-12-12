@@ -78,7 +78,7 @@ public class ServiceTypeService {
             throw ApiException.validation("code", "duplicate");
         }
         UUID taskTypeId = request.taskTypeId() != null
-                ? checkTaskType(request.taskTypeId())
+                ? checkTaskType(request.taskTypeId(), null)
                 : taskTypes.createPerformType(request.code(), request.name(), templateKey).id();
         UUID id = db.sql("""
                         insert into service_type (company_id, code, name, fields, task_type_id, unit, contract_quantity,
@@ -102,7 +102,7 @@ public class ServiceTypeService {
         validate(request);
         UUID taskTypeId = request.taskTypeId() == null || request.taskTypeId().equals(existing.taskTypeId())
                 ? existing.taskTypeId()
-                : checkTaskType(request.taskTypeId());
+                : checkTaskType(request.taskTypeId(), id);
         if (taskTypeId == null) {
             taskTypeId = taskTypes.createPerformType(existing.code(), request.name(), null).id();
         }
@@ -139,6 +139,19 @@ public class ServiceTypeService {
             throw ApiException.validation("taskTypeId", "not_service_task_type");
         }
         return type.id();
+    }
+
+    /** Тип задачі вже головний для іншого типу послуги (1 : 1): taskTypeId: in_use. */
+    private UUID checkTaskType(UUID taskTypeId, UUID serviceTypeId) {
+        UUID id = checkTaskType(taskTypeId);
+        boolean used = Boolean.TRUE.equals(db.sql("""
+                        select exists (select 1 from service_type where task_type_id = ? and id is distinct from ?)
+                        """)
+                .params(id, serviceTypeId).query(Boolean.class).single());
+        if (used) {
+            throw ApiException.validation("taskTypeId", "in_use");
+        }
+        return id;
     }
 
     private static void validate(ServiceTypeRequest request) {

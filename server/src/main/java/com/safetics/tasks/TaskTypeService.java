@@ -13,6 +13,7 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.safetics.assets.AssetTypeService;
 import com.safetics.assets.FieldDefinition;
@@ -52,7 +53,8 @@ public class TaskTypeService {
 
     private static final String SELECT = """
             select id, code, name, statuses, fields, closing_fields, subject_kind, sync_service, children_block_close,
-                   rules, auto_create, requires_approval, template_key, archived_at
+                   rules, auto_create, requires_approval, template_key, archived_at,
+                   (select st.id from service_type st where st.task_type_id = task_type.id) as service_type_id
             from task_type
             """;
 
@@ -107,13 +109,51 @@ public class TaskTypeService {
         return get(id);
     }
 
+    /**
+     * Створення з API: тип, що керує статусом послуги, — обов'язково з типом послуги (serviceTypeId), для
+     * якого він стає головним (1 : 1; попередній головний тип цього типу послуги лишається без нього).
+     */
+    @Transactional
+    public TaskTypeView createManaged(TaskTypeRequest request) {
+        requireServiceType(request, null);
+        TaskTypeView created = create(request, null);
+        linkServiceType(created.id(), request);
+        return get(created.id());
+    }
+
+    private void requireServiceType(TaskTypeRequest request, TaskTypeView existing) {
+        if (!"service".equals(subject(request)) || !Boolean.TRUE.equals(request.syncService())) {
+            return;
+        }
+        if (request.serviceTypeId() == null) {
+            throw ApiException.validation("serviceTypeId", "required");
+        }
+        if (existing != null && existing.serviceTypeId() != null && !existing.serviceTypeId().equals(request.serviceTypeId())) {
+            throw ApiException.validation("serviceTypeId", "immutable");
+        }
+        boolean found = Boolean.TRUE.equals(db.sql("select exists (select 1 from service_type where id = ? and archived_at is null)")
+                .param(request.serviceTypeId()).query(Boolean.class).single());
+        if (!found) {
+            throw ApiException.validation("serviceTypeId", "not_found");
+        }
+    }
+
+    private void linkServiceType(UUID taskTypeId, TaskTypeRequest request) {
+        if ("service".equals(subject(request)) && Boolean.TRUE.equals(request.syncService()) && request.serviceTypeId() != null) {
+            db.sql("update service_type set task_type_id = ?, updated_at = now() where id = ? and task_type_id is distinct from ?")
+                    .params(taskTypeId, request.serviceTypeId(), taskTypeId).update();
+        }
+    }
+
     /** Статуси, що вже використовуються задачами, прибрати не можна. */
+    @Transactional
     public TaskTypeView update(UUID id, TaskTypeRequest request) {
         TaskTypeView existing = get(id);
         if (!existing.code().equals(request.code())) {
             throw ApiException.validation("code", "immutable");
         }
         validate(request);
+        requireServiceType(request, existing);
         if (!"service".equals(subject(request)) || !Boolean.TRUE.equals(request.syncService())) {
             Long linked = db.sql("select count(*) from service_type where task_type_id = ?").param(id).query(Long.class).single();
             if (linked > 0) {
@@ -148,6 +188,7 @@ public class TaskTypeService {
             db.sql("update task set status_category = ? where task_type_id = ? and status = ? and status_category <> ?")
                     .params(status.category(), id, status.code(), status.category()).update();
         }
+        linkServiceType(id, request);
         audit.record("task_type", id, "update", Map.of("code", request.code()));
         return get(id);
     }
@@ -166,7 +207,9 @@ public class TaskTypeService {
             if (existing.isEmpty()) {
                 break;
             }
-            if ("service".equals(existing.get().subjectKind()) && !existing.get().archived()) {
+            // Наявний парний тип — лише якщо ще не головний для іншого типу послуги (1 : 1)
+            if ("service".equals(existing.get().subjectKind()) && !existing.get().archived()
+                    && existing.get().serviceTypeId() == null) {
                 return existing.get();
             }
             String suffix = "_" + i;
@@ -179,7 +222,7 @@ public class TaskTypeService {
             }
         });
         return create(new TaskTypeRequest(code, name, standardStatuses(), List.of(), List.of(), "service", true, false,
-                List.of(), "none", false), templateKey);
+                List.of(), "none", false, null), templateKey);
     }
 
     private static final Map<String, String> PERFORM = Map.of("en", "Perform", "uk", "Виконати", "pt", "Executar");
@@ -280,10 +323,21 @@ public class TaskTypeService {
                     && (rule.category() == null || !Set.of("active", "review", "done", "cancelled").contains(rule.category()))) {
                 errors.put(prefix + "category", "required");
             }
-            if (rule.action() != null && !"create_subtask".equals(rule.action())) {
+            boolean createService = "create_service".equals(rule.action());
+            if (rule.action() != null && !"create_subtask".equals(rule.action()) && !createService) {
                 errors.put(prefix + "action", "invalid_option");
             }
-            if (rule.taskType() == null || !rule.taskType().matches("[a-z][a-z0-9_]{1,49}")) {
+            if (createService) {
+                if (rule.serviceType() == null || !rule.serviceType().matches("[a-z][a-z0-9_]{1,49}")) {
+                    errors.put(prefix + "serviceType", "required");
+                }
+                if (rule.codeSuffix() == null || !rule.codeSuffix().matches("[A-Za-z0-9_.-]{1,20}")) {
+                    errors.put(prefix + "codeSuffix", "invalid_format");
+                }
+                if (rule.blockedBy() != null) {
+                    errors.put(prefix + "blockedBy", "invalid_option");
+                }
+            } else if (rule.taskType() == null || !rule.taskType().matches("[a-z][a-z0-9_]{1,49}")) {
                 errors.put(prefix + "taskType", "invalid_format");
             }
             if (rule.assignTo() != null && !ASSIGN_TO.contains(rule.assignTo())) {
@@ -333,6 +387,7 @@ public class TaskTypeService {
                 rs.getString("auto_create"),
                 rs.getBoolean("requires_approval"),
                 rs.getString("template_key"),
-                rs.getObject("archived_at") != null);
+                rs.getObject("archived_at") != null,
+                rs.getObject("service_type_id", UUID.class));
     }
 }

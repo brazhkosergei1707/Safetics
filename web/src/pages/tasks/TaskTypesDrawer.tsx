@@ -14,6 +14,7 @@ import {
 import { FieldsEditor } from '../../components/FieldsEditor'
 import { type FieldFormValues, fieldsFromForm, fieldsToForm } from '../../components/fieldsForm'
 import { localized } from '../../i18n/localized'
+import { useServiceTypes } from '../../api/services'
 
 const CATEGORIES: TaskCategory[] = ['new', 'active', 'review', 'done', 'cancelled']
 const COLORS = ['default', 'blue', 'orange', 'green', 'red', 'purple']
@@ -31,6 +32,7 @@ interface FormValues {
   name: string
   subjectKind: TaskType['subjectKind']
   syncService: boolean
+  serviceTypeId?: string
   childrenBlockClose: boolean
   requiresApproval: boolean
   statuses: StatusValues[]
@@ -53,6 +55,8 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
   const [editing, setEditing] = useState<{ type?: TaskType } | null>(null)
   const subjectKind = Form.useWatch('subjectKind', form)
   const rules = Form.useWatch('rules', form) as TaskRule[] | undefined
+  const syncService = Form.useWatch('syncService', form) as boolean | undefined
+  const serviceTypes = useServiceTypes(true)
 
   const startEdit = (type?: TaskType) => {
     form.resetFields()
@@ -63,6 +67,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
             name: localized(type.name, lang),
             subjectKind: type.subjectKind,
             syncService: type.syncService,
+            serviceTypeId: type.serviceTypeId ?? undefined,
             childrenBlockClose: type.childrenBlockClose,
             requiresApproval: type.requiresApproval,
             statuses: type.statuses.map((s) => ({
@@ -74,7 +79,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
             })),
             fields: fieldsToForm(type.fields, lang),
             closingFields: fieldsToForm(type.closingFields, lang),
-            rules: type.rules,
+            rules: type.rules.map((r) => ({ ...r, action: r.action ?? 'create_subtask' })),
           }
         : {
             subjectKind: 'none',
@@ -105,6 +110,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
           name: { ...(editing?.type?.name ?? {}), [lang]: values.name },
           subjectKind: values.subjectKind,
           syncService: values.subjectKind === 'service' && values.syncService,
+          serviceTypeId: values.subjectKind === 'service' && values.syncService ? values.serviceTypeId : undefined,
           childrenBlockClose: values.childrenBlockClose,
           requiresApproval: values.requiresApproval,
           // Задається шаблоном («Бурова на проєкті»), у редакторі не змінюється
@@ -117,12 +123,24 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
           })),
           fields: fieldsFromForm(values.fields, lang),
           closingFields: fieldsFromForm(values.closingFields, lang),
-          rules: (values.rules ?? []).map((r) => ({
-            ...r,
-            action: 'create_subtask' as const,
-            category: r.trigger === 'status_category' ? r.category : undefined,
-            title: r.title || undefined,
-          })),
+          rules: (values.rules ?? []).map((r) =>
+            r.action === 'create_service'
+              ? {
+                  trigger: r.trigger,
+                  category: r.trigger === 'status_category' ? r.category : undefined,
+                  action: 'create_service' as const,
+                  serviceType: r.serviceType,
+                  codeSuffix: r.codeSuffix,
+                }
+              : {
+                  ...r,
+                  action: 'create_subtask' as const,
+                  category: r.trigger === 'status_category' ? r.category : undefined,
+                  title: r.title || undefined,
+                  serviceType: undefined,
+                  codeSuffix: undefined,
+                },
+          ),
         },
       },
       {
@@ -218,6 +236,22 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
                 <Switch />
               </Form.Item>
             )}
+            {subjectKind === 'service' && syncService && (
+              <Form.Item
+                name="serviceTypeId"
+                label={t('taskTypes.serviceType')}
+                extra={t('taskTypes.serviceTypeHint')}
+                rules={required}
+                style={{ minWidth: 220 }}
+              >
+                <Select
+                  disabled={!!editing.type?.serviceTypeId}
+                  options={(serviceTypes.data ?? [])
+                    .filter((st) => !st.archived || st.id === editing.type?.serviceTypeId)
+                    .map((st) => ({ value: st.id, label: localized(st.name, lang) }))}
+                />
+              </Form.Item>
+            )}
             <Form.Item name="childrenBlockClose" label={t('taskTypes.childrenBlockClose')} valuePropName="checked">
               <Switch />
             </Form.Item>
@@ -305,11 +339,41 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
                             />
                           </Form.Item>
                         )}
+                        <Form.Item name={[item.name, 'action']} label={t('taskTypes.action')}>
+                          <Select
+                            style={{ width: 190 }}
+                            options={(['create_subtask', 'create_service'] as const).map((a) => ({ value: a, label: t(`taskTypes.actions.${a}`) }))}
+                          />
+                        </Form.Item>
+                        {rule?.action === 'create_service' ? (
+                          <>
+                            <Form.Item name={[item.name, 'serviceType']} rules={required} label={t('taskTypes.ruleServiceType')}>
+                              <Select
+                                style={{ width: 220 }}
+                                options={(serviceTypes.data ?? [])
+                                  .filter((st) => !st.archived)
+                                  .map((st) => ({ value: st.code, label: localized(st.name, lang) }))}
+                              />
+                            </Form.Item>
+                            <Form.Item
+                              name={[item.name, 'codeSuffix']}
+                              rules={[...required, { pattern: /^[A-Za-z0-9_.-]{1,20}$/, message: t('validation.invalid_format') }]}
+                              label={t('taskTypes.codeSuffix')}
+                              extra={t('taskTypes.codeSuffixHint')}
+                            >
+                              <Input placeholder="-B" style={{ width: 120 }} />
+                            </Form.Item>
+                          </>
+                        ) : (
+                          <>
                         <Form.Item name={[item.name, 'taskType']} rules={required} label={t('taskTypes.subtaskType')}>
                           <Select
                             style={{ width: 190 }}
                             options={[
-                              ...(types.data ?? []).filter((tt) => !tt.archived).map((tt) => ({ value: tt.code, label: localized(tt.name, lang) })),
+                              ...(types.data ?? [])
+                                // Головна задача послуги — лише разом з послугою: такі типи не підзадачі
+                                .filter((tt) => !tt.archived && !tt.syncService)
+                                .map((tt) => ({ value: tt.code, label: localized(tt.name, lang) })),
                             ]}
                           />
                         </Form.Item>
@@ -329,11 +393,13 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
                             options={previous.map(({ i }) => ({ value: i, label: `#${i}` }))}
                           />
                         </Form.Item>
+                          </>
+                        )}
                       </Space>
                     </Flex>
                   )
                 })}
-                <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({ trigger: 'created', assignTo: 'supervisor' })}>
+                <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({ trigger: 'created', action: 'create_subtask', assignTo: 'supervisor' })}>
                   {t('taskTypes.addRule')}
                 </Button>
               </>

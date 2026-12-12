@@ -1918,7 +1918,7 @@ export interface paths {
         get: operations["get_8"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["deleteShift"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2549,8 +2549,8 @@ export interface components {
             /** @enum {string} */
             category?: "active" | "review" | "done" | "cancelled";
             /** @enum {string} */
-            action?: "create_subtask";
-            taskType: string;
+            action?: "create_subtask" | "create_service";
+            taskType?: string;
             title?: string;
             /** @enum {string} */
             assignTo?: "supervisor" | "storekeeper" | "parent_assignee" | "author" | "shift_lead" | "none";
@@ -2558,6 +2558,8 @@ export interface components {
             dueInDays?: number;
             /** Format: int32 */
             blockedBy?: number;
+            serviceType?: string;
+            codeSuffix?: string;
         };
         TaskStatusDefinition: {
             code: string;
@@ -2584,6 +2586,8 @@ export interface components {
             /** @enum {string} */
             autoCreate?: "none";
             requiresApproval?: boolean;
+            /** Format: uuid */
+            serviceTypeId?: string;
         };
         TaskTypeView: {
             /** Format: uuid */
@@ -2605,6 +2609,8 @@ export interface components {
             requiresApproval: boolean;
             templateKey?: string;
             archived: boolean;
+            /** Format: uuid */
+            serviceTypeId?: string;
         };
         ConsumableRequest: {
             /** Format: uuid */
@@ -8427,6 +8433,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["WorkShiftView"];
                 };
+            };
+        };
+    };
+    deleteShift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

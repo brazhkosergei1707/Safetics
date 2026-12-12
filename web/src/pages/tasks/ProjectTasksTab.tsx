@@ -34,7 +34,8 @@ export function ProjectTasksTab({ project }: { project: Project }) {
 
   const typeList = useMemo(() => types.data ?? [], [types.data])
   const typeById = useMemo(() => new Map(typeList.map((tt) => [tt.id, tt])), [typeList])
-  const activeTypes = typeList.filter((tt) => !tt.archived)
+  // Задачі, що керують статусом послуги, створюються лише разом з послугою
+  const activeTypes = typeList.filter((tt) => !tt.archived && !tt.syncService)
 
   const rows = useMemo(() => {
     const matches = (task: Task) =>

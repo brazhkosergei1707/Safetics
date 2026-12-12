@@ -1,0 +1,149 @@
+package com.safetics.services;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import com.safetics.AbstractIntegrationTest;
+import com.safetics.TestApi;
+import com.safetics.TestApi.Response;
+
+/**
+ * Правило «Створити послугу» (огляд свердловини → буріння), тип задачі, що керує статусом послуги, — з типом
+ * послуги (1 : 1), такі задачі — лише головні; видалення зміни.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class ServiceRuleTest extends AbstractIntegrationTest {
+
+    private static final String PASSWORD = "rule-test-password";
+
+    @Value("${local.server.port}")
+    int port;
+
+    @Autowired
+    PasswordEncoder passwordEncoder;
+
+    TestApi admin;
+    String project;
+    String holeType;
+    String inspectionType;
+    String inspectionTaskType;
+
+    @BeforeAll
+    void setUp() {
+        UUID company = addCompany("Rules Co");
+        addMember(company, "+380679890001", passwordEncoder.encode(PASSWORD), "admin");
+        admin = TestApi.loggedIn(port, "+380679890001", PASSWORD);
+        admin.post("/api/v1/asset-types/install-template", Map.of("templateKey", "exploration-drilling"));
+        holeType = id(admin.get("/api/v1/service-types").list(), "drill_hole");
+        Response inspection = admin.post("/api/v1/service-types", Map.of("code", "well_inspection",
+                "name", Map.of("uk", "Огляд свердловини"), "fields", List.of()));
+        inspectionType = inspection.str("id");
+        inspectionTaskType = inspection.str("taskTypeId");
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("code", "RU-A");
+        body.put("name", "Rules project");
+        body.put("customerId", admin.post("/api/v1/customers", Map.of("name", "Rules Customer")).str("id"));
+        body.put("timeZone", "UTC");
+        body.put("startDate", LocalDate.now(ZoneOffset.UTC).minusDays(30).toString());
+        body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", 720)));
+        project = admin.post("/api/v1/projects", body).str("id");
+    }
+
+    @Test
+    void doneInspectionCreatesDrillingService() {
+        Map<String, Object> type = typeBody(inspectionTaskType);
+        Map<String, Object> rule = new HashMap<>(Map.of("trigger", "status_category", "category", "done",
+                "action", "create_service"));
+        type.put("rules", List.of(rule));
+        assertThat(admin.put("/api/v1/task-types/" + inspectionTaskType, type).field("rules[0].serviceType")).isEqualTo("required");
+        rule.put("serviceType", "drill_hole");
+        rule.put("codeSuffix", "-B C");
+        assertThat(admin.put("/api/v1/task-types/" + inspectionTaskType, type).field("rules[0].codeSuffix"))
+                .isEqualTo("invalid_format");
+        rule.put("codeSuffix", "-B");
+        assertThat(admin.put("/api/v1/task-types/" + inspectionTaskType, type).status()).isEqualTo(200);
+
+        // Код WELL-12-B уже зайнятий — нова послуга отримає номер
+        admin.post(services(), Map.of("typeId", holeType, "code", "WELL-12-B", "attributes", Map.of("plannedDepth", 50)));
+        Response inspection = admin.post(services(), Map.of("typeId", inspectionType, "code", "WELL-12", "attributes", Map.of()));
+        String task = inspection.str("mainTaskId");
+        int version = ((Number) admin.get("/api/v1/tasks/" + task).at("version")).intValue();
+        admin.post("/api/v1/tasks/" + task + "/status", Map.of("status", "in_progress", "version", version));
+        Response done = admin.post("/api/v1/tasks/" + task + "/status", Map.of("status", "done", "version", version + 1));
+        assertThat(done.str("statusCategory")).isEqualTo("done");
+
+        Map<?, ?> drilling = admin.get(services()).list().stream().<Map<?, ?>>map(s -> (Map<?, ?>) s)
+                .filter(s -> "WELL-12-B2".equals(s.get("code"))).findFirst().orElseThrow();
+        assertThat(drilling.get("typeId")).isEqualTo(holeType);
+        assertThat(drilling.get("mainTaskId")).as("головна задача — як зазвичай").isNotNull();
+        assertThat(admin.get("/api/v1/tasks/" + task + "/links").toString()).contains(drilling.get("mainTaskId").toString());
+        assertThat(admin.get("/api/v1/tasks/" + task + "/history").list().toString()).contains("WELL-12-B2");
+    }
+
+    @Test
+    void serviceTaskTypeNeedsServiceTypeOneToOne() {
+        Map<String, Object> body = new HashMap<>();
+        body.put("code", "survey_task");
+        body.put("name", Map.of("uk", "Обстеження"));
+        body.put("statuses", List.of(
+                Map.of("code", "new", "label", Map.of("uk", "Нова"), "category", "new"),
+                Map.of("code", "done", "label", Map.of("uk", "Готово"), "category", "done"),
+                Map.of("code", "cancelled", "label", Map.of("uk", "Скасовано"), "category", "cancelled")));
+        body.put("subjectKind", "service");
+        body.put("syncService", true);
+        assertThat(admin.post("/api/v1/task-types", body).field("serviceTypeId")).isEqualTo("required");
+
+        Response survey = admin.post("/api/v1/service-types", Map.of("code", "survey", "name", Map.of("uk", "Обстеження"),
+                "fields", List.of()));
+        body.put("serviceTypeId", survey.str("id"));
+        Response created = admin.post("/api/v1/task-types", body);
+        assertThat(created.status()).isEqualTo(201);
+        assertThat(created.str("serviceTypeId")).isEqualTo(survey.str("id"));
+        assertThat(admin.get("/api/v1/service-types").list().stream().<Map<?, ?>>map(s -> (Map<?, ?>) s)
+                .filter(s -> "survey".equals(s.get("code"))).findFirst().orElseThrow().get("taskTypeId"))
+                .isEqualTo(created.str("id"));
+
+        // Тип послуги не змінюється; той самий тип задачі для іншого типу послуги — ні
+        Map<String, Object> other = new HashMap<>(body);
+        other.put("serviceTypeId", inspectionType);
+        assertThat(admin.put("/api/v1/task-types/" + created.str("id"), other).field("serviceTypeId")).isEqualTo("immutable");
+        assertThat(admin.post("/api/v1/service-types", Map.of("code", "survey_two", "name", Map.of("uk", "Інше"),
+                "fields", List.of(), "taskTypeId", created.str("id"))).field("taskTypeId")).isEqualTo("in_use");
+    }
+
+    // ---------------------------------------------------------------- допоміжне
+
+    private Map<String, Object> typeBody(String taskTypeId) {
+        Map<?, ?> type = admin.get("/api/v1/task-types").list().stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
+                .filter(t -> taskTypeId.equals(t.get("id"))).findFirst().orElseThrow();
+        Map<String, Object> body = new HashMap<>();
+        for (String key : List.of("code", "name", "statuses", "fields", "closingFields", "subjectKind", "syncService",
+                "childrenBlockClose", "rules", "autoCreate", "requiresApproval", "serviceTypeId")) {
+            body.put(key, type.get(key));
+        }
+        return body;
+    }
+
+    private String services() {
+        return "/api/v1/projects/" + project + "/services";
+    }
+
+    private static String id(List<?> list, String code) {
+        return list.stream().<Map<?, ?>>map(t -> (Map<?, ?>) t).filter(t -> code.equals(t.get("code"))).findFirst()
+                .orElseThrow().get("id").toString();
+    }
+}
