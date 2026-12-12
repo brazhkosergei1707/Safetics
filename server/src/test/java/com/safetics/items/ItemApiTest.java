@@ -244,24 +244,31 @@ class ItemApiTest extends AbstractIntegrationTest {
 
     @Test
     void taskAndServiceRightsCoordinatesPortalAndExport() {
+        // Власна послуга: нумерація S-… не залежить від порядку тестів
+        Response service = admin.post("/api/v1/projects/" + project + "/services",
+                Map.of("typeId", typeId("/api/v1/service-types", "drill_hole"), "code", "IT-BH2", "attributes", Map.of("plannedDepth", 100)));
+        assertThat(service.status()).isEqualTo(201);
+        String ownHole = service.str("id");
+        String ownTask = service.str("mainTaskId");
+
         // Із задачі й картки послуги — менеджер і супервайзер; бурильник — ні
         Map<String, Object> request = Map.of("typeId", coreType, "attributes", Map.of("depthFrom", 5, "depthTo", 6));
-        assertThat(driller.post("/api/v1/services/" + hole + "/items", request).status()).isEqualTo(403);
-        Response fromService = admin.post("/api/v1/services/" + hole + "/items", request);
+        assertThat(driller.post("/api/v1/services/" + ownHole + "/items", request).status()).isEqualTo(403);
+        Response fromService = admin.post("/api/v1/services/" + ownHole + "/items", request);
         assertThat(fromService.status()).isEqualTo(201);
         assertThat(fromService.str("source")).isEqualTo("service");
         assertThat(fromService.str("number")).startsWith("S-");
-        Response fromTask = admin.post("/api/v1/tasks/" + holeTask + "/items", request);
+        Response fromTask = admin.post("/api/v1/tasks/" + ownTask + "/items", request);
         assertThat(fromTask.str("source")).isEqualTo("task");
-        assertThat(fromTask.str("serviceCode")).isEqualTo("IT-BH1");
+        assertThat(fromTask.str("serviceCode")).isEqualTo("IT-BH2");
 
         // Внутрішній тип з обов'язковими координатами: без них — помилка; портал його не бачить
         Response hidden = admin.post("/api/v1/item-types", typeBody("finding", "F", true, false, List.of()));
         assertThat(hidden.status()).isEqualTo(201);
         String findingType = hidden.str("id");
-        assertThat(admin.post("/api/v1/services/" + hole + "/items", Map.of("typeId", findingType)).field("latitude"))
+        assertThat(admin.post("/api/v1/services/" + ownHole + "/items", Map.of("typeId", findingType)).field("latitude"))
                 .isEqualTo("required");
-        Response finding = admin.post("/api/v1/services/" + hole + "/items",
+        Response finding = admin.post("/api/v1/services/" + ownHole + "/items",
                 Map.of("typeId", findingType, "latitude", 48.45, "longitude", 35.05));
         assertThat(finding.str("number")).isEqualTo("F-001");
 
@@ -271,7 +278,7 @@ class ItemApiTest extends AbstractIntegrationTest {
         assertThat(((List<?>) portal.at("items")).stream().map(i -> (Object) ((Map<?, ?>) i).get("typeCode")).toList())
                 .doesNotContain("finding").contains("core_sample");
         assertThat(client.get("/api/v1/items/" + finding.str("id")).status()).isEqualTo(404);
-        assertThat(client.post("/api/v1/services/" + hole + "/items", request).status()).isEqualTo(403);
+        assertThat(client.post("/api/v1/services/" + ownHole + "/items", request).status()).isEqualTo(403);
 
         // Фільтр за полем
         Response byField = admin.get("/api/v1/items?projectId=" + project + "&field=depthFrom&value=5");
