@@ -52,3 +52,21 @@ const iso28 = () => {
   const d = day(28)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-28`
 }
+
+test('8.4 розріз «Типи послуг»: метри свердловин в одиниці типу, експорт зведення XLSX', async ({ browser }) => {
+  const page = await as(browser, 'manager')
+  const api = await (await page.request.get(`/api/v1/reports/service-types?from=${iso1()}&to=${iso28()}`)).json()
+  const holes = (api.rows as { serviceTypeCode: string; unit: string; volume: number }[]).find((r) => r.serviceTypeCode === 'drill_hole')!
+  expect(holes.unit).toBe('m')
+  expect(Number(holes.volume)).toBeGreaterThan(0)
+
+  await page.goto('/reports')
+  await page.getByTestId('summary-view').getByText(t('summary.viewTypes'), { exact: true }).click()
+  const table = page.getByTestId('service-types-table')
+  await expect(table.locator('.ant-table-row').filter({ hasText: 'Буріння свердловини' }).first()).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByTestId('export-service-types').hover()
+  await page.getByRole('menuitem', { name: 'XLSX' }).click()
+  expect((await download).suggestedFilename()).toMatch(/\.xlsx$/)
+  await page.context().close()
+})

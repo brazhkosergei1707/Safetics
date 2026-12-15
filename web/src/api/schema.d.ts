@@ -2052,6 +2052,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/service-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["serviceTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/service-types/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportServiceType"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/service-types/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportServiceTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/shift-board": {
         parameters: {
             query?: never;
@@ -4400,6 +4448,41 @@ export interface components {
                 [key: string]: string;
             };
             quantity: number;
+        };
+        ServiceTypeReportView: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            includeDrafts: boolean;
+            byCustomer: boolean;
+            rows: components["schemas"]["ServiceTypeRow"][];
+        };
+        ServiceTypeRow: {
+            /** Format: uuid */
+            serviceTypeId: string;
+            serviceTypeCode: string;
+            serviceTypeName: {
+                [key: string]: string;
+            };
+            /** @enum {string} */
+            unit?: "m" | "m2" | "ha" | "l" | "m3" | "gal" | "pcs" | "order" | "h";
+            /** Format: uuid */
+            customerId?: string;
+            customerName?: string;
+            volume?: number;
+            otherVolumes: components["schemas"]["UnitQuantity"][];
+            /** Format: int64 */
+            billableMinutes: number;
+            /** Format: int64 */
+            nonBillableMinutes: number;
+            productivity?: number;
+            /** Format: int64 */
+            servicesWorked: number;
+            /** Format: int64 */
+            servicesCompleted: number;
+            codes: components["schemas"]["CodeMinutes"][];
+            breakdown: components["schemas"]["VolumeBreakdown"][];
         };
         BoardAsset: {
             /** Format: uuid */
@@ -8730,6 +8813,92 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SummaryView"];
+                };
+            };
+        };
+    };
+    serviceTypes: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                projectId?: string;
+                customerId?: string;
+                byCustomer?: boolean;
+                includeDrafts?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ServiceTypeReportView"];
+                };
+            };
+        };
+    };
+    exportServiceType: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                projectId?: string;
+                customerId?: string;
+                includeDrafts?: boolean;
+                format?: string;
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    exportServiceTypes: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                projectId?: string;
+                customerId?: string;
+                byCustomer?: boolean;
+                includeDrafts?: boolean;
+                format?: string;
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };

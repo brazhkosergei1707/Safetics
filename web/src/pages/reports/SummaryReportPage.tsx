@@ -8,6 +8,7 @@ import { useProjects } from '../../api/projects'
 import { type SummaryPeriod, type SummaryRow, useSummary } from '../../api/reports'
 import { localized } from '../../i18n/localized'
 import { amount, unitLabel } from '../shifts/volume'
+import { ServiceTypeReport } from './ServiceTypeReport'
 
 const DATE = 'YYYY-MM-DD'
 const CATEGORY_COLORS: Record<string, string> = {
@@ -17,8 +18,35 @@ const CATEGORY_COLORS: Record<string, string> = {
   other: 'default',
 }
 
-/** Зведені звіти по обладнанню: місяць / півріччя / рік — години, метри за діапазонами глибини, обсяги, послуги, витрати. */
+type View = 'units' | 'types'
+
+/** Зведені звіти: розріз «Робочі одиниці» (обладнання × період) або «Типи послуг» (обсяг в одиниці типу). */
 export function SummaryReportPage() {
+  const { t } = useTranslation()
+  const [view, setView] = useState<View>('units')
+  return (
+    <Flex vertical gap={16}>
+      <Flex gap={16} align="center" wrap>
+        <Typography.Title level={3} style={{ margin: 0 }}>
+          {t('summary.title')}
+        </Typography.Title>
+        <Segmented<View>
+          value={view}
+          onChange={setView}
+          data-testid="summary-view"
+          options={[
+            { value: 'units', label: t('summary.viewUnits') },
+            { value: 'types', label: t('summary.viewTypes') },
+          ]}
+        />
+      </Flex>
+      {view === 'units' ? <EquipmentSummary /> : <ServiceTypeReport />}
+    </Flex>
+  )
+}
+
+/** Зведені звіти по обладнанню: місяць / півріччя / рік — години, метри за діапазонами глибини, обсяги, послуги, витрати. */
+function EquipmentSummary() {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const [projectId, setProjectId] = useState<string>()
@@ -236,9 +264,6 @@ export function SummaryReportPage() {
 
   return (
     <Flex vertical gap={16}>
-      <Typography.Title level={3} style={{ margin: 0 }}>
-        {t('summary.title')}
-      </Typography.Title>
       <Card size="small">
         <Flex gap={12} wrap align="center">
           <Select

@@ -136,6 +136,57 @@ class SummaryTest extends AbstractIntegrationTest {
         assertThat(row.get("completedServices")).isEqualTo(1);
     }
 
+    @Test
+    void serviceTypesReportAndExports() {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        // Свердловина (м) і монтаж насоса (одиниця «замовлення»)
+        Response hole = hole("SM-BH3");
+        Response pumpType = admin.post("/api/v1/service-types", Map.of("code", "pump_install",
+                "name", Map.of("uk", "Монтаж насоса"), "fields", List.of(Map.of("key", "address", "type", "string",
+                        "label", Map.of("uk", "Адреса"), "required", false)), "unit", "order"));
+        assertThat(pumpType.status()).isEqualTo(201);
+        Response pump = admin.post("/api/v1/projects/" + project + "/services", Map.of("typeId", pumpType.str("id"),
+                "code", "SM-PUMP", "attributes", Map.of("address", "Хутір 5")));
+        assertThat(pump.status()).isEqualTo(201);
+        report(today.minusDays(2).toString(), List.of(time(0, 600, "DRL", hole.str("mainTaskId")),
+                time(600, DURATION, "MAINT", pump.str("mainTaskId"))), interval(hole.str("id"), 0, 30, 28), true);
+        // Час у рапорті — задачі послуг «В роботі»; насос завершено
+        assertThat(admin.get("/api/v1/services/" + pump.str("id")).str("status")).isEqualTo("in_progress");
+        assertThat(admin.post("/api/v1/services/" + pump.str("id") + "/complete", Map.of("closingValues", Map.of()))
+                .str("status")).isEqualTo("completed");
+
+        String query = "from=" + today.minusDays(5) + "&to=" + today + "&projectId=" + project;
+        Response report = admin.get("/api/v1/reports/service-types?" + query);
+        assertThat(report.status()).isEqualTo(200);
+        List<Map<?, ?>> rows = rows(report);
+        Map<?, ?> holes = rows.stream().filter(r -> "drill_hole".equals(r.get("serviceTypeCode"))).findFirst().orElseThrow();
+        assertThat(holes.get("unit")).isEqualTo("m");
+        assertThat(num(holes.get("volume"))).isGreaterThanOrEqualTo(30.0);
+        assertThat(((Number) holes.get("servicesWorked")).intValue()).isGreaterThanOrEqualTo(1);
+        Map<?, ?> pumps = rows.stream().filter(r -> "pump_install".equals(r.get("serviceTypeCode"))).findFirst().orElseThrow();
+        assertThat(pumps.get("unit")).isEqualTo("order");
+        assertThat(num(pumps.get("volume"))).as("замовлення — завершені в періоді").isEqualTo(1.0);
+        assertThat(pumps.get("servicesCompleted")).isEqualTo(1);
+        assertThat(((Number) pumps.get("billableMinutes")).longValue() + ((Number) pumps.get("nonBillableMinutes")).longValue())
+                .isEqualTo(120);
+        assertThat(num(pumps.get("productivity"))).as("годин на замовлення").isEqualTo(2.0);
+
+        // За замовниками; фільтр замовника
+        List<Map<?, ?>> byCustomer = rows(admin.get("/api/v1/reports/service-types?" + query + "&byCustomer=true"));
+        assertThat(byCustomer).allMatch(r -> "Summary Customer".equals(r.get("customerName")));
+
+        // Експорт зведення й одного типу
+        TestApi.Raw csv = admin.raw("/api/v1/reports/service-types/export?" + query + "&format=csv&lang=uk");
+        assertThat(csv.status()).isEqualTo(200);
+        assertThat(csv.text()).contains("Монтаж насоса").contains("замовлення");
+        TestApi.Raw detail = admin.raw("/api/v1/reports/service-types/" + pumpType.str("id") + "/export?" + query + "&format=csv");
+        assertThat(detail.text()).contains("SM-PUMP").contains("Адреса").contains("Хутір 5");
+        TestApi.Raw xlsx = admin.raw("/api/v1/reports/service-types/" + pumpType.str("id") + "/export?" + query + "&format=xlsx");
+        assertThat(xlsx.status()).isEqualTo(200);
+        assertThat(new String(xlsx.body(), 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
+        assertThat(admin.get("/api/v1/reports/service-types/export?" + query + "&format=pdf").status()).isEqualTo(400);
+    }
+
     private Response summary(String from, String to, String period, int step, boolean drafts) {
         Response response = admin.get("/api/v1/reports/summary?projectId=" + project + "&from=" + from + "&to=" + to
                 + "&period=" + period + "&depthStep=" + step + "&includeDrafts=" + drafts);
