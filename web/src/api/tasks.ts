@@ -45,6 +45,15 @@ export function useServiceTasks(serviceId: string | undefined, enabled = true) {
   })
 }
 
+/** Задачі замовника (тип із «Замовник у задачі») на видимих проєктах — картка замовника. */
+export function useCustomerTasks(customerId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['tasks', 'customer', customerId],
+    queryFn: () => unwrap(api.GET('/api/v1/customers/{id}/tasks', { params: { path: { id: customerId! } } })),
+    enabled: enabled && !!customerId,
+  })
+}
+
 /** Можливі погоджувачі задач проєкту: працівники з доступом і представники замовника (client). */
 export function useApproverOptions(projectId: string, enabled = true) {
   return useQuery({

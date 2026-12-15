@@ -294,39 +294,60 @@ public class ServiceWorkflow {
     public record CreatedByRule(UUID id, String code, UUID mainTaskId) {
     }
 
+    /** Результат правила: створена послуга або причина пропуску (type_not_found, no_customer). */
+    public record RuleResult(CreatedByRule created, String skipped) {
+    }
+
     /**
-     * Правило задачі create_service: нова послуга типу typeCode в проєкті послуги-джерела (від імені
-     * системи — права перевірено, коли змінювали задачу). Код — код джерела + суфікс; зайнятий — з номером
-     * (-B2, -B3…). Власний замовник постійного проєкту — з джерела. Поля з тим самим ключем копіюються
-     * (обов'язкові без значення заповнить менеджер). Головна задача — як при створенні вручну. Порожньо,
-     * якщо типу немає, він в архіві або без типу головної задачі.
+     * Правило create_service у задачі (від імені системи — права перевірено, коли змінювали задачу): з
+     * послугою задачі — код послуги + суфікс (зайнятий — з номером: -B2, -B3…); без послуги — лічильник у
+     * проєкті й типі послуги (КОД_ТИПУ-001). Замовник постійного проєкту — із задачі, інакше з послуги;
+     * немає — пропуск no_customer. Поля — з послуги задачі, без неї — з полів задачі з тим самим ключем.
      */
     @Transactional
-    public Optional<CreatedByRule> createByRule(UUID sourceServiceId, String typeCode, String suffix) {
+    public RuleResult createByRule(UUID projectId, ServiceView source, UUID taskCustomerId, Map<String, Object> taskAttributes,
+                                   String typeCode, String suffix) {
         String previous = db.sql("select coalesce(current_setting('app.system', true), '')").query(String.class).single();
         db.sql("select set_config('app.system', 'on', true)").query(String.class).single();
         try {
             Optional<ServiceTypeView> found = types.findByCode(typeCode).filter(x -> !x.archived() && x.taskTypeId() != null);
             if (found.isEmpty()) {
-                return Optional.empty();
+                return new RuleResult(null, "type_not_found");
             }
             ServiceTypeView type = found.get();
-            ServiceView source = get(sourceServiceId);
-            ProjectView project = projects.get(source.projectId());
-            String base = source.code() + suffix;
-            String code = base;
-            for (int n = 2; Boolean.TRUE.equals(db.sql("select exists (select 1 from service where project_id = ? and code = ?)")
-                    .params(project.id(), code).query(Boolean.class).single()); n++) {
-                code = base + n;
+            ProjectView project = projects.get(projectId);
+            UUID customerId = null;
+            if (project.customerId() == null) {
+                customerId = taskCustomerId != null ? taskCustomerId : source != null ? source.customerId() : null;
+                if (customerId == null) {
+                    return new RuleResult(null, "no_customer");
+                }
             }
+            String code;
+            if (source != null) {
+                String base = source.code() + (suffix == null ? "" : suffix);
+                code = base;
+                for (int n = 2; exists(project.id(), code); n++) {
+                    code = base + n;
+                }
+            } else {
+                String prefix = type.code().toUpperCase(java.util.Locale.ROOT) + "-";
+                long n = db.sql("select count(*) from service where project_id = ? and service_type_id = ?")
+                        .params(project.id(), type.id()).query(Long.class).single() + 1;
+                code = prefix + String.format("%03d", n);
+                while (exists(project.id(), code)) {
+                    n++;
+                    code = prefix + String.format("%03d", n);
+                }
+            }
+            Map<String, Object> from = source != null ? source.attributes() : taskAttributes;
             Map<String, Object> attributes = new LinkedHashMap<>();
             type.fields().forEach(f -> {
-                Object value = source.attributes().get(f.key());
+                Object value = from.get(f.key());
                 if (value != null) {
                     attributes.put(f.key(), value);
                 }
             });
-            UUID customerId = project.customerId() == null ? source.customerId() : null;
             UUID id = db.sql("""
                             insert into service (company_id, project_id, service_type_id, code, customer_id, attributes,
                                                  created_by)
@@ -337,13 +358,18 @@ public class ServiceWorkflow {
                             json.writeValueAsString(attributes), currentUserId())
                     .query(UUID.class).single();
             audit.record("service", id, "create", Map.of("projectId", project.id(), "type", type.code(), "code", code,
-                    "byRule", source.code()));
+                    "byRule", source != null ? source.code() : "task"));
             UUID mainTask = tasks.createMainTask(project, type.taskTypeId(), id, code, null, null, null);
             db.sql("update service set main_task_id = ? where id = ?").params(mainTask, id).update();
-            return Optional.of(new CreatedByRule(id, code, mainTask));
+            return new RuleResult(new CreatedByRule(id, code, mainTask), null);
         } finally {
             db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
         }
+    }
+
+    private boolean exists(UUID projectId, String code) {
+        return Boolean.TRUE.equals(db.sql("select exists (select 1 from service where project_id = ? and code = ?)")
+                .params(projectId, code).query(Boolean.class).single());
     }
 
     /** Заплановано → в роботі: головна задача — в роботу. Фактичний початок — зараз. */
@@ -495,6 +521,14 @@ public class ServiceWorkflow {
      * видимий) або новий за назвою (client.create).
      */
     private UUID customer(ProjectView project, UUID requested, String newName, UUID current) {
+        return resolveCustomer(project, requested, newName, current, "service");
+    }
+
+    /**
+     * Замовник послуги або задачі: у проєкті із замовником — порожньо (інший — project_has_customer); без
+     * замовника — обов'язковий наявний або новий за назвою (потрібен client.create). source — для аудиту.
+     */
+    public UUID resolveCustomer(ProjectView project, UUID requested, String newName, UUID current, String source) {
         boolean creates = newName != null && !newName.isBlank();
         if (project.customerId() != null) {
             if (creates || (requested != null && !requested.equals(project.customerId()))) {
@@ -507,7 +541,7 @@ public class ServiceWorkflow {
             if (!canCreate) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", Map.of());
             }
-            return customers.createByName(newName, "service");
+            return customers.createByName(newName, source);
         }
         if (requested == null) {
             throw ApiException.validation("customerId", "required");

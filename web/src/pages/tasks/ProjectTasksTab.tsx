@@ -162,6 +162,9 @@ export function ProjectTasksTab({ project }: { project: Project }) {
           { title: t('assignments.type'), key: 'type', render: (_, task) => localized(typeById.get(task.typeId)?.name, lang) },
           { title: t('projects.statusLabel'), key: 'status', render: (_, task) => statusTag(task) },
           { title: t('tasks.assignee'), dataIndex: 'assigneeName' },
+          ...((rows ?? []).some((task) => task.customerName)
+            ? [{ title: t('projects.customer'), dataIndex: 'customerName' as const }]
+            : []),
           {
             title: t('tasks.subject'),
             key: 'subject',

@@ -52,6 +52,8 @@ import { localized } from '../../i18n/localized'
 import { ShiftChecklistDrawer } from '../shifts/ShiftChecklistDrawer'
 import { ShiftReportDrawer } from '../shifts/ShiftReportDrawer'
 import { ServiceFormDrawer } from '../services/ServiceFormDrawer'
+import { CustomerField } from '../services/CustomerField'
+import { customerPayload } from '../services/customerPayload'
 import { useAssigneeOptions, useTaskRights } from './taskRights'
 import { useServiceUnits } from '../services/units'
 import { ItemsBlock } from '../items/ItemsBlock'
@@ -68,6 +70,7 @@ interface FormValues {
   attributes: Record<string, unknown>
   requiresApproval?: boolean
   approverId?: string
+  customerId?: string
 }
 
 /** Статус задач документів (чек-лист, змінний рапорт) змінює сам документ. */
@@ -84,6 +87,8 @@ interface Props {
   parentId?: string
   /** Для нової задачі з календаря персоналу: виконавець і дата початку */
   prefill?: { assigneeId?: string; plannedStart?: string }
+  /** Нова задача: замість відкриття створеної — передати її id (напр. щоб одразу додати зв'язок) */
+  onCreated?: (id: string) => void
   onClose: () => void
   /** Відкрити іншу задачу (підзадачу чи пов'язану) */
   onOpenTask: (id: string) => void
@@ -100,6 +105,7 @@ export function TaskDrawer({
   newType,
   parentId,
   prefill,
+  onCreated,
   onClose,
   onOpenTask,
   onAddChild,
@@ -122,6 +128,8 @@ export function TaskDrawer({
   const [closing, setClosing] = useState<{ status: string } | null>(null)
   const [closingForm] = Form.useForm<{ closingValues: Record<string, unknown> }>()
   const [linking, setLinking] = useState(false)
+  /** Нова задача з вікна зв'язку: тип і вид зв'язку, який додати після створення */
+  const [linkNew, setLinkNew] = useState<{ type: TaskType; kind: string }>()
   const [returning, setReturning] = useState<{ status: string } | null>(null)
   const [returnForm] = Form.useForm<{ comment: string }>()
   const approvers = useApproverOptions(project.id, open)
@@ -168,6 +176,7 @@ export function TaskDrawer({
         attributes: current.attributes,
         requiresApproval: current.requiresApproval,
         approverId: current.approverId ?? undefined,
+        customerId: current.customerId ?? undefined,
       })
     } else {
       form.setFieldsValue({
@@ -179,10 +188,24 @@ export function TaskDrawer({
     }
   }, [open, current, form, newType, prefill])
 
+  /** Деталі автоматизації в історії: причина пропуску правила, створена послуга. */
+  const automationNote = (action: string, changes?: Record<string, unknown> | null) => {
+    if (action === 'automation_skipped' && typeof changes?.reason === 'string') {
+      return `: ${t(`tasks.skipReasons.${changes.reason}`, { defaultValue: changes.reason })}`
+    }
+    if (action === 'automation' && typeof changes?.createdService === 'string') {
+      return `: ${t('tasks.createdService', { code: changes.createdService })}`
+    }
+    return ''
+  }
+
+  // Нова задача з вікна зв'язку — типи без «керує послугою» (головні задачі — лише з послугою)
+  const linkTypes = types.filter((tt) => !tt.archived && !tt.syncService)
+
   if (!type) return null
 
   const onError = (error: Error, target: FormInstance = form) => {
-    if (!applyFieldErrors(target, error, t)) message.error(errorMessage(error, t))
+    if (!applyFieldErrors(target, error, t, { newCustomerName: 'customerId' })) message.error(errorMessage(error, t))
   }
 
   const onFinish = (values: FormValues) => {
@@ -211,6 +234,7 @@ export function TaskDrawer({
             forecastEnd: values.forecastEnd?.format('YYYY-MM-DD'),
             attributes,
             ...approval,
+            ...(type.hasCustomer ? customerPayload(values.customerId) : {}),
             version: current.version,
           },
         },
@@ -235,11 +259,13 @@ export function TaskDrawer({
           ...dates,
           attributes,
           ...approval,
+          ...(type.hasCustomer ? customerPayload(values.customerId) : {}),
         },
         {
           onSuccess: (created) => {
             message.success(t('common.saved'))
-            onOpenTask(created.id)
+            if (onCreated) onCreated(created.id)
+            else onOpenTask(created.id)
           },
           onError: (e) => onError(e),
         },
@@ -400,13 +426,29 @@ export function TaskDrawer({
         </>
       )}
 
-      <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} requiredMark="optional">
+      {/* Своє ім'я форми: картка нової задачі може бути відкрита поверх іншої — id полів не збігаються */}
+      <Form<FormValues>
+        form={form}
+        name={current ? `task-${current.id}` : `task-new-${parentId ?? 'top'}`}
+        layout="vertical"
+        onFinish={onFinish}
+        requiredMark="optional"
+      >
         <Form.Item name="title" label={t('tasks.title')} rules={[{ required: true, message: t('validation.required') }]}>
           <Input maxLength={300} disabled={!!current && !fullEdit} />
         </Form.Item>
         <Form.Item name="description" label={t('tasks.description')}>
           <Input.TextArea rows={3} disabled={!!current && !fullEdit} />
         </Form.Item>
+        {type.hasCustomer && (
+          <CustomerField
+            project={project}
+            current={current ? { id: current.customerId, name: current.customerName } : undefined}
+            editable={!current || fullEdit}
+            enabled={open}
+            testId="task-customer"
+          />
+        )}
         <Flex gap={12} wrap>
           <Form.Item name="assigneeId" label={t('tasks.assignee')} style={{ minWidth: 240, flex: 1 }}>
             <Select allowClear showSearch={{ optionFilterProp: 'label' }} options={assignees} disabled={!!current && !fullEdit} />
@@ -588,6 +630,7 @@ export function TaskDrawer({
                       .map((c) => localized(statusOf(c)?.label, lang) || c)
                       .join(' → ')
                       .replace(/^(.)/, ': $1')}
+                    {automationNote(h.action, h.changes)}
                   </Typography.Text>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {[h.userName, dayjs(h.createdAt).format('DD.MM.YYYY HH:mm')].filter(Boolean).join(' · ')}
@@ -686,8 +729,45 @@ export function TaskDrawer({
                 .map((tk) => ({ value: tk.id, label: `#${tk.number} ${tk.title}` }))}
             />
           </Form.Item>
+          {linkTypes.length > 0 && (
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: linkTypes.map((tt) => ({ key: tt.id, label: localized(tt.name, lang) })),
+                onClick: ({ key }) => {
+                  const chosen = linkTypes.find((tt) => tt.id === key)
+                  if (!chosen) return
+                  setLinkNew({ type: chosen, kind: (linkForm.getFieldValue('kind') as string | undefined) ?? 'relates' })
+                  setLinking(false)
+                },
+              }}
+            >
+              <Button type="link" icon={<PlusOutlined />} style={{ paddingLeft: 0 }} data-testid="link-new-task">
+                {t('tasks.linkNewTask')}
+              </Button>
+            </Dropdown>
+          )}
         </Form>
       </Modal>
+      {linkNew && current && (
+        <TaskDrawer
+          open
+          project={project}
+          types={types}
+          newType={linkNew.type}
+          onCreated={(createdId) => {
+            const kind = linkNew.kind as 'blocks' | 'blocked_by' | 'relates'
+            setLinkNew(undefined)
+            addLink.mutate(
+              { id: current.id, body: { taskId: createdId, kind } },
+              { onError: (e) => message.error(errorMessage(e, t)) },
+            )
+          }}
+          onClose={() => setLinkNew(undefined)}
+          onOpenTask={onOpenTask}
+          onAddChild={onAddChild}
+        />
+      )}
       <ShiftChecklistDrawer
         shiftId={checklistShift}
         title={current?.title}

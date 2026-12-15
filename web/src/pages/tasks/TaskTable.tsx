@@ -97,6 +97,9 @@ export function TaskTable({ tasks, types, loading, onOpen, filters = false, test
           { title: t('assignments.type'), key: 'type', render: (_, task) => localized(typeById.get(task.typeId)?.name, lang) },
           { title: t('projects.statusLabel'), key: 'status', render: (_, task) => statusTag(task) },
           { title: t('tasks.assignee'), dataIndex: 'assigneeName' },
+          ...((rows ?? []).some((task) => task.customerName)
+            ? [{ title: t('projects.customer'), dataIndex: 'customerName' as const }]
+            : []),
           {
             title: t('tasks.plannedStartShort'),
             key: 'plannedStart',

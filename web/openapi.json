@@ -6749,6 +6749,40 @@
         }
       }
     },
+    "/api/v1/customers/{id}/tasks": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "operationId": "customerTasks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/customers/{id}/services": {
       "get": {
         "tags": [
@@ -7198,6 +7232,13 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newCustomerName": {
+            "type": "string"
           }
         },
         "required": [
@@ -7353,6 +7394,13 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customerName": {
+            "type": "string"
           }
         },
         "required": [
@@ -7589,6 +7637,9 @@
           "serviceTypeId": {
             "type": "string",
             "format": "uuid"
+          },
+          "hasCustomer": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7669,6 +7720,9 @@
           "serviceTypeId": {
             "type": "string",
             "format": "uuid"
+          },
+          "hasCustomer": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7678,6 +7732,7 @@
           "closingFields",
           "code",
           "fields",
+          "hasCustomer",
           "id",
           "name",
           "requiresApproval",
@@ -11920,6 +11975,13 @@
           "approverId": {
             "type": "string",
             "format": "uuid"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "newCustomerName": {
+            "type": "string"
           }
         },
         "required": [

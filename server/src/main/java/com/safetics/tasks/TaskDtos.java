@@ -75,9 +75,11 @@ public final class TaskDtos {
             @NotNull boolean requiresApproval,
             String templateKey,
             @NotNull boolean archived,
-            UUID serviceTypeId) {
+            UUID serviceTypeId,
+            @NotNull boolean hasCustomer) {
     }
 
+    /** hasCustomer — у задачах типу є поле «Замовник» (порожнє — ні). */
     public record TaskTypeRequest(
             @NotBlank String code,
             @NotNull Map<String, String> name,
@@ -90,7 +92,8 @@ public final class TaskDtos {
             @Valid List<TaskRule> rules,
             @Schema(allowableValues = {"none"}) String autoCreate,
             Boolean requiresApproval,
-            UUID serviceTypeId) {
+            UUID serviceTypeId,
+            Boolean hasCustomer) {
     }
 
     /**
@@ -136,7 +139,9 @@ public final class TaskDtos {
             @NotNull int childrenTotal,
             @NotNull int childrenOpen,
             @NotNull int version,
-            @NotNull OffsetDateTime createdAt) {
+            @NotNull OffsetDateTime createdAt,
+            UUID customerId,
+            String customerName) {
     }
 
     /** Коротке посилання на задачу у зв'язках. linkId — для видалення зв'язку. */
@@ -182,10 +187,12 @@ public final class TaskDtos {
             LocalDate plannedEnd,
             Map<String, Object> attributes,
             Boolean requiresApproval,
-            UUID approverId) {
+            UUID approverId,
+            UUID customerId,
+            String newCustomerName) {
     }
 
-    /** requiresApproval порожнє — без змін. */
+    /** requiresApproval порожнє — без змін. Замовник — як у створенні (тип із «Замовник у задачі»). */
     public record TaskUpdateRequest(
             @NotBlank String title,
             String description,
@@ -198,7 +205,9 @@ public final class TaskDtos {
             Map<String, Object> attributes,
             Boolean requiresApproval,
             UUID approverId,
-            @NotNull Integer version) {
+            @NotNull Integer version,
+            UUID customerId,
+            String newCustomerName) {
     }
 
     /**

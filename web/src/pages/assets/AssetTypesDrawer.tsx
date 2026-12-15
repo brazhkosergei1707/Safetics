@@ -1,8 +1,16 @@
 import { BookOutlined, DeleteOutlined, HolderOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons'
-import { App, Button, Checkbox, Divider, Drawer, Flex, Form, Input, List, Popconfirm, Select, Space, Tag, Typography } from 'antd'
+import { App, Button, Checkbox, Divider, Drawer, Flex, Form, Input, List, Popconfirm, Select, Space, Switch, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type AssetType, useAssetTypes, useDeleteAssetType, useReorderAssetTypes, useSaveAssetType } from '../../api/assets'
+import {
+  type AssetType,
+  useArchivedAssetTypes,
+  useAssetTypes,
+  useDeleteAssetType,
+  useReorderAssetTypes,
+  useRestoreAssetType,
+  useSaveAssetType,
+} from '../../api/assets'
 import { useServiceTypes } from '../../api/services'
 import { ServiceTypesDrawer } from '../services/ServiceTypesDrawer'
 import { ApiError } from '../../api/client'
@@ -50,6 +58,10 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
   const [serviceTypesOpen, setServiceTypesOpen] = useState<'list' | 'new' | null>(null)
   const serviceTypes = useServiceTypes(true)
   const [dragId, setDragId] = useState<string>()
+  /** Перемикач «Архів»: лише архівні типи з «Повернути» */
+  const [showArchived, setShowArchived] = useState(false)
+  const archivedTypes = useArchivedAssetTypes(open && showArchived)
+  const restore = useRestoreAssetType()
 
   const typeList = types.data ?? []
   // Перетягування рядка змінює порядок вкладок на сторінці «Обладнання»
@@ -182,7 +194,10 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
       {!editing ? (
         <>
           <Flex justify="space-between" align="center" gap={8} wrap style={{ marginBottom: 12 }}>
-            <Typography.Text type="secondary">{t('assetTypes.orderHint')}</Typography.Text>
+            <Flex gap={6} align="center">
+              <Switch size="small" checked={showArchived} onChange={setShowArchived} data-testid="asset-types-archived" />
+              <Typography.Text>{t('taskTypes.showArchived')}</Typography.Text>
+            </Flex>
             <Flex gap={8}>
               <Button icon={<SettingOutlined />} onClick={() => setServiceTypesOpen('list')}>
                 {t('serviceTypes.title')}
@@ -195,6 +210,35 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
               </Button>
             </Flex>
           </Flex>
+          {showArchived ? (
+            <List<AssetType>
+              loading={archivedTypes.isPending}
+              dataSource={archivedTypes.data ?? []}
+              locale={{ emptyText: t('taskTypes.noArchived') }}
+              renderItem={(type) => (
+                <List.Item
+                  actions={[
+                    <Button
+                      key="restore"
+                      type="link"
+                      size="small"
+                      loading={restore.isPending && restore.variables === type.id}
+                      onClick={() => restore.mutate(type.id, { onError: (e) => message.error(errorMessage(e, t)) })}
+                    >
+                      {t('customers.restore')}
+                    </Button>,
+                  ]}
+                >
+                  <List.Item.Meta
+                    title={localized(type.name, i18n.language)}
+                    description={`${type.code} · ${t(`assets.${type.category}`)}`}
+                  />
+                </List.Item>
+              )}
+            />
+          ) : (
+            <>
+          <Typography.Paragraph type="secondary">{t('assetTypes.orderHint')}</Typography.Paragraph>
           <List<AssetType>
             loading={types.isPending || reorder.isPending}
             dataSource={typeList}
@@ -244,6 +288,8 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
               </List.Item>
             )}
           />
+            </>
+          )}
         </>
       ) : (
         <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} requiredMark="optional">

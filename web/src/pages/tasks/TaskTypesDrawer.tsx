@@ -35,6 +35,7 @@ interface FormValues {
   serviceTypeId?: string
   childrenBlockClose: boolean
   requiresApproval: boolean
+  hasCustomer: boolean
   statuses: StatusValues[]
   fields: FieldFormValues[]
   closingFields: FieldFormValues[]
@@ -72,6 +73,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
             serviceTypeId: type.serviceTypeId ?? undefined,
             childrenBlockClose: type.childrenBlockClose,
             requiresApproval: type.requiresApproval,
+            hasCustomer: type.hasCustomer,
             statuses: type.statuses.map((s) => ({
               code: s.code,
               label: localized(s.label, lang),
@@ -88,6 +90,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
             syncService: false,
             childrenBlockClose: false,
             requiresApproval: false,
+            hasCustomer: false,
             statuses: [
               { code: 'new', label: t('tasks.defaultStatuses.new'), category: 'new', color: 'default' },
               { code: 'in_progress', label: t('tasks.defaultStatuses.in_progress'), category: 'active', color: 'blue' },
@@ -115,6 +118,7 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
           serviceTypeId: values.subjectKind === 'service' && values.syncService ? values.serviceTypeId : undefined,
           childrenBlockClose: values.childrenBlockClose,
           requiresApproval: values.requiresApproval,
+          hasCustomer: !!values.hasCustomer,
           // Задається шаблоном («Бурова на проєкті»), у редакторі не змінюється
           autoCreate: editing?.type?.autoCreate,
           statuses: values.statuses.map((s) => ({
@@ -279,6 +283,14 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
               extra={t('taskTypes.requiresApprovalHint')}
             >
               <Switch />
+            </Form.Item>
+            <Form.Item
+              name="hasCustomer"
+              label={t('taskTypes.hasCustomer')}
+              valuePropName="checked"
+              extra={t('taskTypes.hasCustomerHint')}
+            >
+              <Switch data-testid="task-type-has-customer" />
             </Form.Item>
           </Flex>
 

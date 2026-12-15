@@ -53,7 +53,7 @@ public class TaskTypeService {
 
     private static final String SELECT = """
             select id, code, name, statuses, fields, closing_fields, subject_kind, sync_service, children_block_close,
-                   rules, auto_create, requires_approval, template_key, archived_at,
+                   rules, auto_create, requires_approval, template_key, archived_at, has_customer,
                    (select st.id from service_type st where st.task_type_id = task_type.id) as service_type_id
             from task_type
             """;
@@ -93,9 +93,9 @@ public class TaskTypeService {
         UUID id = db.sql("""
                         insert into task_type (company_id, code, name, statuses, fields, closing_fields, subject_kind,
                                                sync_service, children_block_close, rules, auto_create, requires_approval,
-                                               template_key)
+                                               template_key, has_customer)
                         values (?, ?, cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), cast(? as jsonb), ?, ?, ?,
-                                cast(? as jsonb), ?, ?, ?)
+                                cast(? as jsonb), ?, ?, ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()),
@@ -103,7 +103,7 @@ public class TaskTypeService {
                         json.writeValueAsString(fields(request.closingFields())), subject(request),
                         Boolean.TRUE.equals(request.syncService()), Boolean.TRUE.equals(request.childrenBlockClose()),
                         json.writeValueAsString(rules(request.rules())), autoCreate(request),
-                        Boolean.TRUE.equals(request.requiresApproval()), templateKey)
+                        Boolean.TRUE.equals(request.requiresApproval()), templateKey, Boolean.TRUE.equals(request.hasCustomer()))
                 .query(UUID.class).single();
         audit.record("task_type", id, "create", Map.of("code", request.code()));
         return get(id);
@@ -174,14 +174,15 @@ public class TaskTypeService {
                         set name = cast(? as jsonb), statuses = cast(? as jsonb), fields = cast(? as jsonb),
                             closing_fields = cast(? as jsonb), subject_kind = ?, sync_service = ?,
                             children_block_close = ?, rules = cast(? as jsonb), auto_create = ?, requires_approval = ?,
-                            updated_at = now()
+                            has_customer = ?, updated_at = now()
                         where id = ?
                         """)
                 .params(json.writeValueAsString(request.name()), json.writeValueAsString(request.statuses()),
                         json.writeValueAsString(fields(request.fields())), json.writeValueAsString(fields(request.closingFields())),
                         subject(request), Boolean.TRUE.equals(request.syncService()),
                         Boolean.TRUE.equals(request.childrenBlockClose()), json.writeValueAsString(rules(request.rules())),
-                        autoCreate(request), Boolean.TRUE.equals(request.requiresApproval()), id)
+                        autoCreate(request), Boolean.TRUE.equals(request.requiresApproval()),
+                        Boolean.TRUE.equals(request.hasCustomer()), id)
                 .update();
         // Категорія статусу могла змінитися — переносимо в задачі
         for (TaskStatusDefinition status : request.statuses()) {
@@ -222,7 +223,7 @@ public class TaskTypeService {
             }
         });
         return create(new TaskTypeRequest(code, name, standardStatuses(), List.of(), List.of(), "service", true, false,
-                List.of(), "none", false, null), templateKey);
+                List.of(), "none", false, null, false), templateKey);
     }
 
     private static final Map<String, String> PERFORM = Map.of("en", "Perform", "uk", "Виконати", "pt", "Executar");
@@ -405,6 +406,7 @@ public class TaskTypeService {
                 rs.getBoolean("requires_approval"),
                 rs.getString("template_key"),
                 rs.getObject("archived_at") != null,
-                rs.getObject("service_type_id", UUID.class));
+                rs.getObject("service_type_id", UUID.class),
+                rs.getBoolean("has_customer"));
     }
 }

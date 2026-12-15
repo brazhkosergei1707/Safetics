@@ -86,6 +86,7 @@ public class TaskWorkflow {
                    t.author_id, ou.full_name as author_name, t.service_id, s.code as service_code, t.asset_id, a.code as asset_code,
                    t.parent_id, pt.number as parent_number, t.work_shift_id, t.planned_start, t.planned_end, t.forecast_end,
                    t.actual_start, t.actual_end, t.attributes, t.closing_values, t.version, t.created_at,
+                   case when tt.has_customer then coalesce(t.customer_id, p.customer_id) end as customer_id, cu.name as customer_name,
                    (select count(*) from task_link l join task b on b.id = l.from_task
                     where l.to_task = t.id and l.kind = 'blocks' and b.status_category not in ('done', 'cancelled')) as open_blockers,
                    (select count(*) from task c where c.parent_id = t.id) as children_total,
@@ -101,6 +102,7 @@ public class TaskWorkflow {
                      left join service s on s.id = t.service_id
                      left join asset a on a.id = t.asset_id
                      left join task pt on pt.id = t.parent_id
+                     left join customer cu on cu.id = case when tt.has_customer then coalesce(t.customer_id, p.customer_id) end
             """;
 
     private record Actor(boolean manage, boolean supervisor, UUID userId) {
@@ -171,6 +173,23 @@ public class TaskWorkflow {
                         """)
                 .param("service", serviceId).param("main", mainTask)
                 .query(this::map).list();
+    }
+
+    /**
+     * Задачі замовника на видимих проєктах: тип із «Замовник у задачі», замовник — задачі або проєкту.
+     * Відкриті першими, далі за номером (новіші вище).
+     */
+    public List<TaskView> forCustomer(UUID customerId) {
+        boolean visible = Boolean.TRUE.equals(db.sql("select exists (select 1 from customer where id = ?)").param(customerId)
+                .query(Boolean.class).single());
+        if (!visible) {
+            throw ApiException.notFound();
+        }
+        return db.sql(SELECT + """
+                         where tt.has_customer and coalesce(t.customer_id, p.customer_id) = ?
+                         order by (t.status_category in ('done', 'cancelled')), t.number desc
+                        """)
+                .param(customerId).query(this::map).list();
     }
 
     /** Можливі погоджувачі проєкту: учасники компанії, які бачать проєкт, і представники його замовника з входом. */
@@ -275,6 +294,10 @@ public class TaskWorkflow {
         }
         checkAssignee(project, request.assigneeId());
         checkDates(request.plannedStart(), request.plannedEnd());
+        // Замовник у задачі (тип із «Замовник у задачі»): у проєкті із замовником — його, інакше обов'язковий
+        UUID customerId = type.hasCustomer()
+                ? services.getObject().resolveCustomer(project, request.customerId(), request.newCustomerName(), null, "task")
+                : null;
         boolean serviceTask = "service".equals(type.subjectKind());
         UUID planAsset = serviceTask ? request.assetId() : null;
         if (planAsset != null) {
@@ -298,6 +321,9 @@ public class TaskWorkflow {
         UUID id = insertTask(projectId, type, initial, request.title().trim(), blankToNull(request.description()),
                 request.assigneeId(), actor.userId(), request.serviceId(), request.assetId(), request.parentId(),
                 request.plannedStart(), request.plannedEnd(), attributes, null, new Approval(requiresApproval, approverId));
+        if (customerId != null) {
+            db.sql("update task set customer_id = ? where id = ?").params(customerId, id).update();
+        }
         history(id, "create", Map.of("type", type.code(), "title", request.title().trim(), "status", initial.code()));
         audit.record("task", id, "create", Map.of("projectId", projectId));
         runRules(get(id), type, project, "created", null, 0);
@@ -341,6 +367,20 @@ public class TaskWorkflow {
         UUID approverId = requiresApproval
                 ? (request.approverId() != null ? request.approverId() : existing.approverId())
                 : null;
+
+        // Замовник: у проєкті із замовником — порожньо (показується замовник проєкту)
+        UUID storedCustomer = db.sql("select customer_id from task where id = ?").param(id)
+                .query((rs, n) -> Optional.ofNullable(rs.getObject("customer_id", UUID.class))).single().orElse(null);
+        boolean customerChanged = type.hasCustomer()
+                && (blankToNull(request.newCustomerName()) != null || !Objects.equals(request.customerId(), existing.customerId()));
+        if (!actor.full() && customerChanged) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "assignee_dates_only", Map.of());
+        }
+        UUID customerId = !type.hasCustomer() ? storedCustomer
+                : customerChanged || (actor.full() && project.customerId() == null && storedCustomer == null)
+                        ? services.getObject().resolveCustomer(project, request.customerId(), request.newCustomerName(),
+                                storedCustomer, "task")
+                        : storedCustomer;
 
         if (!actor.full()) {
             // Виконавець змінює лише дати своєї задачі
@@ -393,12 +433,12 @@ public class TaskWorkflow {
                         update task
                         set title = ?, description = ?, assignee_id = ?, service_id = ?, asset_id = ?, planned_start = ?,
                             planned_end = ?, forecast_end = ?, attributes = cast(? as jsonb), requires_approval = ?,
-                            approver_id = ?, version = version + 1, updated_at = now()
+                            approver_id = ?, customer_id = ?, version = version + 1, updated_at = now()
                         where id = ? and version = ?
                         """)
                 .params(request.title().trim(), blankToNull(request.description()), assigneeId, serviceId, assetId,
                         plannedStart, request.plannedEnd(), request.forecastEnd(), json.writeValueAsString(attributes),
-                        requiresApproval, approverId, id, request.version())
+                        requiresApproval, approverId, customerId, id, request.version())
                 .update();
         if (updated == 0) {
             throw ApiException.conflict("stale_version");
@@ -1220,6 +1260,11 @@ public class TaskWorkflow {
             UUID childId = insertTask(project.id(), ct, ct.statuses().getFirst(), title, null, assignee, task.authorId(),
                     serviceId, assetId, task.id(), null, due, new LinkedHashMap<>(), shiftId, null);
             created.put(i, childId);
+            if (ct.hasCustomer()) {
+                // Підзадача з «Замовник у задачі» — замовник батьківської задачі
+                db.sql("update task set customer_id = (select customer_id from task where id = ?) where id = ?")
+                        .params(task.id(), childId).update();
+            }
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("type", ct.code());
             details.put("title", title);
@@ -1248,18 +1293,19 @@ public class TaskWorkflow {
      * із записом в історії.
      */
     private void runCreateService(TaskView task, int ruleIndex, TaskRule rule) {
-        if (task.serviceId() == null) {
-            history(task.id(), "automation_skipped", Map.of("rule", ruleIndex, "reason", "no_subject",
+        com.safetics.services.ServiceWorkflow workflow = services.getObject();
+        com.safetics.services.ServiceDtos.ServiceView source = task.serviceId() == null ? null
+                : asSystem(() -> workflow.get(task.serviceId()));
+        UUID taskCustomer = db.sql("select customer_id from task where id = ?").param(task.id())
+                .query((rs, n) -> Optional.ofNullable(rs.getObject("customer_id", UUID.class))).single().orElse(null);
+        com.safetics.services.ServiceWorkflow.RuleResult result = workflow.createByRule(task.projectId(), source,
+                taskCustomer, task.attributes(), rule.serviceType(), rule.codeSuffix());
+        if (result.created() == null) {
+            history(task.id(), "automation_skipped", Map.of("rule", ruleIndex, "reason", result.skipped(),
                     "serviceType", String.valueOf(rule.serviceType())));
             return;
         }
-        Optional<com.safetics.services.ServiceWorkflow.CreatedByRule> created = services.getObject()
-                .createByRule(task.serviceId(), rule.serviceType(), rule.codeSuffix());
-        if (created.isEmpty()) {
-            history(task.id(), "automation_skipped", Map.of("rule", ruleIndex, "reason", "type_not_found",
-                    "serviceType", String.valueOf(rule.serviceType())));
-            return;
-        }
+        Optional<com.safetics.services.ServiceWorkflow.CreatedByRule> created = Optional.of(result.created());
         UUID mainTask = created.get().mainTaskId();
         db.sql("insert into task_link (company_id, from_task, to_task, kind) values (?, ?, ?, 'relates') on conflict do nothing")
                 .params(TenantContext.requireCompanyId(), task.id(), mainTask).update();
@@ -1845,6 +1891,8 @@ public class TaskWorkflow {
                 rs.getInt("children_total"),
                 rs.getInt("children_open"),
                 rs.getInt("version"),
-                rs.getObject("created_at", OffsetDateTime.class));
+                rs.getObject("created_at", OffsetDateTime.class),
+                rs.getObject("customer_id", UUID.class),
+                rs.getString("customer_name"));
     }
 }

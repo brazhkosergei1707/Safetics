@@ -2276,6 +2276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customers/{id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["customerTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{id}/services": {
         parameters: {
             query?: never;
@@ -2476,6 +2492,9 @@ export interface components {
             approverId?: string;
             /** Format: int32 */
             version: number;
+            /** Format: uuid */
+            customerId?: string;
+            newCustomerName?: string;
         };
         TaskView: {
             /** Format: uuid */
@@ -2544,6 +2563,9 @@ export interface components {
             version: number;
             /** Format: date-time */
             createdAt: string;
+            /** Format: uuid */
+            customerId?: string;
+            customerName?: string;
         };
         FieldDefinition: {
             key: string;
@@ -2604,6 +2626,7 @@ export interface components {
             requiresApproval?: boolean;
             /** Format: uuid */
             serviceTypeId?: string;
+            hasCustomer?: boolean;
         };
         TaskTypeView: {
             /** Format: uuid */
@@ -2627,6 +2650,7 @@ export interface components {
             archived: boolean;
             /** Format: uuid */
             serviceTypeId?: string;
+            hasCustomer: boolean;
         };
         ConsumableRequest: {
             /** Format: uuid */
@@ -3960,6 +3984,9 @@ export interface components {
             requiresApproval?: boolean;
             /** Format: uuid */
             approverId?: string;
+            /** Format: uuid */
+            customerId?: string;
+            newCustomerName?: string;
         };
         WorkShiftCreateRequest: {
             /** Format: uuid */
@@ -9041,6 +9068,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    customerTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaskView"][];
                 };
             };
         };

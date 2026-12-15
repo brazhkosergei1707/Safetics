@@ -147,6 +147,79 @@ class ServiceRuleTest extends AbstractIntegrationTest {
                 .get("archived"));
     }
 
+    @Test
+    void taskWithoutServiceCreatesServiceAndCarriesCustomer() {
+        // Тип задачі без предмета, із «Замовник у задачі» і правилом «Створити послугу» (поле deep → plannedDepth немає)
+        Map<String, Object> type = new HashMap<>();
+        type.put("code", "site_visit");
+        type.put("name", Map.of("uk", "Огляд скважини"));
+        type.put("statuses", List.of(
+                Map.of("code", "new", "label", Map.of("uk", "Нова"), "category", "new"),
+                Map.of("code", "done", "label", Map.of("uk", "Виконано"), "category", "done")));
+        type.put("fields", List.of(Map.of("key", "plannedDepth", "type", "number", "label", Map.of("uk", "Глибина"),
+                "required", false)));
+        type.put("hasCustomer", true);
+        type.put("rules", List.of(Map.of("trigger", "status_category", "category", "done", "action", "create_service",
+                "serviceType", "drill_hole", "codeSuffix", "_drill")));
+        Response created = admin.post("/api/v1/task-types", type);
+        assertThat(created.status()).as(created.toString()).isEqualTo(201);
+        assertThat(created.at("hasCustomer")).isEqualTo(true);
+        String typeId = created.str("id");
+
+        // Проєкт із замовником: замовник задачі — замовник проєкту; послуга — з лічильника
+        Response visit = admin.post("/api/v1/projects/" + project + "/tasks", Map.of("typeId", typeId, "title", "Огляд",
+                "plannedStart", LocalDate.now(ZoneOffset.UTC).toString(), "attributes", Map.of("plannedDepth", 120)));
+        assertThat(visit.status()).as(visit.toString()).isEqualTo(201);
+        assertThat(visit.str("customerName")).isEqualTo("Rules Customer");
+        done(visit);
+        Map<?, ?> drilling = admin.get(services()).list().stream().<Map<?, ?>>map(x -> (Map<?, ?>) x)
+                .filter(x -> String.valueOf(x.get("code")).startsWith("DRILL_HOLE-"))
+                .findFirst().orElseThrow();
+        assertThat(((Map<?, ?>) drilling.get("attributes")).get("plannedDepth").toString()).as("поле з тим самим ключем").isEqualTo("120");
+        assertThat(admin.get("/api/v1/tasks/" + visit.str("id") + "/links").toString())
+                .contains(drilling.get("mainTaskId").toString());
+
+        // Постійний проєкт без замовника: замовник задачі обов'язковий, «новий за назвою» — можна
+        Map<String, Object> body = new HashMap<>();
+        body.put("code", "RU-P");
+        body.put("name", "Permanent");
+        body.put("timeZone", "UTC");
+        body.put("startDate", LocalDate.now(ZoneOffset.UTC).minusDays(30).toString());
+        body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", 720)));
+        String permanent = admin.post("/api/v1/projects", body).str("id");
+        Map<String, Object> task = new HashMap<>(Map.of("typeId", typeId, "title", "Виїзд",
+                "plannedStart", LocalDate.now(ZoneOffset.UTC).toString()));
+        assertThat(admin.post("/api/v1/projects/" + permanent + "/tasks", task).field("customerId")).isEqualTo("required");
+        task.put("newCustomerName", "Фермер Петренко");
+        Response trip = admin.post("/api/v1/projects/" + permanent + "/tasks", task);
+        assertThat(trip.status()).as(trip.toString()).isEqualTo(201);
+        assertThat(trip.str("customerName")).isEqualTo("Фермер Петренко");
+        done(trip);
+        Map<?, ?> water = admin.get("/api/v1/projects/" + permanent + "/services").list().stream()
+                .<Map<?, ?>>map(x -> (Map<?, ?>) x).findFirst().orElseThrow();
+        assertThat(water.get("code")).isEqualTo("DRILL_HOLE-001");
+        assertThat(water.get("customerId")).as("замовник нової послуги — із задачі").isEqualTo(trip.str("customerId"));
+        // Картка замовника: задача з ним
+        assertThat(admin.get("/api/v1/customers/" + trip.str("customerId") + "/tasks").list().toString())
+                .contains(trip.str("id"));
+
+        // Тип без «Замовник у задачі» в постійному проєкті: правило пропускається з причиною
+        type.put("code", "site_visit_plain");
+        type.put("hasCustomer", false);
+        String plainType = admin.post("/api/v1/task-types", type).str("id");
+        Response plain = admin.post("/api/v1/projects/" + permanent + "/tasks", Map.of("typeId", plainType, "title", "Без замовника",
+                "plannedStart", LocalDate.now(ZoneOffset.UTC).toString()));
+        assertThat(plain.str("customerId")).isNull();
+        done(plain);
+        assertThat(admin.get("/api/v1/tasks/" + plain.str("id") + "/history").list().toString()).contains("no_customer");
+    }
+
+    private void done(Response task) {
+        int version = ((Number) admin.get("/api/v1/tasks/" + task.str("id")).at("version")).intValue();
+        Response moved = admin.post("/api/v1/tasks/" + task.str("id") + "/status", Map.of("status", "done", "version", version));
+        assertThat(moved.str("statusCategory")).as(moved.toString()).isEqualTo("done");
+    }
+
     // ---------------------------------------------------------------- допоміжне
 
     private Map<String, Object> typeBody(String taskTypeId) {

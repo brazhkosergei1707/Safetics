@@ -111,6 +111,13 @@ public class TaskController {
         return tasks.create(projectId, request);
     }
 
+    /** Задачі замовника на видимих проєктах — картка замовника. */
+    @GetMapping("/customers/{id}/tasks")
+    @PreAuthorize("hasAuthority('client.view') and hasAuthority('task.view')")
+    public List<TaskView> customerTasks(@PathVariable("id") UUID id) {
+        return tasks.forCustomer(id);
+    }
+
     /** Мої задачі з усіх проєктів (за замовчуванням — відкриті). */
     @GetMapping("/tasks/my")
     public List<TaskView> mine(@RequestParam(name = "includeClosed", defaultValue = "false") boolean includeClosed) {

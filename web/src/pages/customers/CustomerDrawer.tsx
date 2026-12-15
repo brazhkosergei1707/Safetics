@@ -5,7 +5,7 @@ import { ApiError } from '../../api/client'
 import { type Customer, type CustomerRequest, useArchiveCustomer, useSaveCustomer } from '../../api/customers'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { ContactsSection } from './ContactsSection'
-import { CustomerServices } from './CustomerServices'
+import { CustomerServices, CustomerTasks } from './CustomerServices'
 
 interface Props {
   open: boolean
@@ -124,6 +124,8 @@ export function CustomerDrawer({ open, customer, canEdit, canArchive, onClose, o
           <ContactsSection customer={customer} canEdit={canEdit} />
           <Divider titlePlacement="start">{t('customers.services')}</Divider>
           <CustomerServices customerId={customer.id} />
+          <Divider titlePlacement="start">{t('customers.tasks')}</Divider>
+          <CustomerTasks customerId={customer.id} />
         </>
       )}
     </Drawer>

@@ -235,6 +235,7 @@ const en = {
     portal_member: 'Client portal users are managed in the customer card',
   },
   customers: {
+    tasks: 'Tasks',
     services: 'Services',
     allServiceTypes: 'All service types',
     noServices: 'No services',
@@ -1019,6 +1020,15 @@ const en = {
     childrenProgress: 'Subtasks: {{done}}/{{total}}',
     links: 'Links',
     addLink: 'Add link',
+    skipReasons: {
+      no_customer: 'no customer for the new service (the task needs “Customer in task”)',
+      type_not_found: 'type not found or archived',
+      main_task_only: 'a main task is created only with its service',
+      no_subject: 'the task has no service',
+      not_found: 'not found',
+    },
+    createdService: 'created service {{code}}',
+    linkNewTask: 'New task',
     linkKind: 'Link',
     linkKinds: { blocked_by: 'This task is blocked by', blocks: 'This task blocks', relates: 'Related to' },
     linkGroups: { blockedBy: 'Blocked by', blocks: 'Blocks', related: 'Related' },
@@ -1051,6 +1061,8 @@ const en = {
     defaultStatuses: { new: 'New', in_progress: 'In progress', review: 'In review', done: 'Done', cancelled: 'Cancelled' },
   },
   taskTypes: {
+    hasCustomer: 'Customer in task',
+    hasCustomerHint: 'Tasks of this type have a “Customer” field: the project customer, or in a permanent project a required choice or a new customer',
     showArchived: 'Archive',
     noArchived: 'No archived types',
     empty: 'No task types yet',

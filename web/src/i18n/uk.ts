@@ -238,6 +238,7 @@ const uk: typeof en = {
     portal_member: 'Представники замовника керуються в картці замовника',
   },
   customers: {
+    tasks: 'Задачі',
     services: 'Послуги',
     allServiceTypes: 'Усі типи послуг',
     noServices: 'Послуг немає',
@@ -1022,6 +1023,15 @@ const uk: typeof en = {
     childrenProgress: 'Підзадачі: {{done}}/{{total}}',
     links: 'Зв’язки',
     addLink: 'Додати зв’язок',
+    skipReasons: {
+      no_customer: 'немає замовника для нової послуги (задачі потрібен «Замовник у задачі»)',
+      type_not_found: 'тип не знайдено або він в архіві',
+      main_task_only: 'головна задача створюється лише з послугою',
+      no_subject: 'у задачі немає послуги',
+      not_found: 'не знайдено',
+    },
+    createdService: 'створено послугу {{code}}',
+    linkNewTask: 'Нова задача',
     linkKind: 'Зв’язок',
     linkKinds: { blocked_by: 'Цю задачу блокує', blocks: 'Ця задача блокує', relates: 'Пов’язана з' },
     linkGroups: { blockedBy: 'Блокують', blocks: 'Блокує', related: 'Пов’язані' },
@@ -1054,6 +1064,8 @@ const uk: typeof en = {
     defaultStatuses: { new: 'Нова', in_progress: 'В роботі', review: 'На перевірці', done: 'Виконано', cancelled: 'Скасовано' },
   },
   taskTypes: {
+    hasCustomer: 'Замовник у задачі',
+    hasCustomerHint: 'У задачах типу є поле «Замовник»: у проєкті із замовником — його замовник, у постійному проєкті — обов’язковий вибір або новий замовник',
     showArchived: 'Архів',
     noArchived: 'Архівних типів немає',
     empty: 'Типів задач ще немає',

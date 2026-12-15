@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { hasPermission, useSession } from '../../api/auth'
 import { useProject } from '../../api/projects'
 import { type ServiceItem, useCustomerServices, useServiceTypes } from '../../api/services'
-import { useServiceTasks, useTaskTypes } from '../../api/tasks'
+import { useCustomerTasks, useServiceTasks, useTaskTypes } from '../../api/tasks'
 import { localized } from '../../i18n/localized'
 import { overlaps } from '../tasks/period'
 import { TaskDrawer } from '../tasks/TaskDrawer'
@@ -146,5 +146,45 @@ function ServiceTasksDrawer({ service, onClose }: { service?: ServiceItem; onClo
         />
       )}
     </Drawer>
+  )
+}
+
+/**
+ * Задачі замовника (типи із «Замовник у задачі») на всіх видимих проєктах: фільтри за типом, станом і
+ * датами; задача відкривається поверх (у своєму проєкті).
+ */
+export function CustomerTasks({ customerId }: { customerId: string }) {
+  const { t } = useTranslation()
+  const { data: session } = useSession()
+  const canSeeTasks = hasPermission(session, 'task.view')
+  const tasks = useCustomerTasks(customerId, canSeeTasks)
+  const types = useTaskTypes(true, canSeeTasks)
+  const [taskId, setTaskId] = useState<string>()
+  const opened = (tasks.data ?? []).find((task) => task.id === taskId)
+  const project = useProject(opened?.projectId)
+
+  if (!canSeeTasks) return <Typography.Text type="secondary">{t('customers.noTaskAccess')}</Typography.Text>
+  return (
+    <>
+      <TaskTable
+        tasks={tasks.data ?? []}
+        types={types.data ?? []}
+        loading={tasks.isPending}
+        onOpen={setTaskId}
+        filters
+        testId="customer-tasks"
+      />
+      {project.data && (
+        <TaskDrawer
+          open={!!taskId}
+          project={project.data}
+          types={types.data ?? []}
+          taskId={taskId}
+          onClose={() => setTaskId(undefined)}
+          onOpenTask={setTaskId}
+          onAddChild={() => undefined}
+        />
+      )}
+    </>
   )
 }

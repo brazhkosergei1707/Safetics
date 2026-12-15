@@ -191,6 +191,8 @@ test('6.15 задачі: фільтр за типом, задачі свердл
   // Задача рапорту відкривається поверх; з неї — назад до послуги
   // Назва — Typography.Link без href, тож не role=link: шукаємо за текстом
   await serviceTasks.getByText(/^Змінний рапорт: /).first().click()
+  // Картка задачі — друга шухляда поверх послуги («Змінний рапорт» є й у списку задач послуги)
+  await expect(page.getByRole('dialog').filter({ visible: true })).toHaveCount(2)
   await expect(dialog(page)).toContainText(t('reports.open'))
   // Закрити обидві картки (задачу й послугу) хрестиком: Escape приходить у картку з фокусом, а це може
   // бути нижня (послуга), і тоді верхня лишається відкритою
@@ -396,7 +398,43 @@ test('6.29 типи задач: архівні — лише за перемик�
   await drawer.getByTestId('task-types-archived').click()
   await expect(drawer.getByText(performType)).toBeVisible()
   await expect(drawer.getByText('Змінний рапорт')).toHaveCount(0)
+  // «Типи послуг» — так само: «Очищення ділянки» лише в архіві
+  await admin.goto('/assets')
+  await admin.getByRole('button', { name: t('assetTypes.title') }).click()
+  await dialog(admin).getByRole('button', { name: button(t('serviceTypes.title')) }).click()
+  const serviceTypes = dialog(admin)
+  await expect(serviceTypes.getByText('Буріння свердловини', { exact: true })).toBeVisible()
+  await expect(serviceTypes.getByText(/^Очищення ділянки/)).toHaveCount(0)
+  await serviceTypes.getByTestId('service-types-archived').click()
+  // В архіві поруч з назвою — мітка «В архіві»
+  await expect(serviceTypes.getByText(/^Очищення ділянки/)).toBeVisible()
+  await expect(serviceTypes.getByText('Буріння свердловини', { exact: true })).toHaveCount(0)
   await admin.context().close()
+})
+
+test('6.32 задача → «Додати зв’язок» → «+ Нова задача»: нова задача одразу пов’язана', async ({ browser }) => {
+  const s = state()
+  const page = await as(browser, 'manager')
+  await openProject(page, s.projectCode)
+  await tab(page, t('projects.tabs.services'))
+  await page.getByRole('tabpanel').filter({ visible: true }).getByText(s.hole2, { exact: true }).click()
+  const serviceTasks = dialog(page).getByTestId('service-tasks')
+  await serviceTasks.locator('.ant-table-row').first().getByText(s.hole2).first().click()
+  const task = dialog(page)
+  await task.getByRole('button', { name: button(t('tasks.addLink')) }).click()
+  const linkModal = dialog(page)
+  await choose(page, linkModal.getByLabel(label(t('tasks.linkKind'))), t('tasks.linkKinds.relates'))
+  await linkModal.getByTestId('link-new-task').click()
+  await page.getByRole('menuitem', { name: 'Задача', exact: true }).click()
+  const created = dialog(page)
+  const title = `Монтаж насоса ${s.run}`
+  await created.getByLabel(label(t('tasks.title'))).fill(title)
+  await created.getByRole('button', { name: t('common.save') }).click()
+  await expectMessage(page, t('common.saved'))
+  // Нова картка закривається, у задачі свердловини — зв'язок «Пов'язана» з новою задачею
+  await expect(dialog(page)).toContainText(title)
+  await expect(dialog(page)).toContainText(t('tasks.linkGroups.related'))
+  await page.context().close()
 })
 
 /** Рапорт: рядок з кодом CLR — послуга підставляється, кількість у м², підсумок і прогрес — у гектарах. */

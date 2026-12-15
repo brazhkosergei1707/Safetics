@@ -92,6 +92,24 @@ export function useSaveAssetType() {
 }
 
 /** Видалити тип: лише без обладнання в роботі (409 type_has_assets, fields.assets — кількість). */
+/** Архівні типи обладнання (перемикач «Архів» у «Типах»). */
+export function useArchivedAssetTypes(enabled: boolean) {
+  return useQuery({
+    queryKey: ['asset-types', 'archived'],
+    queryFn: async () =>
+      (await unwrap(api.GET('/api/v1/asset-types', { params: { query: { includeArchived: true } } }))).filter((x) => x.archived),
+    enabled,
+  })
+}
+
+export function useRestoreAssetType() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST('/api/v1/asset-types/{id}/restore', { params: { path: { id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['asset-types'] }),
+  })
+}
+
 export function useDeleteAssetType() {
   const client = useQueryClient()
   return useMutation({
