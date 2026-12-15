@@ -34,10 +34,19 @@ export function applyFieldErrors(
   return shown
 }
 
-/** Текст для помилки без полів: відомий код → переклад, інакше — «сервер недоступний». */
+/**
+ * Текст для помилки без полів на екрані: відомий код → переклад, інакше — «сервер недоступний».
+ * Помилки полів, яких немає у формі, перелічуються: «Не збережено: …: Замовник — Обов'язкове поле».
+ */
 export function errorMessage(error: unknown, t: TFunction): string {
   if (error instanceof ApiError && error.code) {
-    return t(`apiErrors.${error.code}`, { defaultValue: t('errors.serverUnavailable') })
+    const text = t(`apiErrors.${error.code}`, { defaultValue: t('errors.serverUnavailable') })
+    const fields = Object.entries(error.fields)
+    if (fields.length === 0) return text
+    const details = fields
+      .map(([key, code]) => `${t(`fieldNames.${key}`, { defaultValue: key })} — ${t(`validation.${code}`, { defaultValue: code })}`)
+      .join('; ')
+    return `${text}: ${details}`
   }
   return t('errors.serverUnavailable')
 }

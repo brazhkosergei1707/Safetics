@@ -68,6 +68,18 @@ const en = {
     auxiliary: 'Auxiliary',
     installTemplate: 'Install the exploration drilling template',
   },
+  fieldNames: {
+    customerId: 'Customer',
+    newCustomerName: 'New customer',
+    serviceId: 'Service',
+    assetId: 'Work unit',
+    assigneeId: 'Assignee',
+    approverId: 'Approver',
+    plannedStart: 'Planned start',
+    plannedEnd: 'Planned end',
+    typeId: 'Type',
+    parentId: 'Parent task',
+  },
   validation: {
     already_planned: 'The service is already in the calendar — move its bar',
     not_in_crew: 'The person is not in the shift crew',

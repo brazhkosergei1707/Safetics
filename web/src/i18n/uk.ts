@@ -71,6 +71,18 @@ const uk: typeof en = {
     auxiliary: 'Допоміжне',
     installTemplate: 'Встановити шаблон «Розвідувальне буріння»',
   },
+  fieldNames: {
+    customerId: 'Замовник',
+    newCustomerName: 'Новий замовник',
+    serviceId: 'Послуга',
+    assetId: 'Робоча одиниця',
+    assigneeId: 'Виконавець',
+    approverId: 'Погоджувач',
+    plannedStart: 'План: початок',
+    plannedEnd: 'План: завершення',
+    typeId: 'Тип',
+    parentId: 'Батьківська задача',
+  },
   validation: {
     already_planned: 'Послуга вже в календарі — перенесіть її смугу',
     not_in_crew: 'Людини немає в бригаді зміни',
