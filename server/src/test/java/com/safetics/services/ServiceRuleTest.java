@@ -125,6 +125,28 @@ class ServiceRuleTest extends AbstractIntegrationTest {
                 "fields", List.of(), "taskTypeId", created.str("id"))).field("taskTypeId")).isEqualTo("in_use");
     }
 
+    @Test
+    void archivingServiceTypeArchivesItsMainTaskType() {
+        Response type = admin.post("/api/v1/service-types", Map.of("code", "well_logging", "name", Map.of("uk", "Каротаж"),
+                "fields", List.of()));
+        assertThat(type.status()).isEqualTo(201);
+        String taskType = type.str("taskTypeId");
+        // Тип головної задачі активного типу послуги окремо в архів не йде
+        assertThat(admin.post("/api/v1/task-types/" + taskType + "/archive", Map.of()).status()).isEqualTo(409);
+        assertThat(archived(taskType)).isFalse();
+
+        assertThat(admin.post("/api/v1/service-types/" + type.str("id") + "/archive", Map.of()).status()).isEqualTo(200);
+        assertThat(archived(taskType)).as("архів типу послуги архівує тип головної задачі").isTrue();
+        assertThat(admin.post("/api/v1/service-types/" + type.str("id") + "/restore", Map.of()).status()).isEqualTo(200);
+        assertThat(archived(taskType)).as("відновлення — разом").isFalse();
+    }
+
+    private boolean archived(String taskTypeId) {
+        return Boolean.TRUE.equals(admin.get("/api/v1/task-types?includeArchived=true").list().stream()
+                .<Map<?, ?>>map(t -> (Map<?, ?>) t).filter(t -> taskTypeId.equals(t.get("id"))).findFirst().orElseThrow()
+                .get("archived"));
+    }
+
     // ---------------------------------------------------------------- допоміжне
 
     private Map<String, Object> typeBody(String taskTypeId) {

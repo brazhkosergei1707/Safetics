@@ -69,6 +69,7 @@ const en = {
     installTemplate: 'Install the exploration drilling template',
   },
   validation: {
+    already_planned: 'The service is already in the calendar — move its bar',
     not_in_crew: 'The person is not in the shift crew',
     inactive: 'The lookup value is deactivated',
     item_has_changes: 'The item was changed in other documents and cannot be removed from the report',
@@ -191,6 +192,7 @@ const en = {
     report_not_sent: 'The report is not awaiting a decision',
     report_not_corrected: 'No client correction to agree with',
     code_exists: 'A type with this code already exists in the company',
+    service_type_active: 'This is the main task type of an active service type — archive the service type and the task type goes with it',
     type_has_assets: 'Delete all equipment of this type first',
     asset_on_other_project: 'The equipment is on a project you have no access to',
     checklist_submitted: 'The checklist is already submitted',
@@ -759,6 +761,7 @@ const en = {
     allPlanned: 'All services are scheduled',
     legendPlanned: 'Planned',
     legendInProgress: 'In progress',
+    newService: 'New service',
     legendCompleted: 'Completed',
     legendCancelled: 'Cancelled',
     viewUnits: 'Work units',
@@ -1048,6 +1051,9 @@ const en = {
     defaultStatuses: { new: 'New', in_progress: 'In progress', review: 'In review', done: 'Done', cancelled: 'Cancelled' },
   },
   taskTypes: {
+    showArchived: 'Archive',
+    noArchived: 'No archived types',
+    empty: 'No task types yet',
     serviceType: 'Service type',
     serviceTypeHint: 'The task becomes the main task of this service type (one task type — one service type) and is created only with a service',
     action: 'Action',

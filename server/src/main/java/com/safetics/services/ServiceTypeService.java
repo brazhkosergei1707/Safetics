@@ -125,6 +125,10 @@ public class ServiceTypeService {
         }
         db.sql("update service_type set archived_at = " + (archived ? "now()" : "null") + ", updated_at = now() where id = ?")
                 .param(id).update();
+        // Тип головної задачі — у парі з типом послуги
+        if (existing.taskTypeId() != null) {
+            taskTypes.setArchivedWithServiceType(existing.taskTypeId(), archived);
+        }
         audit.record("service_type", id, archived ? "archive" : "restore", Map.of("code", existing.code()));
         return get(id);
     }

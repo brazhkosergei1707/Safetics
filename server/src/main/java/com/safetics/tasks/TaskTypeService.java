@@ -244,7 +244,24 @@ public class TaskTypeService {
                         "cancelled", null));
     }
 
+    /**
+     * Архів / відновлення типу задачі. Тип головної задачі активного типу послуги окремо в архів не йде —
+     * лише разом з типом послуги ({@link #setArchivedWithServiceType}).
+     */
     public TaskTypeView setArchived(UUID id, boolean archived) {
+        if (archived && db.sql("select exists (select 1 from service_type where task_type_id = ? and archived_at is null)")
+                .param(id).query(Boolean.class).single()) {
+            throw ApiException.conflict("service_type_active");
+        }
+        return applyArchived(id, archived);
+    }
+
+    /** Разом з типом послуги: архів типу послуги архівує його тип головної задачі, відновлення — відновлює. */
+    public TaskTypeView setArchivedWithServiceType(UUID id, boolean archived) {
+        return applyArchived(id, archived);
+    }
+
+    private TaskTypeView applyArchived(UUID id, boolean archived) {
         TaskTypeView existing = get(id);
         if (existing.archived() == archived) {
             return existing;

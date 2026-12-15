@@ -384,6 +384,21 @@ test('6.24 код виду «кількість, м²»: довідник, ря�
   }
 })
 
+test('6.29 типи задач: архівні — лише за перемикачем; архів типу послуги архівує його головну задачу', async ({ browser }) => {
+  // Тип послуги «Очищення ділянки» з 6.24 уже в архіві — з ним і «Виконати очищення ділянки»
+  const admin = await as(browser, 'admin')
+  await admin.goto('/projects')
+  await admin.getByRole('button', { name: button(t('taskTypes.title')) }).click()
+  const drawer = dialog(admin)
+  const performType = 'Виконати очищення ділянки'
+  await expect(drawer.getByText('Змінний рапорт').first()).toBeVisible()
+  await expect(drawer.getByText(performType)).toHaveCount(0)
+  await drawer.getByTestId('task-types-archived').click()
+  await expect(drawer.getByText(performType)).toBeVisible()
+  await expect(drawer.getByText('Змінний рапорт')).toHaveCount(0)
+  await admin.context().close()
+})
+
 /** Рапорт: рядок з кодом CLR — послуга підставляється, кількість у м², підсумок і прогрес — у гектарах. */
 async function checkClearingReport(browser: Browser, today: Date, projectId: string, serviceId: string) {
   const s = state()

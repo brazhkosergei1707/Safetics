@@ -72,6 +72,7 @@ const uk: typeof en = {
     installTemplate: 'Встановити шаблон «Розвідувальне буріння»',
   },
   validation: {
+    already_planned: 'Послуга вже в календарі — перенесіть її смугу',
     not_in_crew: 'Людини немає в бригаді зміни',
     inactive: 'Значення довідника деактивоване',
     item_has_changes: 'Елемент уже змінювали в інших документах — прибрати з рапорту не можна',
@@ -194,6 +195,7 @@ const uk: typeof en = {
     report_not_sent: 'Звіт не очікує рішення',
     report_not_corrected: 'Немає правки замовника для погодження',
     code_exists: 'Тип з таким кодом у компанії вже є',
+    service_type_active: 'Це тип головної задачі активного типу послуги — архівуйте тип послуги, тип задачі піде в архів разом з ним',
     type_has_assets: 'Спершу видаліть усе обладнання цього типу',
     asset_on_other_project: 'Обладнання зараз на проєкті, до якого у вас немає доступу',
     checklist_submitted: 'Чек-лист уже подано',
@@ -762,6 +764,7 @@ const uk: typeof en = {
     allPlanned: 'Усі послуги заплановано',
     legendPlanned: 'Заплановано',
     legendInProgress: 'В роботі',
+    newService: 'Нова послуга',
     legendCompleted: 'Завершена',
     legendCancelled: 'Скасована',
     viewUnits: 'Робочі одиниці',
@@ -1051,6 +1054,9 @@ const uk: typeof en = {
     defaultStatuses: { new: 'Нова', in_progress: 'В роботі', review: 'На перевірці', done: 'Виконано', cancelled: 'Скасовано' },
   },
   taskTypes: {
+    showArchived: 'Архів',
+    noArchived: 'Архівних типів немає',
+    empty: 'Типів задач ще немає',
     serviceType: 'Тип послуги',
     serviceTypeHint: 'Задача стає головною задачею цього типу послуги (один тип задачі — один тип послуги) і створюється лише разом з послугою',
     action: 'Дія',

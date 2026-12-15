@@ -1,10 +1,12 @@
-import { App, Button, DatePicker, Form, Input, Modal, Popconfirm, Select } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
+import { App, Button, DatePicker, Dropdown, Form, Input, Modal, Popconfirm, Select } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { type PlanItem, type PlanRig, type PlanWarning, useDeletePlan, useSavePlan } from '../../api/plans'
 import type { Project } from '../../api/projects'
-import { useProjectServices } from '../../api/services'
+import { type ServiceType, useProjectServices, useServiceTypes } from '../../api/services'
+import { localized } from '../../i18n/localized'
 import { useServiceUnits } from '../services/units'
 
 const DATE = 'YYYY-MM-DD'
@@ -15,6 +17,14 @@ export interface PlanTarget {
   assetId?: string
   serviceId?: string
   startDate?: string
+}
+
+/** Нова послуга з форми плану: тип, робоча одиниця й дати. */
+export interface NewServiceTarget {
+  type: ServiceType
+  assetId?: string
+  plannedStart?: string
+  plannedEnd?: string
 }
 
 interface Values {
@@ -31,13 +41,17 @@ export function PlanModal({
   rigs,
   target,
   onClose,
+  onNewService,
 }: {
   project: Project
   rigs: PlanRig[]
   target?: PlanTarget
   onClose: () => void
+  /** «+ Нова послуга»: закрити форму плану й відкрити форму послуги */
+  onNewService?: (target: NewServiceTarget) => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const serviceTypes = useServiceTypes()
   const { message } = App.useApp()
   const [form] = Form.useForm<Values>()
   const services = useProjectServices(project.id, !!target)
@@ -72,8 +86,15 @@ export function PlanModal({
   const unitId = Form.useWatch('assetId', form) as string | undefined
   const options = (services.data ?? [])
     .filter((s) => s.status === 'planned' || s.status === 'in_progress' || s.id === item?.serviceId)
+    // Одна смуга на послугу: уже заплановані — лише переносяться
+    .filter((s) => !s.assetId || s.id === item?.serviceId)
     .filter((s) => !unitId || units.loading || units.performs(unitId, s.typeId) || s.id === item?.serviceId)
     .map((s) => ({ value: s.id, label: s.name ? `${s.code} · ${s.name}` : s.code }))
+
+  // Нова послуга — типи, які виконує обрана робоча одиниця
+  const newTypes = (serviceTypes.data ?? []).filter(
+    (type) => !type.archived && (!unitId || units.loading || units.performs(unitId, type.id)),
+  )
 
   const showWarnings = (warnings: PlanWarning[]) => {
     for (const w of warnings) {
@@ -153,6 +174,27 @@ export function PlanModal({
         >
           <Select showSearch={{ optionFilterProp: 'label' }} loading={services.isPending} options={options} />
         </Form.Item>
+        {!item && onNewService && newTypes.length > 0 && (
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: newTypes.map((type) => ({ key: type.id, label: localized(type.name, i18n.language) })),
+              onClick: ({ key }) => {
+                const values = form.getFieldsValue()
+                onNewService({
+                  type: newTypes.find((type) => type.id === key)!,
+                  assetId: values.assetId,
+                  plannedStart: values.startDate?.format(DATE),
+                  plannedEnd: (values.endDate ?? values.startDate)?.format(DATE),
+                })
+              },
+            }}
+          >
+            <Button type="link" icon={<PlusOutlined />} style={{ marginTop: -16, paddingLeft: 0 }} data-testid="plan-new-service">
+              {t('plan.newService')}
+            </Button>
+          </Dropdown>
+        )}
         <Form.Item
           name="startDate"
           label={t('plan.startDate')}

@@ -62,6 +62,8 @@ function useInvalidateServices() {
   return () => {
     void client.invalidateQueries({ queryKey: ['services'] })
     void client.invalidateQueries({ queryKey: ['tasks'] })
+    // Послуга з робочою одиницею — смуга в календарі
+    void client.invalidateQueries({ queryKey: ['plan'] })
   }
 }
 
@@ -82,12 +84,17 @@ export function useSaveServiceType() {
 
 export function useArchiveServiceType() {
   const invalidate = useInvalidate('service-types')
+  const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, restore }: { id: string; restore?: boolean }) =>
       restore
         ? unwrap(api.POST('/api/v1/service-types/{id}/restore', { params: { path: { id } } }))
         : unwrap(api.POST('/api/v1/service-types/{id}/archive', { params: { path: { id } } })),
-    onSuccess: invalidate,
+    // Тип головної задачі архівується / відновлюється разом з типом послуги
+    onSuccess: () => {
+      void invalidate()
+      void client.invalidateQueries({ queryKey: ['task-types'] })
+    },
   })
 }
 

@@ -53,6 +53,8 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
   const archive = useArchiveTaskType()
   const [form] = Form.useForm<FormValues>()
   const [editing, setEditing] = useState<{ type?: TaskType } | null>(null)
+  /** Типово — активні типи; перемикач «Архів» показує лише архівні */
+  const [showArchived, setShowArchived] = useState(false)
   const subjectKind = Form.useWatch('subjectKind', form)
   const rules = Form.useWatch('rules', form) as TaskRule[] | undefined
   const syncService = Form.useWatch('syncService', form) as boolean | undefined
@@ -180,21 +182,36 @@ export function TaskTypesDrawer({ open, onClose }: { open: boolean; onClose: () 
     >
       {!editing ? (
         <>
-          <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+          <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
+            <Flex gap={6} align="center">
+              <Switch size="small" checked={showArchived} onChange={setShowArchived} data-testid="task-types-archived" />
+              <Typography.Text>{t('taskTypes.showArchived')}</Typography.Text>
+            </Flex>
             <Button icon={<PlusOutlined />} onClick={() => startEdit()}>
               {t('taskTypes.new')}
             </Button>
           </Flex>
           <List<TaskType>
             loading={types.isPending}
-            dataSource={types.data ?? []}
+            dataSource={(types.data ?? []).filter((type) => type.archived === showArchived)}
+            locale={{ emptyText: t(showArchived ? 'taskTypes.noArchived' : 'taskTypes.empty') }}
             renderItem={(type) => (
               <List.Item
                 actions={[
                   <Button key="edit" type="link" size="small" onClick={() => startEdit(type)}>
                     {t('common.edit')}
                   </Button>,
-                  <Button key="archive" type="link" size="small" onClick={() => archive.mutate({ id: type.id, restore: type.archived })}>
+                  <Button
+                    key="archive"
+                    type="link"
+                    size="small"
+                    onClick={() =>
+                      archive.mutate(
+                        { id: type.id, restore: type.archived },
+                        { onError: (error) => message.error(errorMessage(error, t)) },
+                      )
+                    }
+                  >
                     {type.archived ? t('customers.restore') : t('assets.archive')}
                   </Button>,
                 ]}

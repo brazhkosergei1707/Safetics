@@ -908,17 +908,8 @@ public class TaskWorkflow {
                 history(mainId, "update", changes);
                 id = mainId;
             } else {
-                TaskTypeView type = types.get(main.typeId());
-                String assetCode = db.sql("select code from asset where id = ?").param(assetId).query(String.class).single();
-                String title = main.title() + ": " + assetCode;
-                TaskStatusDefinition initial = type.statuses().getFirst();
-                id = insertTask(project.id(), type, initial, title.length() > 300 ? title.substring(0, 300) : title,
-                        blankToNull(note), main.assigneeId(), currentUserId(), serviceId, assetId, null, start, end,
-                        new LinkedHashMap<>(), null, new Approval(main.requiresApproval(), main.approverId()));
-                db.sql("insert into task_link (company_id, from_task, to_task, kind, created_by) values (?, ?, ?, 'relates', ?)")
-                        .params(TenantContext.requireCompanyId(), id, mainId, currentUserId()).update();
-                history(id, "create", Map.of("type", type.code(), "title", title, "status", initial.code(), "byPlan", true));
-                audit.record("task", id, "create", Map.of("projectId", project.id(), "serviceId", serviceId));
+                // Одна головна задача на послугу: друга смуга не створюється — наявну переносять
+                throw ApiException.validation("serviceId", CLOSED.contains(main.statusCategory()) ? "service_closed" : "already_planned");
             }
             syncServicePlanDates(serviceId);
             return id;

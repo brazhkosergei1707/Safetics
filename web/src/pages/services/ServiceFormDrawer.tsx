@@ -51,10 +51,22 @@ interface Props {
   onClose: () => void
   /** Відкрити задачу з блоку «Задачі» (без нього блок не показується — напр. картка послуги поверх задачі) */
   onOpenTask?: (id: string) => void
+  /** Нова послуга з календаря: робоча одиниця й дати смуги */
+  defaults?: { assetId?: string; plannedStart?: string; plannedEnd?: string }
 }
 
 /** Форма послуги: поля будуються з типу послуги, як у обладнання. */
-export function ServiceFormDrawer({ open, project, type, service, editable, canAssign, onClose, onOpenTask }: Props) {
+export function ServiceFormDrawer({
+  open,
+  project,
+  type,
+  service,
+  editable,
+  canAssign,
+  onClose,
+  onOpenTask,
+  defaults,
+}: Props) {
   const { t, i18n } = useTranslation()
   const { message } = App.useApp()
   const { data: session } = useSession()
@@ -113,9 +125,14 @@ export function ServiceFormDrawer({ open, project, type, service, editable, canA
             contractQuantity: service.contractQuantity ?? undefined,
             attributes: service.attributes,
           }
-        : { attributes: {} },
+        : {
+            attributes: {},
+            assetId: defaults?.assetId,
+            plannedStart: defaults?.plannedStart ? dayjs(defaults.plannedStart) : undefined,
+            plannedEnd: defaults?.plannedEnd ? dayjs(defaults.plannedEnd) : undefined,
+          },
     )
-  }, [open, service, form, ownCustomer])
+  }, [open, service, form, ownCustomer, defaults])
 
   if (!type) return null
 

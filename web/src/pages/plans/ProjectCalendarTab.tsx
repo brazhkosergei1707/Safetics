@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next'
 import { type PlanFact, type PlanItem, useProjectPlan } from '../../api/plans'
 import type { Project } from '../../api/projects'
 import { PeopleCalendar } from './PeopleCalendar'
-import { type PlanTarget, PlanModal } from './PlanModal'
+import { ServiceFormDrawer } from '../services/ServiceFormDrawer'
+import { type NewServiceTarget, type PlanTarget, PlanModal } from './PlanModal'
 
 const DATE = 'YYYY-MM-DD'
 type Mode = 'week' | 'month'
@@ -56,6 +57,7 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
   const to = mode === 'week' ? anchor.add(6, 'day') : anchor.endOf('month').startOf('day')
   const plan = useProjectPlan(project.id, from.format(DATE), to.format(DATE), view === 'units')
   const [target, setTarget] = useState<PlanTarget>()
+  const [newService, setNewService] = useState<NewServiceTarget>()
 
   const days: Dayjs[] = []
   for (let d = from; !d.isAfter(to, 'day'); d = d.add(1, 'day')) days.push(d)
@@ -345,7 +347,25 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
         </Flex>
       )}
 
-      <PlanModal project={project} rigs={rigs} target={target} onClose={() => setTarget(undefined)} />
+      <PlanModal
+        project={project}
+        rigs={rigs}
+        target={target}
+        onClose={() => setTarget(undefined)}
+        onNewService={(next) => {
+          setTarget(undefined)
+          setNewService(next)
+        }}
+      />
+      <ServiceFormDrawer
+        open={!!newService}
+        project={project}
+        type={newService?.type}
+        editable
+        canAssign
+        defaults={newService}
+        onClose={() => setNewService(undefined)}
+      />
     </>
   )
 }

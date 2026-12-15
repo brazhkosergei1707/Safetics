@@ -113,16 +113,20 @@ class EquipmentPlanTest extends AbstractIntegrationTest {
         assertThat(overlap.str("warnings[0].code")).isEqualTo("overlap");
         assertThat(overlap.str("warnings[0].serviceCode")).isEqualTo("PL-BH1");
 
-        // Друга смуга тієї ж послуги — нова задача; дати послуги — межі смуг, головна задача — своя
+        // Друга смуга тієї ж послуги — ні: одна головна задача на послугу, смугу переносять
         Response later = admin.post(plans(), plan(rig, bh1.str("id"), d.plusDays(5), d.plusDays(6)));
-        assertThat(later.str("item.id")).isNotEqualTo(bh1.str("mainTaskId"));
-        assertThat(later.str("item.taskTitle")).startsWith("PL-BH1 ").endsWith(": RIG-PL");
-        assertServiceDates(bh1, d, d.plusDays(6));
-        assertTaskDates(bh1.str("mainTaskId"), d, d.plusDays(2));
-        // Видалити смугу — задача лишається без обладнання
-        assertThat(admin.delete("/api/v1/plan/" + later.str("item.id")).status()).isEqualTo(204);
-        assertThat(admin.get("/api/v1/tasks/" + later.str("item.id")).str("assetId")).isNull();
+        assertThat(later.status()).isEqualTo(400);
+        assertThat(later.field("serviceId")).isEqualTo("already_planned");
         assertServiceDates(bh1, d, d.plusDays(2));
+        long mainTypeTasks = admin.get("/api/v1/services/" + bh1.str("id") + "/tasks").list().stream()
+                .filter(t -> bh1.str("mainTaskTypeId").equals(((Map<?, ?>) t).get("typeId"))).count();
+        assertThat(mainTypeTasks).isEqualTo(1);
+        // Видалити смугу — головна задача лишається без обладнання, послугу можна запланувати знову
+        Response bh1b = service("PL-BH1B");
+        Response bar = admin.post(plans(), plan(rig, bh1b.str("id"), d.plusDays(5), d.plusDays(6)));
+        assertThat(admin.delete("/api/v1/plan/" + bar.str("item.id")).status()).isEqualTo(204);
+        assertThat(admin.get("/api/v1/tasks/" + bh1b.str("mainTaskId")).str("assetId")).isNull();
+        assertThat(admin.post(plans(), plan(rig, bh1b.str("id"), d.plusDays(7), d.plusDays(7))).status()).isEqualTo(201);
 
         // Зміна смуги: версія — задачі
         Map<String, Object> moved = plan(rig, bh1.str("id"), d.plusDays(1), d.plusDays(2));
@@ -136,9 +140,9 @@ class EquipmentPlanTest extends AbstractIntegrationTest {
 
         Response view = admin.get(plans() + "?from=" + d + "&to=" + d.plusDays(10));
         assertThat(view.at("canEdit")).isEqualTo(true);
-        assertThat(codesOf(view, "items", "serviceCode")).containsExactly("PL-BH1", "PL-BH2");
+        assertThat(codesOf(view, "items", "serviceCode")).containsExactly("PL-BH1", "PL-BH2", "PL-BH1B");
         assertThat(codesOf(view, "rigs", "assetCode")).containsExactly("RIG-PL");
-        assertThat(codesOf(view, "unplanned", "code")).contains("PL-BH3").doesNotContain("PL-BH1", "PL-BH2");
+        assertThat(codesOf(view, "unplanned", "code")).contains("PL-BH3").doesNotContain("PL-BH1", "PL-BH2", "PL-BH1B");
         assertThat(bh3.status()).isEqualTo(201);
     }
 
