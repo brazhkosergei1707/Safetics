@@ -214,6 +214,35 @@ test('6.15 задачі: фільтр за типом, задачі свердл
   await page.context().close()
 })
 
+test('6.36 «Мої задачі»: фільтри за типом, проєктом і статусом', async ({ browser }) => {
+  const page = await as(browser, 'driller')
+  await page.goto('/my-tasks')
+  const rows = page.locator('.ant-table-row')
+  await expect(rows.first()).toBeVisible()
+
+  // Тип «Змінний рапорт» — лише рапорти
+  await choose(page, page.getByTestId('my-tasks-type'), 'Змінний рапорт')
+  await page.keyboard.press('Escape')
+  await expect(rows.first()).toBeVisible()
+  await expect(rows.filter({ hasNotText: 'Змінний рапорт' })).toHaveCount(0)
+
+  // Проєкт сценарію
+  await choose(page, page.getByTestId('my-tasks-project'), state().projectCode)
+  await page.keyboard.press('Escape')
+  await expect(rows.filter({ hasNotText: state().projectCode })).toHaveCount(0)
+
+  // Статус «Завершена» — підвантажує закриті; лише чек-листи зміни (подані) — без відкритих
+  // Фільтри скидаються з оновленням сторінки
+  await page.reload()
+  await choose(page, page.getByTestId('my-tasks-type'), 'Чек-лист зміни')
+  await page.keyboard.press('Escape')
+  await choose(page, page.getByTestId('my-tasks-status'), t('tasks.category.done'))
+  await page.keyboard.press('Escape')
+  await expect(rows.first()).toBeVisible()
+  await expect(rows.filter({ hasNotText: 'Чек-лист зміни' })).toHaveCount(0)
+  await page.context().close()
+})
+
 test('6.18 календар: факт з рапортів, план свердловини на бурову, дати послуги з плану', async ({ browser }) => {
   const s = state()
   const page = await as(browser, 'manager')

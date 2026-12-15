@@ -1043,6 +1043,8 @@ const uk: typeof en = {
       not_found: 'не знайдено',
     },
     createdService: 'створено послугу {{code}}',
+    allProjectsShort: 'Усі проєкти',
+    openStatuses: 'Відкриті (нова, в роботі, на перевірці)',
     linkNewTask: 'Нова задача',
     linkKind: 'Зв’язок',
     linkKinds: { blocked_by: 'Цю задачу блокує', blocks: 'Ця задача блокує', relates: 'Пов’язана з' },

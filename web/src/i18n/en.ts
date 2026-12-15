@@ -1040,6 +1040,8 @@ const en = {
       not_found: 'not found',
     },
     createdService: 'created service {{code}}',
+    allProjectsShort: 'All projects',
+    openStatuses: 'Open (new, in progress, in review)',
     linkNewTask: 'New task',
     linkKind: 'Link',
     linkKinds: { blocked_by: 'This task is blocked by', blocks: 'This task blocks', relates: 'Related to' },

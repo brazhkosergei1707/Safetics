@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Schemas, unwrap } from './client'
 
 export type TaskType = Schemas['TaskTypeView']
@@ -69,6 +69,8 @@ export function useMyTasks(includeClosed: boolean) {
   return useQuery({
     queryKey: ['tasks', 'my', includeClosed],
     queryFn: () => unwrap(api.GET('/api/v1/tasks/my', { params: { query: { includeClosed } } })),
+    // Фільтр «Завершена» / «Скасована» підвантажує й закриті — список не блимає
+    placeholderData: keepPreviousData,
   })
 }
 
