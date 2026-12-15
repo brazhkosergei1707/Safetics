@@ -170,6 +170,9 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
             const itemCount = rowIndex != null ? (itemCounts?.get(rowIndex) ?? 0) : 0
             const code = row?.activityCodeId ? codeById.get(row.activityCodeId) : undefined
             const extraFields = (code?.lineFields ?? []).filter((f) => !isDrilling || !INTERVAL_KEYS.has(f.key))
+            // Типорозмір і керн — лише якщо вони є в полях рядка коду (буріння на воду їх не має)
+            const hasCoreSize = (code?.lineFields ?? []).some((f) => f.key === 'coreSize')
+            const hasCoreLength = (code?.lineFields ?? []).some((f) => f.key === 'coreLength')
             const interval = row?.interval
             const meters =
               interval?.depthFrom != null && interval?.depthTo != null ? interval.depthTo - interval.depthFrom : undefined
@@ -225,12 +228,16 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
                     <Form.Item name={[field.name, 'interval', 'depthTo']} style={{ marginBottom: 8 }}>
                       <InputNumber min={0} step={0.1} placeholder={t('reports.depthTo')} suffix="m" decimalSeparator="," style={{ width: 120 }} />
                     </Form.Item>
-                    <Form.Item name={[field.name, 'interval', 'coreSize']} style={{ marginBottom: 8, width: 90 }}>
-                      <AutoComplete options={CORE_SIZES} placeholder={t('reports.coreSize')} />
-                    </Form.Item>
-                    <Form.Item name={[field.name, 'interval', 'coreLength']} style={{ marginBottom: 8 }}>
-                      <InputNumber min={0} step={0.1} placeholder={t('reports.coreLength')} suffix="m" decimalSeparator="," style={{ width: 130 }} />
-                    </Form.Item>
+                    {hasCoreSize && (
+                      <Form.Item name={[field.name, 'interval', 'coreSize']} style={{ marginBottom: 8, width: 90 }}>
+                        <AutoComplete options={CORE_SIZES} placeholder={t('reports.coreSize')} />
+                      </Form.Item>
+                    )}
+                    {hasCoreLength && (
+                      <Form.Item name={[field.name, 'interval', 'coreLength']} style={{ marginBottom: 8 }}>
+                        <InputNumber min={0} step={0.1} placeholder={t('reports.coreLength')} suffix="m" decimalSeparator="," style={{ width: 130 }} />
+                      </Form.Item>
+                    )}
                     {extraFields.map((f) => (
                       <LineField key={f.key} field={f} name={[field.name, 'interval', 'fields', f.key]} lang={lang} />
                     ))}

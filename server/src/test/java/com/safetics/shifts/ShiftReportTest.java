@@ -237,8 +237,20 @@ class ShiftReportTest extends AbstractIntegrationTest {
                 "attributes", Map.of("plannedDepth", 300))).str("mainTaskId");
 
         // Зміна 1: 0–30; зміна 2: 30–50; зміна 3 починає з 50 — без попередження про нестиковку
-        String first = shift(today().minusDays(29)).str("id");
+        Response firstShift = shift(today().minusDays(29));
+        String first = firstShift.str("id");
+        // Задачі зміни: план початку й завершення — день зміни
+        for (Object task : (List<?>) admin.get("/api/v1/shifts/" + first).at("tasks")) {
+            Response full = admin.get("/api/v1/tasks/" + ((Map<?, ?>) task).get("id"));
+            assertThat(full.str("plannedStart")).isEqualTo(today().minusDays(29).toString());
+            assertThat(full.str("plannedEnd")).isEqualTo(today().minusDays(29).toString());
+        }
+        assertThat(admin.get("/api/v1/tasks/" + hole2Task).str("statusCategory")).isEqualTo("new");
         admin.put(report(first), noMeters(List.of(time(0, DURATION, "DRL", hole2Task)), List.of(interval(0, 30, 29)), 0));
+        // Головна задача в журналі рапорту — «В роботі», послуга теж
+        assertThat(admin.get("/api/v1/tasks/" + hole2Task).str("statusCategory")).isEqualTo("active");
+        assertThat(hole2.str("id")).isNotNull();
+        assertThat(admin.get("/api/v1/services/" + hole2.str("id")).str("status")).isEqualTo("in_progress");
         String second = shift(today().minusDays(28)).str("id");
         assertThat(((List<?>) admin.get(report(second)).at("prefill")).stream().<Map<?, ?>>map(p -> (Map<?, ?>) p)
                 .filter(p -> hole2Task.equals(p.get("taskId"))).findFirst().orElseThrow().get("depthFrom").toString())

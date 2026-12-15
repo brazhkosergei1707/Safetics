@@ -763,7 +763,7 @@ public class TaskWorkflow {
     /**
      * Задачі нової зміни за налаштуваннями типу робочої одиниці: «Чек-лист зміни» (якщо в типу є пункти
      * чек-листа) і «Змінний рапорт» (якщо увімкнено); чек-лист блокує рапорт. Виконавець — відповідальний
-     * зміни, інакше супервайзер проєкту; план завершення — завтра. Від імені системи; типу задачі немає —
+     * зміни, інакше супервайзер проєкту; план початку й завершення — день зміни. Від імені системи; типу задачі немає —
      * задача не створюється.
      */
     @Transactional
@@ -771,7 +771,8 @@ public class TaskWorkflow {
                                  ShiftContext shift) {
         asSystem(() -> {
             UUID assignee = shift.leadUserId() != null ? shift.leadUserId() : roleHolder("supervisor", project);
-            LocalDate due = projects.today(project).plusDays(1);
+            LocalDate due = db.sql("select shift_date from work_shift where id = ?").param(shift.shiftId())
+                    .query(LocalDate.class).optional().orElseGet(() -> projects.today(project));
             UUID checklistId = checklist ? shiftTask(project, "shift_checklist", assetId, assetCode, assignee, due, shift) : null;
             UUID reportId = report ? shiftTask(project, "shift_report", assetId, assetCode, assignee, due, shift) : null;
             if (checklistId != null && reportId != null) {
@@ -794,7 +795,7 @@ public class TaskWorkflow {
             title = title.substring(0, 300);
         }
         UUID id = insertTask(project.id(), type, type.statuses().getFirst(), title, null, assignee, currentUserId(),
-                null, assetId, null, null, due, new LinkedHashMap<>(), shift.shiftId(), null);
+                null, assetId, null, due, due, new LinkedHashMap<>(), shift.shiftId(), null);
         history(id, "auto_create", Map.of("type", type.code(), "title", title, "byShift", shift.label()));
         runRules(get(id), type, project, "created", null, 1, shift);
         return id;
@@ -894,6 +895,22 @@ public class TaskWorkflow {
             }
             return null;
         });
+    }
+
+    /**
+     * Задачі послуг із журналу часу рапорту: категорія «Нова» → перший статус «В роботі» (головна задача —
+     * і послуга в роботу). Заблоковані й інші категорії — без змін. Від імені системи.
+     */
+    @Transactional
+    public void startServiceTasks(java.util.Collection<UUID> taskIds) {
+        List<UUID> fresh = asSystem(() -> taskIds.stream().filter(Objects::nonNull).distinct()
+                .filter(id -> Boolean.TRUE.equals(db.sql(
+                                "select exists (select 1 from task where id = ? and service_id is not null and status_category = 'new')")
+                        .param(id).query(Boolean.class).single()))
+                .toList());
+        for (UUID id : fresh) {
+            moveToStatus(id, null, "active", false);
+        }
     }
 
     /** Змінився бурильник зміни: відкриті задачі зміни, що були на попередньому (або без виконавця), — на нового. */

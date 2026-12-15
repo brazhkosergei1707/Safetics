@@ -415,8 +415,14 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
           {(data.totals.meters > 0 || drillingCodes.size > 0) && (
             <Flex gap={32} style={{ marginTop: 12 }}>
               <Statistic title={t('reports.meters')} value={data.totals.meters} suffix="m" />
-              <Statistic title={t('reports.core')} value={data.totals.coreLength} suffix="m" />
-              <Statistic title={t('reports.recovery')} value={data.totals.recovery ?? '—'} suffix={data.totals.recovery != null ? '%' : undefined} />
+              {/* Керн — лише коли хоч один код буріння має поле «Керн» (буріння на воду — без керну) */}
+              {(Number(data.totals.coreLength) > 0 ||
+                (codes.data ?? []).some((c) => drillingCodes.has(c.id) && c.lineFields.some((f) => f.key === 'coreLength'))) && (
+                <>
+                  <Statistic title={t('reports.core')} value={data.totals.coreLength} suffix="m" />
+                  <Statistic title={t('reports.recovery')} value={data.totals.recovery ?? '—'} suffix={data.totals.recovery != null ? '%' : undefined} />
+                </>
+              )}
             </Flex>
           )}
           <VolumeTotals volumes={data.totals.volumes} />

@@ -1382,9 +1382,11 @@ public class ShiftReportService {
 
     /** Задача рапорту ↔ задачі з журналу часу (свердловини, бурова на проєкті). */
     private void syncTaskLinks(UUID shiftId, UUID reportId) {
-        reportTaskId(shiftId).ifPresent(task -> tasks.syncReportLinks(task, db.sql(
-                        "select distinct task_id from shift_report_time where report_id = ? and task_id is not null")
-                .param(reportId).query(UUID.class).list()));
+        List<UUID> taskIds = db.sql("select distinct task_id from shift_report_time where report_id = ? and task_id is not null")
+                .param(reportId).query(UUID.class).list();
+        reportTaskId(shiftId).ifPresent(task -> tasks.syncReportLinks(task, taskIds));
+        // Робота по задачі послуги почалась — «Нова» → «В роботі» (головна задача веде й послугу)
+        tasks.startServiceTasks(taskIds);
     }
 
     private Optional<UUID> reportTaskId(UUID shiftId) {
