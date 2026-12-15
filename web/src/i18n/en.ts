@@ -908,6 +908,8 @@ const en = {
     itemStatusHint: 'Empty — created items are counted; otherwise — items moved to this status',
   },
   volume: {
+    noServiceTasks: 'The project has no service tasks',
+    noFittingServices: 'No services with a unit of the same dimension as the code ({{unit}}). Service type units in the project: {{units}}. Change the code unit or the service type unit',
     units: { m: 'm', m2: 'm²', ha: 'ha', l: 'l', m3: 'm³', gal: 'gal', pcs: 'pcs', order: 'order', h: 'h' },
     quantity: 'Quantity',
     volumes: 'Work volumes',

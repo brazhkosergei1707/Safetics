@@ -22,9 +22,12 @@ export function sameDimension(a?: string | null, b?: string | null) {
   return !!da && da === (b ? DIMENSION[b] : undefined)
 }
 
-/** Задача підходить коду з обсягом: послуга без одиниці або тієї ж розмірності. */
+/**
+ * Задача підходить коду з обсягом: послуга без одиниці, з одиницею без розмірності («замовлення», «год»)
+ * або тієї ж розмірності.
+ */
 export function fitsUnit(serviceUnit: string | null | undefined, codeUnit: string | null | undefined) {
-  return !serviceUnit || sameDimension(serviceUnit, codeUnit)
+  return !serviceUnit || !DIMENSION[serviceUnit] || sameDimension(serviceUnit, codeUnit)
 }
 
 export function unitLabel(t: TFunction, unit?: string | null) {

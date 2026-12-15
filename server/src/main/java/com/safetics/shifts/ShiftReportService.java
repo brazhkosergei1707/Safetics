@@ -731,8 +731,10 @@ public class ShiftReportService {
                 } else if (task.isPresent() && task.get().serviceId() == null) {
                     errors.put(prefix + "taskId", "no_service");
                 } else if (task.isPresent() && task.get().unit() != null && !itemsVolume
+                        && Units.dimension(task.get().unit()).isPresent()
                         && !Units.sameDimension(task.get().unit(), code.get().unit())) {
-                    // Елементи (шт) рахуються на будь-якій послузі — зразки на свердловині
+                    // Елементи (шт) рахуються на будь-якій послузі — зразки на свердловині. Одиниця послуги
+                    // без розмірності («замовлення», «год») — як без одиниці: обсяг лише в рапорті, не в прогресі
                     errors.put(prefix + "taskId", "dimension_mismatch");
                 }
             }

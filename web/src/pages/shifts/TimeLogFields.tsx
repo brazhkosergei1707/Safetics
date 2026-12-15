@@ -106,6 +106,16 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
   const serviceTaskOptions = (codeId: string | undefined) =>
     tasksFor(codeId).map((o) => ({ value: o.id, label: client ? (o.serviceCode ?? o.title) : `#${o.number} ${o.title}` }))
   const required = [{ required: true, message: t('validation.required') }]
+  /** Чому список послуг порожній: немає задач послуг або жодна не підходить одиницею коду. */
+  const noServiceText = (codeId: string | undefined) => {
+    if (holeTasks.length === 0) return t('volume.noServiceTasks')
+    const unit = codeId ? codeById.get(codeId)?.unit : undefined
+    const units = [...new Set(holeTasks.map((o) => o.serviceUnit).filter((u): u is string => !!u))]
+    return t('volume.noFittingServices', {
+      unit: unitLabel(t, unit),
+      units: units.map((u) => unitLabel(t, u)).join(', '),
+    })
+  }
 
   const current = (): TimeRow[] => (form.getFieldValue('times') as TimeRow[] | undefined) ?? []
 
@@ -208,6 +218,13 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
                         showSearch={{ optionFilterProp: 'label' }}
                         placeholder={isDrilling ? t('reports.hole') : isQuantity || isItems ? t('volume.service') : t('reports.task')}
                         options={isDrilling || isQuantity || isItems ? serviceTaskOptions(row?.activityCodeId) : allTaskOptions}
+                        notFoundContent={
+                          isDrilling || isQuantity || isItems ? (
+                            <Typography.Text type="secondary" style={{ whiteSpace: 'normal' }}>
+                              {noServiceText(row?.activityCodeId)}
+                            </Typography.Text>
+                          ) : undefined
+                        }
                         onChange={(value: string | undefined) => isDrilling && fillDepth(field.name, value)}
                       />
                     </Form.Item>

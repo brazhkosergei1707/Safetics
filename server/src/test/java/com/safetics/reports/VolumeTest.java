@@ -202,6 +202,13 @@ class VolumeTest extends AbstractIntegrationTest {
                 .field("times[0].taskId")).isEqualTo("required");
         assertThat(save(shift, List.of(volumeTime(0, DURATION, "CLR", holeTask, 10, "manual")), 0)
                 .field("times[0].taskId")).isEqualTo("dimension_mismatch");
+        // Тип послуги з одиницею без розмірності («замовлення») — як без одиниці: код з кількістю можна
+        String orderType = admin.post("/api/v1/service-types", Map.of("code", "pump_order", "name", Map.of("uk", "Монтаж насоса"),
+                "fields", List.of(), "unit", "order")).str("id");
+        String orderTask = admin.post("/api/v1/projects/" + project + "/services",
+                Map.of("typeId", orderType, "code", "VL-PUMP", "attributes", Map.of())).str("mainTaskId");
+        assertThat(save(shift("2025-09-02"), List.of(volumeTime(0, DURATION, "CLR", orderTask, 10, "manual")), 0).status())
+                .isEqualTo(200);
         assertThat(save(shift, List.of(volumeTime(0, DURATION, "CLR", clearingTask, 10, null)), 0)
                 .field("times[0].volume.fields.method")).isEqualTo("required");
         assertThat(save(shift, List.of(volumeTime(0, DURATION, "CLR", clearingTask, 10, "by_hand")), 0)
