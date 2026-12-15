@@ -307,8 +307,13 @@ test('6.26 календар персоналу: люди проєкту, бри�
   // Після збереження шухляда показує створену задачу — закрити й знайти смугу
   await drawer.getByRole('button', { name: t('common.save') }).click()
   await expectMessage(page, t('common.saved'))
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.ant-drawer-open')).toHaveCount(0)
+  // Закрити хрестиком і дочекатися, поки шухляд не лишиться (Escape може піти в поле з фокусом)
+  const open = page.getByRole('dialog').filter({ visible: true })
+  await expect(open.last()).toContainText(/#\d+/)
+  await expect(async () => {
+    if ((await open.count()) > 0) await open.last().locator('.ant-drawer-close').dispatchEvent('click')
+    await expect(open).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
   const bar = grid.getByText(title)
   await expect(bar).toBeVisible()
 
