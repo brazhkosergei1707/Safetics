@@ -25,7 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.safetics.core.audit.AuditService;
 import com.safetics.core.tenancy.TenantContext;
 import com.safetics.core.web.ApiException;
+import com.safetics.plans.PlanDtos.PeoplePlanView;
+import com.safetics.plans.PlanDtos.PlanCrewFact;
 import com.safetics.plans.PlanDtos.PlanFact;
+import com.safetics.plans.PlanDtos.PlanPerson;
+import com.safetics.plans.PlanDtos.PlanPersonTask;
 import com.safetics.plans.PlanDtos.PlanItemRequest;
 import com.safetics.plans.PlanDtos.PlanItemView;
 import com.safetics.plans.PlanDtos.PlanPeriod;
@@ -72,7 +76,7 @@ public class EquipmentPlanService {
             from task t
                      join asset a on a.id = t.asset_id
                      join service sv on sv.id = t.service_id
-            where t.asset_id is not null and t.status_category <> 'cancelled'
+            where t.asset_id is not null
             """;
 
     private final JdbcClient db;
@@ -80,9 +84,11 @@ public class EquipmentPlanService {
     private final ProjectRoles roles;
     private final TaskWorkflow tasks;
     private final AuditService audit;
+    private final tools.jackson.databind.json.JsonMapper json;
 
     public EquipmentPlanService(JdbcClient db, ProjectService projects, ProjectRoles roles, TaskWorkflow tasks,
-                                AuditService audit) {
+                                AuditService audit, tools.jackson.databind.json.JsonMapper json) {
+        this.json = json;
         this.db = db;
         this.projects = projects;
         this.roles = roles;
@@ -113,6 +119,107 @@ public class EquipmentPlanService {
             return new PlanView(from, to, rigs(projectId, from, to, items), items, facts(projectId, from, to),
                     unplanned(projectId), canEdit);
         });
+    }
+
+    /**
+     * Календар персоналу: люди, призначені на проєкт у періоді, їхні задачі (виконавець — вхід людини,
+     * планові дати перетинають період; задачі змін позначені) і участь у бригадах змін. Від імені системи:
+     * бурильник бачить усю бригаду проєкту, а не лише себе.
+     */
+    @Transactional
+    public PeoplePlanView people(UUID projectId, LocalDate from, LocalDate to) {
+        ProjectView project = projects.get(projectId);
+        requireView();
+        if (to.isBefore(from)) {
+            throw ApiException.validation("to", "before_start");
+        }
+        if (ChronoUnit.DAYS.between(from, to) >= MAX_DAYS) {
+            throw ApiException.validation("to", "too_long");
+        }
+        boolean canCreate = "active".equals(project.status())
+                && (authorities().contains("project.manage") || roles.isSupervisor(project));
+        LocalDate today = projects.today(project);
+        return asSystem(() -> {
+            Map<UUID, Object[]> people = new LinkedHashMap<>();
+            Map<UUID, List<PlanPeriod>> periods = new LinkedHashMap<>();
+            db.sql("""
+                            select p.id, p.full_name, p.user_id, pos.id as position_id, pos.name as position_name,
+                                   pa.start_date, pa.end_date
+                            from personnel_assignment pa
+                                     join personnel p on p.id = pa.personnel_id
+                                     join position pos on pos.id = pa.position_id
+                            where pa.project_id = ? and pa.start_date <= ? and (pa.end_date is null or pa.end_date >= ?)
+                            order by p.full_name, pa.start_date
+                            """)
+                    .params(projectId, to, from)
+                    .query((rs, n) -> {
+                        UUID id = rs.getObject("id", UUID.class);
+                        // Посада — з останнього призначення в періоді
+                        people.put(id, new Object[] {rs.getString("full_name"), rs.getObject("user_id", UUID.class),
+                                rs.getObject("position_id", UUID.class), rs.getString("position_name")});
+                        periods.computeIfAbsent(id, k -> new ArrayList<>()).add(new PlanPeriod(
+                                rs.getObject("start_date", LocalDate.class), rs.getObject("end_date", LocalDate.class)));
+                        return null;
+                    })
+                    .list();
+            List<PlanPerson> rows = new ArrayList<>();
+            Map<UUID, UUID> personByUser = new LinkedHashMap<>();
+            people.forEach((id, v) -> {
+                rows.add(new PlanPerson(id, (String) v[0], (UUID) v[1], (UUID) v[2], labels((String) v[3]), periods.get(id)));
+                if (v[1] != null) {
+                    personByUser.put((UUID) v[1], id);
+                }
+            });
+            List<PlanPersonTask> tasks = personByUser.isEmpty() ? List.of() : db.sql("""
+                            select t.id, t.number, t.title, tt.code as type_code, t.status, t.status_category, t.assignee_id,
+                                   t.planned_start, coalesce(t.planned_end, t.planned_start) as end_date,
+                                   t.work_shift_id is not null as shift_task
+                            from task t join task_type tt on tt.id = t.task_type_id
+                            where t.project_id = ? and t.assignee_id is not null and t.planned_start is not null
+                              and t.planned_start <= ? and coalesce(t.planned_end, t.planned_start) >= ?
+                            order by t.planned_start, t.number
+                            """)
+                    .params(projectId, to, from)
+                    .query((rs, n) -> {
+                        UUID person = personByUser.get(rs.getObject("assignee_id", UUID.class));
+                        if (person == null) {
+                            return null;
+                        }
+                        LocalDate end = rs.getObject("end_date", LocalDate.class);
+                        String category = rs.getString("status_category");
+                        boolean open = Set.of("new", "active", "review").contains(category);
+                        return new PlanPersonTask(rs.getObject("id", UUID.class), rs.getLong("number"), rs.getString("title"),
+                                rs.getString("type_code"), rs.getString("status"), category, person,
+                                rs.getObject("planned_start", LocalDate.class), end, rs.getBoolean("shift_task"),
+                                open && end.isBefore(today));
+                    })
+                    .list().stream().filter(java.util.Objects::nonNull).toList();
+            List<PlanCrewFact> crew = db.sql("""
+                            select c.personnel_id, s.shift_date, s.id as shift_id, a.code as asset_code, s.shift_name,
+                                   c.minutes, c.is_lead
+                            from work_shift_crew c
+                                     join work_shift s on s.id = c.shift_id
+                                     join asset a on a.id = s.asset_id
+                            where s.project_id = ? and s.shift_date between ? and ?
+                            order by s.shift_date, s.starts_at
+                            """)
+                    .params(projectId, from, to)
+                    .query((rs, n) -> new PlanCrewFact(rs.getObject("personnel_id", UUID.class),
+                            rs.getObject("shift_date", LocalDate.class), rs.getObject("shift_id", UUID.class),
+                            rs.getString("asset_code"), rs.getString("shift_name"), rs.getInt("minutes"), rs.getBoolean("is_lead")))
+                    .list();
+            return new PeoplePlanView(from, to, rows, tasks, crew, canCreate);
+        });
+    }
+
+    private Map<String, String> labels(String jsonText) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (jsonText == null) {
+            return result;
+        }
+        result.putAll(json.readValue(jsonText, new tools.jackson.core.type.TypeReference<Map<String, String>>() {
+        }));
+        return result;
     }
 
     private List<PlanRig> rigs(UUID projectId, LocalDate from, LocalDate to, List<PlanItemView> items) {

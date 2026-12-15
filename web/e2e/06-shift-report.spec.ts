@@ -254,6 +254,80 @@ test('6.18 календар: факт з рапортів, план свердл
   await page.context().close()
 })
 
+test('6.26 календар персоналу: люди проєкту, бригади змін, задачі змін за перемикачем, фільтри, задача з клітинки', async ({ browser }) => {
+  const s = state()
+  const page = await as(browser, 'manager')
+  await openProject(page, s.projectCode)
+  await tab(page, t('projects.tabs.calendar'))
+  const panel = page.getByRole('tabpanel').filter({ visible: true })
+  await panel.getByText(t('plan.viewPeople'), { exact: true }).click()
+  await panel.getByText(t('plan.month'), { exact: true }).click()
+  await panel.getByRole('button', { name: t('plan.today'), exact: true }).click()
+  await panel.getByRole('button', { name: t('plan.previous') }).click()
+  const grid = panel.getByTestId('people-grid')
+
+  // Рядки — люди проєкту з посадою; помбур без входу
+  await expect(grid.getByTestId(`person-${PEOPLE.driller.name}`)).toContainText('Бурильник')
+  await expect(grid.getByTestId(`person-${PEOPLE.helper.name}`)).toContainText(t('plan.noLogin'))
+  // Факт: бурильник у бригаді зміни дня 3
+  await expect(grid.getByTestId(`crew-${PEOPLE.driller.name}-${iso(day(3))}`)).toContainText(s.rig)
+
+  // Задачі змін — лише за перемикачем
+  await expect(grid.getByText(/Чек-лист зміни/)).toHaveCount(0)
+  await panel.getByTestId('people-shift-tasks').click()
+  await expect(grid.getByText(/Чек-лист зміни/).first()).toBeVisible()
+  await panel.getByTestId('people-shift-tasks').click()
+  await expect(grid.getByText(/Чек-лист зміни/)).toHaveCount(0)
+
+  // Фільтр за іменем (ім'я, а не прізвище: «Помбуренко» містить «буренко»)
+  const search = panel.getByPlaceholder(t('plan.searchName'))
+  await search.fill(PEOPLE.driller.name.split(' ')[0])
+  await expect(grid.getByTestId(`person-${PEOPLE.helper.name}`)).toHaveCount(0)
+  await expect(grid.getByTestId(`person-${PEOPLE.driller.name}`)).toBeVisible()
+  await search.fill('')
+
+  // Фільтр за посадою
+  await choose(page, panel.getByTestId('people-positions'), 'Супервайзер')
+  await page.keyboard.press('Escape')
+  await expect(grid.getByTestId(`person-${PEOPLE.driller.name}`)).toHaveCount(0)
+  await expect(grid.getByTestId(`person-${PEOPLE.supervisor.name}`)).toBeVisible()
+
+  // Клік на порожній день → тип задачі → нова задача на супервайзера з цією датою
+  const date = day(26)
+  const cell = grid.getByTestId(`pcell-${PEOPLE.supervisor.name}-${iso(date)}`)
+  const box = await cell.boundingBox()
+  await cell.click({ position: { x: 6, y: box!.height - 6 } })
+  await dialog(page).getByTestId('ptype-general').click()
+  const drawer = dialog(page)
+  await expect(drawer).toContainText(PEOPLE.supervisor.name)
+  const title = `Інструктаж ${s.run}`
+  await drawer.getByLabel(label(t('tasks.title'))).fill(title)
+  // Після збереження шухляда показує створену задачу — закрити й знайти смугу
+  await drawer.getByRole('button', { name: t('common.save') }).click()
+  await expectMessage(page, t('common.saved'))
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.ant-drawer-open')).toHaveCount(0)
+  const bar = grid.getByText(title)
+  await expect(bar).toBeVisible()
+
+  // Смуга → картка задачі; задача не потрібна далі — скасувати (закриття проєкту в розділі 10)
+  await bar.click()
+  await expect(dialog(page).getByLabel(label(t('tasks.title')))).toHaveValue(title)
+  const tasks = (await (await page.request.get(`/api/v1/projects/${/\/projects\/([0-9a-f-]{36})/.exec(page.url())![1]}/tasks`)).json()) as {
+    id: string
+    title: string
+    plannedStart?: string
+    version: number
+  }[]
+  const created = tasks.find((x) => x.title === title)!
+  expect(created.plannedStart).toBe(iso(date))
+  const cancel = await page.request.post(`/api/v1/tasks/${created.id}/status`, {
+    data: { status: 'cancelled', comment: 'e2e 6.26', version: created.version },
+  })
+  expect(cancel.ok(), await cancel.text()).toBeTruthy()
+  await page.context().close()
+})
+
 test('6.24 код виду «кількість, м²»: довідник, рядок рапорту, обсяг послуги в гектарах', async ({ browser }) => {
   const s = state()
   // Довідник: новий код з видом обсягу «Кількість» в м²

@@ -5,14 +5,25 @@ import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type PlanFact, type PlanItem, useProjectPlan } from '../../api/plans'
 import type { Project } from '../../api/projects'
+import { PeopleCalendar } from './PeopleCalendar'
 import { type PlanTarget, PlanModal } from './PlanModal'
 
 const DATE = 'YYYY-MM-DD'
 type Mode = 'week' | 'month'
+type View = 'units' | 'people'
 
 const STATUS_COLORS: Record<string, { background: string; border: string }> = {
   planned: { background: '#e6f4ff', border: '#1677ff' },
   in_progress: { background: '#f6ffed', border: '#52c41a' },
+  completed: { background: '#f0f5ff', border: '#2f54eb' },
+  cancelled: { background: '#f5f5f5', border: '#bfbfbf' },
+}
+
+/** Статус смуги: скасована (задача чи послуга), завершена (задача чи послуга), далі — статус послуги. */
+function barStatus(item: PlanItem): string {
+  if (item.taskStatusCategory === 'cancelled' || item.serviceStatus === 'cancelled') return 'cancelled'
+  if (item.taskStatusCategory === 'done' || item.serviceStatus === 'completed') return 'completed'
+  return item.serviceStatus === 'in_progress' ? 'in_progress' : 'planned'
 }
 
 /** Понеділок тижня дати. */
@@ -38,11 +49,12 @@ function lanes(items: PlanItem[]): PlanItem[][] {
  */
 export function ProjectCalendarTab({ project }: { project: Project }) {
   const { t } = useTranslation()
+  const [view, setView] = useState<View>('units')
   const [mode, setMode] = useState<Mode>('week')
   const [anchor, setAnchor] = useState<Dayjs>(() => monday(dayjs()))
   const from = mode === 'week' ? anchor : anchor.startOf('month')
   const to = mode === 'week' ? anchor.add(6, 'day') : anchor.endOf('month').startOf('day')
-  const plan = useProjectPlan(project.id, from.format(DATE), to.format(DATE))
+  const plan = useProjectPlan(project.id, from.format(DATE), to.format(DATE), view === 'units')
   const [target, setTarget] = useState<PlanTarget>()
 
   const days: Dayjs[] = []
@@ -150,7 +162,10 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
     })
     rigLanes.forEach((lane, laneIndex) =>
       lane.forEach((item) => {
-        const colors = STATUS_COLORS[item.serviceStatus] ?? STATUS_COLORS.planned
+        const status = barStatus(item)
+        const colors = STATUS_COLORS[status]
+        // Завершені й скасовані — лише для перегляду
+        const editable = canEdit && project.status === 'active' && status !== 'completed' && status !== 'cancelled'
         cells.push(
           <Tooltip
             key={`item-${item.id}`}
@@ -171,7 +186,8 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
           >
             <div
               data-testid={`plan-${rig.assetCode}-${item.serviceCode}`}
-              onClick={canEdit && project.status === 'active' ? () => setTarget({ item }) : undefined}
+              data-status={status}
+              onClick={editable ? () => setTarget({ item }) : undefined}
               style={{
                 gridColumn: `${column(item.startDate)} / ${column(item.endDate) + 1}`,
                 gridRow: start + laneIndex,
@@ -182,11 +198,13 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
                 border: `1px solid ${colors.border}`,
                 borderLeft: `4px solid ${colors.border}`,
                 background: colors.background,
+                color: status === 'cancelled' ? '#8c8c8c' : undefined,
+                textDecoration: status === 'cancelled' ? 'line-through' : undefined,
                 fontSize: 12,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
-                cursor: canEdit ? 'pointer' : 'default',
+                cursor: editable ? 'pointer' : 'default',
               }}
             >
               {item.serviceCode}
@@ -200,7 +218,17 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
 
   return (
     <>
-      <Typography.Paragraph type="secondary">{t('plan.hint')}</Typography.Paragraph>
+      <Segmented<View>
+        value={view}
+        onChange={setView}
+        style={{ marginBottom: 12 }}
+        data-testid="calendar-view"
+        options={[
+          { value: 'units', label: t('plan.viewUnits') },
+          { value: 'people', label: t('plan.viewPeople') },
+        ]}
+      />
+      <Typography.Paragraph type="secondary">{t(view === 'units' ? 'plan.hint' : 'plan.peopleHint')}</Typography.Paragraph>
       <Flex justify="space-between" align="center" wrap gap={8} style={{ marginBottom: 12 }}>
         <Flex gap={8} align="center" wrap>
           <Segmented<Mode>
@@ -219,95 +247,103 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
           <Typography.Text strong data-testid="plan-range">
             {from.format('DD.MM.YYYY')} – {to.format('DD.MM.YYYY')}
           </Typography.Text>
-          {plan.isFetching && <Spin size="small" />}
+          {view === 'units' && plan.isFetching && <Spin size="small" />}
         </Flex>
-        <Flex gap={8} align="center" wrap>
-          <Tag color="blue">{t('plan.legendPlanned')}</Tag>
-          <Tag color="green">{t('plan.legendInProgress')}</Tag>
-          <Typography.Text type="secondary">✓ {t('plan.legendFact')}</Typography.Text>
-          {canEdit && project.status === 'active' && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setTarget({})}>
-              {t('plan.add')}
-            </Button>
-          )}
-        </Flex>
+        {view === 'units' && (
+          <Flex gap={8} align="center" wrap>
+            <Tag color="blue">{t('plan.legendPlanned')}</Tag>
+            <Tag color="green">{t('plan.legendInProgress')}</Tag>
+            <Tag color="geekblue">{t('plan.legendCompleted')}</Tag>
+            <Tag>{t('plan.legendCancelled')}</Tag>
+            <Typography.Text type="secondary">✓ {t('plan.legendFact')}</Typography.Text>
+            {canEdit && project.status === 'active' && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setTarget({})}>
+                {t('plan.add')}
+              </Button>
+            )}
+          </Flex>
+        )}
       </Flex>
 
-      <Flex gap={16} align="flex-start" wrap>
-        <div style={{ flex: '1 1 640px', minWidth: 0, overflowX: 'auto' }}>
-          {plan.isPending ? (
-            <Spin />
-          ) : rigs.length === 0 ? (
-            <Empty description={t('plan.noRigs')} />
-          ) : (
-            <div
-              data-testid="plan-grid"
-              style={{
-                display: 'grid',
-                gridTemplateColumns: `140px repeat(${days.length}, ${dayWidth})`,
-                gridAutoRows: 'minmax(30px, auto)',
-                border: '1px solid #f0f0f0',
-                minWidth: 140 + days.length * (mode === 'week' ? 96 : 44),
-              }}
-            >
-              <div style={{ gridColumn: 1, gridRow: 1, ...cellBorder, background: '#fafafa' }} />
-              {days.map((d, i) => {
-                const weekend = d.day() === 0 || d.day() === 6
-                return (
-                  <div
-                    key={dayKeys[i]}
-                    style={{
-                      gridColumn: i + 2,
-                      gridRow: 1,
-                      ...cellBorder,
-                      textAlign: 'center',
-                      padding: '4px 0',
-                      fontSize: 12,
-                      background: dayKeys[i] === today ? '#fffbe6' : '#fafafa',
-                      color: weekend ? '#cf1322' : undefined,
-                    }}
-                  >
-                    {mode === 'week' && <div>{t(`plan.weekdays.${d.day()}`)}</div>}
-                    <strong>{mode === 'week' ? d.format('DD.MM') : d.format('D')}</strong>
-                  </div>
-                )
-              })}
-              {cells}
-            </div>
-          )}
-        </div>
-        <Card size="small" title={t('plan.unplanned')} style={{ flex: '0 1 280px' }}>
-          <List
-            size="small"
-            dataSource={unplanned}
-            locale={{ emptyText: t('plan.allPlanned') }}
-            renderItem={(s) => (
-              <List.Item
-                data-testid={`unplanned-${s.code}`}
-                actions={
-                  canEdit && project.status === 'active'
-                    ? [
-                        <Button key="plan" size="small" type="link" onClick={() => setTarget({ serviceId: s.id })}>
-                          {t('plan.schedule')}
-                        </Button>,
-                      ]
-                    : []
-                }
+      {view === 'people' ? (
+        <PeopleCalendar project={project} from={from} to={to} days={days} compact={mode === 'month'} />
+      ) : (
+        <Flex gap={16} align="flex-start" wrap>
+          <div style={{ flex: '1 1 640px', minWidth: 0, overflowX: 'auto' }}>
+            {plan.isPending ? (
+              <Spin />
+            ) : rigs.length === 0 ? (
+              <Empty description={t('plan.noRigs')} />
+            ) : (
+              <div
+                data-testid="plan-grid"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `140px repeat(${days.length}, ${dayWidth})`,
+                  gridAutoRows: 'minmax(30px, auto)',
+                  border: '1px solid #f0f0f0',
+                  minWidth: 140 + days.length * (mode === 'week' ? 96 : 44),
+                }}
               >
-                <List.Item.Meta
-                  title={s.code}
-                  description={
-                    <>
-                      {s.name && <div>{s.name}</div>}
-                      <Tag color={s.status === 'in_progress' ? 'green' : 'blue'}>{t(`services.status.${s.status}`)}</Tag>
-                    </>
-                  }
-                />
-              </List.Item>
+                <div style={{ gridColumn: 1, gridRow: 1, ...cellBorder, background: '#fafafa' }} />
+                {days.map((d, i) => {
+                  const weekend = d.day() === 0 || d.day() === 6
+                  return (
+                    <div
+                      key={dayKeys[i]}
+                      style={{
+                        gridColumn: i + 2,
+                        gridRow: 1,
+                        ...cellBorder,
+                        textAlign: 'center',
+                        padding: '4px 0',
+                        fontSize: 12,
+                        background: dayKeys[i] === today ? '#fffbe6' : '#fafafa',
+                        color: weekend ? '#cf1322' : undefined,
+                      }}
+                    >
+                      {mode === 'week' && <div>{t(`plan.weekdays.${d.day()}`)}</div>}
+                      <strong>{mode === 'week' ? d.format('DD.MM') : d.format('D')}</strong>
+                    </div>
+                  )
+                })}
+                {cells}
+              </div>
             )}
-          />
-        </Card>
-      </Flex>
+          </div>
+          <Card size="small" title={t('plan.unplanned')} style={{ flex: '0 1 280px' }}>
+            <List
+              size="small"
+              dataSource={unplanned}
+              locale={{ emptyText: t('plan.allPlanned') }}
+              renderItem={(s) => (
+                <List.Item
+                  data-testid={`unplanned-${s.code}`}
+                  actions={
+                    canEdit && project.status === 'active'
+                      ? [
+                          <Button key="plan" size="small" type="link" onClick={() => setTarget({ serviceId: s.id })}>
+                            {t('plan.schedule')}
+                          </Button>,
+                        ]
+                      : []
+                  }
+                >
+                  <List.Item.Meta
+                    title={s.code}
+                    description={
+                      <>
+                        {s.name && <div>{s.name}</div>}
+                        <Tag color={s.status === 'in_progress' ? 'green' : 'blue'}>{t(`services.status.${s.status}`)}</Tag>
+                      </>
+                    }
+                  />
+                </List.Item>
+              )}
+            />
+          </Card>
+        </Flex>
+      )}
 
       <PlanModal project={project} rigs={rigs} target={target} onClose={() => setTarget(undefined)} />
     </>

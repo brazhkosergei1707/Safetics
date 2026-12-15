@@ -6106,6 +6106,55 @@
         }
       }
     },
+    "/api/v1/projects/{projectId}/plan/people": {
+      "get": {
+        "tags": [
+          "plans"
+        ],
+        "operationId": "people",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeoplePlanView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{projectId}/months/{month}": {
       "get": {
         "tags": [
@@ -13463,6 +13512,182 @@
           "code",
           "id",
           "status"
+        ]
+      },
+      "PeoplePlanView": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanPerson"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanPersonTask"
+            }
+          },
+          "crew": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanCrewFact"
+            }
+          },
+          "canCreate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canCreate",
+          "crew",
+          "from",
+          "people",
+          "tasks",
+          "to"
+        ]
+      },
+      "PlanCrewFact": {
+        "type": "object",
+        "properties": {
+          "personnelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "shiftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "shiftName": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lead": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assetCode",
+          "date",
+          "lead",
+          "minutes",
+          "personnelId",
+          "shiftId",
+          "shiftName"
+        ]
+      },
+      "PlanPerson": {
+        "type": "object",
+        "properties": {
+          "personnelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "positionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "positionName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanPeriod"
+            }
+          }
+        },
+        "required": [
+          "assignments",
+          "fullName",
+          "personnelId",
+          "positionId",
+          "positionName"
+        ]
+      },
+      "PlanPersonTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "typeCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusCategory": {
+            "type": "string"
+          },
+          "personnelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "shiftTask": {
+            "type": "boolean"
+          },
+          "overdue": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "endDate",
+          "id",
+          "number",
+          "overdue",
+          "personnelId",
+          "shiftTask",
+          "startDate",
+          "status",
+          "statusCategory",
+          "title",
+          "typeCode"
         ]
       },
       "CustomerOption": {

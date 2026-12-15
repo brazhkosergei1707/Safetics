@@ -182,6 +182,54 @@ class EquipmentPlanTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void cancelledServiceStaysInCalendarAndPeopleCalendar() {
+        LocalDate d = today().plusDays(60);
+        Response bh = service("PL-BH9");
+        assertThat(admin.post(plans(), plan(rig, bh.str("id"), d, d.plusDays(1))).status()).isEqualTo(201);
+        admin.post("/api/v1/services/" + bh.str("id") + "/cancel", Map.of("reason", "Замовник відмовився"));
+        Response view = admin.get(plans() + "?from=" + d + "&to=" + d.plusDays(2));
+        Map<?, ?> item = ((List<?>) view.at("items")).stream().<Map<?, ?>>map(i -> (Map<?, ?>) i)
+                .filter(i -> "PL-BH9".equals(i.get("serviceCode"))).findFirst().orElseThrow();
+        assertThat(item.get("serviceStatus")).as("скасована послуга лишається в календарі").isEqualTo("cancelled");
+
+        // Календар персоналу: люди проєкту, задачі за виконавцем, бригади змін
+        String people = "/api/v1/projects/" + project + "/plan/people?from=" + d + "&to=" + d.plusDays(6);
+        Response before = admin.get(people);
+        Map<?, ?> sup = ((List<?>) before.at("people")).stream().<Map<?, ?>>map(p -> (Map<?, ?>) p)
+                .filter(p -> "Plan Supervisor".equals(p.get("fullName"))).findFirst().orElseThrow();
+        assertThat(((Map<?, ?>) sup.get("positionName")).values()).isNotEmpty();
+        assertThat(before.at("canCreate")).isEqualTo(true);
+        Map<String, Object> type = new HashMap<>();
+        type.put("code", "briefing");
+        type.put("name", Map.of("en", "Briefing"));
+        type.put("statuses", List.of(
+                Map.of("code", "new", "label", Map.of("en", "New"), "category", "new"),
+                Map.of("code", "done", "label", Map.of("en", "Done"), "category", "done")));
+        type.put("rules", List.of());
+        Response created = admin.post("/api/v1/task-types", type);
+        assertThat(created.status()).as(created.toString()).isEqualTo(201);
+        String general = created.str("id");
+        Map<String, Object> task = new HashMap<>();
+        task.put("typeId", general);
+        task.put("title", "Інструктаж бригади");
+        task.put("assigneeId", sup.get("userId"));
+        task.put("plannedStart", d.plusDays(1).toString());
+        task.put("plannedEnd", d.plusDays(3).toString());
+        task.put("attributes", Map.of());
+        String taskId = admin.post("/api/v1/projects/" + project + "/tasks", task).str("id");
+        Response after = driller.get(people);
+        assertThat(after.status()).as("бурильник бачить усю бригаду").isEqualTo(200);
+        assertThat(((List<?>) after.at("people")).size()).isGreaterThanOrEqualTo(2);
+        Map<?, ?> own = ((List<?>) after.at("tasks")).stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
+                .filter(t -> taskId.equals(t.get("id"))).findFirst().orElseThrow();
+        assertThat(own.get("personnelId")).isEqualTo(sup.get("personnelId"));
+        assertThat(own.get("shiftTask")).isEqualTo(false);
+        assertThat(own.get("overdue")).isEqualTo(false);
+        assertThat(after.at("canCreate")).isEqualTo(false);
+        assertThat(client.get(people).status()).as("портал календаря не бачить").isIn(403, 404);
+    }
+
+    @Test
     void validation() {
         String hole = service("PL-BH4").str("id");
         LocalDate d = today().plusDays(20);

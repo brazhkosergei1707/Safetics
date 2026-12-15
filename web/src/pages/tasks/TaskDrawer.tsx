@@ -82,6 +82,8 @@ interface Props {
   /** Для нової задачі */
   newType?: TaskType
   parentId?: string
+  /** Для нової задачі з календаря персоналу: виконавець і дата початку */
+  prefill?: { assigneeId?: string; plannedStart?: string }
   onClose: () => void
   /** Відкрити іншу задачу (підзадачу чи пов'язану) */
   onOpenTask: (id: string) => void
@@ -90,7 +92,18 @@ interface Props {
 }
 
 /** Картка задачі: поля, статус, підзадачі, «блокує», історія. Форма закриття — при переході в «завершена». */
-export function TaskDrawer({ open, project, types, taskId, newType, parentId, onClose, onOpenTask, onAddChild }: Props) {
+export function TaskDrawer({
+  open,
+  project,
+  types,
+  taskId,
+  newType,
+  parentId,
+  prefill,
+  onClose,
+  onOpenTask,
+  onAddChild,
+}: Props) {
   const { t, i18n } = useTranslation()
   const { message } = App.useApp()
   const lang = i18n.language
@@ -157,9 +170,14 @@ export function TaskDrawer({ open, project, types, taskId, newType, parentId, on
         approverId: current.approverId ?? undefined,
       })
     } else {
-      form.setFieldsValue({ attributes: {}, plannedStart: dayjs(), requiresApproval: !!newType?.requiresApproval })
+      form.setFieldsValue({
+        attributes: {},
+        plannedStart: prefill?.plannedStart ? dayjs(prefill.plannedStart) : dayjs(),
+        assigneeId: prefill?.assigneeId,
+        requiresApproval: !!newType?.requiresApproval,
+      })
     }
-  }, [open, current, form, newType])
+  }, [open, current, form, newType, prefill])
 
   if (!type) return null
 

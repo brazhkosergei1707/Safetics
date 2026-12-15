@@ -2068,6 +2068,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/plan/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/months/{month}": {
         parameters: {
             query?: never;
@@ -4421,6 +4437,60 @@ export interface components {
             plannedStart?: string;
             /** Format: date */
             plannedEnd?: string;
+        };
+        PeoplePlanView: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            people: components["schemas"]["PlanPerson"][];
+            tasks: components["schemas"]["PlanPersonTask"][];
+            crew: components["schemas"]["PlanCrewFact"][];
+            canCreate: boolean;
+        };
+        PlanCrewFact: {
+            /** Format: uuid */
+            personnelId: string;
+            /** Format: date */
+            date: string;
+            /** Format: uuid */
+            shiftId: string;
+            assetCode: string;
+            shiftName: string;
+            /** Format: int32 */
+            minutes: number;
+            lead: boolean;
+        };
+        PlanPerson: {
+            /** Format: uuid */
+            personnelId: string;
+            fullName: string;
+            /** Format: uuid */
+            userId?: string;
+            /** Format: uuid */
+            positionId: string;
+            positionName: {
+                [key: string]: string;
+            };
+            assignments: components["schemas"]["PlanPeriod"][];
+        };
+        PlanPersonTask: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            number: number;
+            title: string;
+            typeCode: string;
+            status: string;
+            statusCategory: string;
+            /** Format: uuid */
+            personnelId: string;
+            /** Format: date */
+            startDate: string;
+            /** Format: date */
+            endDate: string;
+            shiftTask: boolean;
+            overdue: boolean;
         };
         CustomerOption: {
             /** Format: uuid */
@@ -8658,6 +8728,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ShiftBoardView"];
+                };
+            };
+        };
+    };
+    people: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PeoplePlanView"];
                 };
             };
         };

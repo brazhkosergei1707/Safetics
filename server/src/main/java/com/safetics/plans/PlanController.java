@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.safetics.plans.PlanDtos.PeoplePlanView;
 import com.safetics.plans.PlanDtos.PlanItemRequest;
 import com.safetics.plans.PlanDtos.PlanSaveResult;
 import com.safetics.plans.PlanDtos.PlanView;
@@ -41,6 +42,14 @@ public class PlanController {
                          @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                          @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return plans.view(projectId, from, to);
+    }
+
+    /** Календар персоналу: люди проєкту × дні, їхні задачі й участь у бригадах змін. */
+    @GetMapping("/projects/{projectId}/plan/people")
+    public PeoplePlanView people(@PathVariable("projectId") UUID projectId,
+                                 @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                 @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return plans.people(projectId, from, to);
     }
 
     @PostMapping("/projects/{projectId}/plan")

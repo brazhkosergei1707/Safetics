@@ -159,7 +159,7 @@ test('4.15 робоча одиниця: основна послуга в тип�
     const plan = await (await page.request.get(`/api/v1/projects/${projectId}/plan?from=${iso(start)}&to=${iso(end)}`)).json()
     expect((plan.items as { serviceCode: string; assetCode: string }[]).some((i) => i.serviceCode === code && i.assetCode === s.rig)).toBeTruthy()
   } finally {
-    // Послуга не потрібна іншим розділам: скасувати (смуга зникає з календаря)
+    // Послуга не потрібна іншим розділам: скасувати (смуга лишається в календарі як «Скасована»)
     expect((await page.request.post(`/api/v1/services/${serviceId}/cancel`, { data: { reason: 'e2e 4.15' } })).ok()).toBeTruthy()
     await page.context().close()
   }

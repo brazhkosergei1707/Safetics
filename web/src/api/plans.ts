@@ -9,12 +9,31 @@ export type PlanItemRequest = Schemas['PlanItemRequest']
 export type PlanWarning = Schemas['PlanWarning']
 
 /** Календар проєкту за період (дати — YYYY-MM-DD, включно). */
-export function useProjectPlan(projectId: string, from: string, to: string) {
+export function useProjectPlan(projectId: string, from: string, to: string, enabled = true) {
   return useQuery({
     queryKey: ['plan', projectId, from, to],
     queryFn: () =>
       unwrap(api.GET('/api/v1/projects/{projectId}/plan', { params: { path: { projectId }, query: { from, to } } })),
     placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+
+export type PeoplePlanView = Schemas['PeoplePlanView']
+export type PlanPerson = Schemas['PlanPerson']
+export type PlanPersonTask = Schemas['PlanPersonTask']
+export type PlanCrewFact = Schemas['PlanCrewFact']
+
+/** Календар персоналу: люди проєкту, їхні задачі й участь у бригадах змін за період. */
+export function usePeoplePlan(projectId: string, from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: ['plan', 'people', projectId, from, to],
+    queryFn: () =>
+      unwrap(
+        api.GET('/api/v1/projects/{projectId}/plan/people', { params: { path: { projectId }, query: { from, to } } }),
+      ),
+    placeholderData: keepPreviousData,
+    enabled,
   })
 }
 
