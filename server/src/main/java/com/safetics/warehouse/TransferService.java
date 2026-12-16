@@ -56,9 +56,11 @@ public class TransferService {
     private final ProjectService projects;
     private final TaskWorkflow tasks;
     private final AuditService audit;
+    private final SerialService serials;
 
     public TransferService(JdbcClient db, JsonMapper json, StockService stock, ProjectService projects, TaskWorkflow tasks,
-                           AuditService audit) {
+                           AuditService audit, SerialService serials) {
+        this.serials = serials;
         this.db = db;
         this.json = json;
         this.stock = stock;
@@ -103,6 +105,20 @@ public class TransferService {
             openRequest(request.requestId());
         }
         stock.checkOwner(request.ownerCustomerId());
+        Map<String, String> serialErrors = new LinkedHashMap<>();
+        java.util.Set<UUID> items = new java.util.HashSet<>();
+        for (int i = 0; i < request.lines().size(); i++) {
+            TransferLine line = request.lines().get(i);
+            if (!items.add(line.itemId())) {
+                serialErrors.put("lines[" + i + "].itemId", "duplicate");
+            } else if (serials.serialItem(line.itemId())) {
+                serials.validateTransfer(from.id(), line.itemId(), request.ownerCustomerId(), line.serials(), line.quantity(),
+                        "lines[" + i + "].", serialErrors);
+            }
+        }
+        if (!serialErrors.isEmpty()) {
+            throw ApiException.validation(serialErrors);
+        }
         int number = next("stock_transfer");
         UUID id = db.sql("""
                         insert into stock_transfer (company_id, number, from_warehouse_id, to_warehouse_id, sent_on, expected_on,
@@ -118,6 +134,9 @@ public class TransferService {
                     .params(TenantContext.requireCompanyId(), id, line.itemId(), line.quantity(), i).update();
             stock.insert(from.id(), line.itemId(), line.quantity().negate(), "transfer_out", request.sentOn(), null, null, false,
                     null, null, null, id, null, request.ownerCustomerId());
+            if (serials.serialItem(line.itemId())) {
+                serials.transferOut(id, from.id(), line.serials(), request.sentOn());
+            }
         }
         if (request.requestId() != null) {
             db.sql("update supply_request set status = 'in_progress', updated_at = now() where id = ? and status = 'created'")
@@ -145,6 +164,11 @@ public class TransferService {
                 errors.put("lines[" + i + "].received", "required");
             } else if (got.received().signum() < 0) {
                 errors.put("lines[" + i + "].received", "too_small");
+            } else if (!line.serials().isEmpty() && (got.serials() == null
+                    || !serials.inTransit(id, line.itemId()).containsAll(new java.util.HashSet<>(got.serials()))
+                    || new java.util.HashSet<>(got.serials()).size() != got.received().intValue()
+                    || got.received().compareTo(BigDecimal.valueOf(got.received().intValue())) != 0)) {
+                errors.put("lines[" + i + "].serials", "serial_count");
             } else if (got.received().compareTo(line.quantity()) != 0 && blank(got.reason()) == null) {
                 errors.put("lines[" + i + "].reason", "required");
             }
@@ -159,6 +183,9 @@ public class TransferService {
             ReceiveLine got = byItem.get(line.itemId());
             db.sql("update stock_transfer_line set received = ?, reason = ? where transfer_id = ? and item_id = ?")
                     .params(got.received(), blank(got.reason()), id, line.itemId()).update();
+            if (!line.serials().isEmpty()) {
+                serials.transferIn(id, line.itemId(), transfer.toWarehouseId(), got.serials(), request.receivedOn(), blank(got.reason()));
+            }
             if (got.received().signum() > 0) {
                 stock.insert(transfer.toWarehouseId(), line.itemId(), got.received(), "transfer_in", request.receivedOn(), null,
                         null, false, null, null, null, id, null, transfer.ownerCustomerId());
@@ -208,6 +235,7 @@ public class TransferService {
             stock.insert(transfer.fromWarehouseId(), line.itemId(), line.quantity(), "transfer_out", LocalDate.now(), null, null, true,
                     null, null, null, id, null, transfer.ownerCustomerId());
         }
+        serials.transferCancel(id, LocalDate.now());
         db.sql("update stock_transfer set status = 'cancelled', updated_at = now() where id = ?").param(id).update();
         audit.record("stock_transfer", id, "cancel", Map.of("number", transfer.number()));
         return transfer(id);
@@ -359,7 +387,8 @@ public class TransferService {
                 .param(t.id())
                 .query((rs, n) -> new TransferLineView(rs.getObject("item_id", UUID.class), rs.getString("code"),
                         json.readValue(rs.getString("name"), NAMES), rs.getString("unit"), rs.getBigDecimal("quantity"),
-                        rs.getBigDecimal("received"), rs.getString("reason")))
+                        rs.getBigDecimal("received"), rs.getString("reason"),
+                        serials.transferRefs(t.id(), rs.getObject("item_id", UUID.class))))
                 .list();
         return new TransferView(t.id(), t.number(), t.fromWarehouseId(), t.fromWarehouseName(), t.toWarehouseId(),
                 t.toWarehouseName(), t.status(), t.sentOn(), t.expectedOn(), t.receivedOn(), t.comment(), t.requestId(),

@@ -59,12 +59,14 @@ public class StockService {
     private final JsonMapper json;
     private final AuditService audit;
     private final ForecastService forecast;
+    private final SerialService serials;
 
-    public StockService(JdbcClient db, JsonMapper json, AuditService audit, ForecastService forecast) {
+    public StockService(JdbcClient db, JsonMapper json, AuditService audit, ForecastService forecast, SerialService serials) {
         this.db = db;
         this.json = json;
         this.audit = audit;
         this.forecast = forecast;
+        this.serials = serials;
     }
 
     // ---------------------------------------------------------------- склади
@@ -259,6 +261,18 @@ public class StockService {
             }
             if (line.quantity().signum() <= 0) {
                 errors.put("lines[" + i + "].quantity", "too_small");
+            } else if (serials.serialItem(line.itemId())) {
+                serials.validateNew(line.itemId(), line.serials(), line.quantity(), "lines[" + i + "].", errors);
+            }
+        }
+        // Один номер — в одному рядку
+        java.util.Set<String> numbers = new java.util.HashSet<>();
+        for (int i = 0; i < request.lines().size(); i++) {
+            ReceiptLine line = request.lines().get(i);
+            for (String serial : line.serials() == null ? List.<String>of() : line.serials()) {
+                if (serial != null && !numbers.add(line.itemId() + "/" + serial.trim().toLowerCase(java.util.Locale.ROOT))) {
+                    errors.put("lines[" + i + "].serials", "duplicate");
+                }
             }
         }
         if (!errors.isEmpty()) {
@@ -276,9 +290,13 @@ public class StockService {
         List<UUID> ids = new ArrayList<>();
         Map<UUID, BigDecimal> received = new LinkedHashMap<>();
         for (ReceiptLine line : request.lines()) {
+            String comment = blankToNull(line.comment()) != null ? line.comment().trim() : blankToNull(request.comment());
             ids.add(insert(warehouse.id(), line.itemId(), line.quantity(), "receipt", request.date(), blankToNull(request.document()),
-                    blankToNull(line.comment()) != null ? line.comment().trim() : blankToNull(request.comment()), false, batch,
-                    null, null, null, request.requestId(), request.ownerCustomerId()));
+                    comment, false, batch, null, null, null, request.requestId(), request.ownerCustomerId()));
+            if (serials.serialItem(line.itemId())) {
+                serials.create(warehouse.id(), line.itemId(), line.serials(), request.ownerCustomerId(), request.date(), "receipt",
+                        blankToNull(request.document()));
+            }
             received.merge(line.itemId(), line.quantity(), BigDecimal::add);
         }
         if (request.requestId() != null) {
@@ -300,14 +318,23 @@ public class StockService {
         }
         checkOwner(request.ownerCustomerId());
         BigDecimal before = balance(warehouse.id(), request.itemId(), request.ownerCustomerId());
-        BigDecimal difference = request.actualQuantity().subtract(before);
+        BigDecimal actual = request.actualQuantity();
+        if (serials.serialItem(request.itemId())) {
+            // Серійна: фактично — позначені номери + нові; відсутні списуються
+            if (request.presentSerials() == null) {
+                throw ApiException.validation("presentSerials", "required");
+            }
+            actual = serials.inventory(warehouse.id(), request.itemId(), request.ownerCustomerId(), request.presentSerials(),
+                    request.newSerials(), request.date(), request.reason().trim());
+        }
+        BigDecimal difference = actual.subtract(before);
         if (difference.signum() != 0) {
             insert(warehouse.id(), request.itemId(), difference, "inventory", request.date(), null, request.reason().trim(), false,
                     null, null, null, null, null, request.ownerCustomerId());
             audit.record("warehouse", warehouse.id(), "inventory", Map.of("itemId", request.itemId(), "before", before,
-                    "actual", request.actualQuantity()));
+                    "actual", actual));
         }
-        return new InventoryResult(before, request.actualQuantity(), difference);
+        return new InventoryResult(before, actual, difference);
     }
 
     // ---------------------------------------------------------------- заявки: виконання
@@ -383,7 +410,8 @@ public class StockService {
     /** Шаблон надходження: «Позиція» — випадаючий список наявних позицій, «Кількість», «Коментар». */
     public com.safetics.core.export.TableExport.File receiptTemplate(String lang) {
         boolean uk = !"en".equals(lang);
-        List<String> header = uk ? List.of("Позиція", "Кількість", "Коментар") : List.of("Item", "Quantity", "Comment");
+        List<String> header = uk ? List.of("Позиція", "Кількість", "Коментар", "Серійні номери")
+                : List.of("Item", "Quantity", "Comment", "Serial numbers");
         List<String> labels = catalog().stream().map(i -> itemLabel(i.name(), i.code(), lang)).toList();
         return new com.safetics.core.export.TableExport.File("safetics-receipt.xlsx", com.safetics.core.export.TableExport.XLSX,
                 com.safetics.core.export.TableExport.xlsx(new com.safetics.core.export.TableExport.Table(header, List.of()),
@@ -398,6 +426,7 @@ public class StockService {
         int itemCol = sheet.column("Позиція", "Item", "Код позиції", "Code");
         int quantityCol = sheet.column("Кількість", "Quantity");
         int commentCol = sheet.column("Коментар", "Comment");
+        int serialCol = sheet.column("Серійні номери", "Serial numbers");
         if (itemCol < 0 || quantityCol < 0) {
             throw ApiException.validation("file", "missing_columns");
         }
@@ -441,6 +470,15 @@ public class StockService {
                     }
                 }
             }
+            List<String> numbers = new ArrayList<>();
+            for (String part : com.safetics.core.export.TableImport.Sheet.cell(row, serialCol).split("[,;\\n]")) {
+                if (!part.isBlank()) {
+                    numbers.add(part.trim());
+                }
+            }
+            if (!numbers.isEmpty() && quantityText.isEmpty()) {
+                quantityText = String.valueOf(numbers.size());
+            }
             BigDecimal quantity = null;
             if (quantityText.isEmpty()) {
                 errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, "quantity", "required", null));
@@ -455,9 +493,22 @@ public class StockService {
                     errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, "quantity", "invalid_number", quantityText));
                 }
             }
+            if (item != null && quantity != null && serials.serialItem(item.id())) {
+                Map<String, String> serialErrors = new LinkedHashMap<>();
+                serials.validateNew(item.id(), numbers, quantity, "", serialErrors);
+                if (!serialErrors.isEmpty()) {
+                    Map.Entry<String, String> first = serialErrors.entrySet().iterator().next();
+                    errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, first.getKey(), first.getValue(), String.join(", ", numbers)));
+                    quantity = null;
+                }
+            } else if (!numbers.isEmpty()) {
+                errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, "serials", "not_serial", String.join(", ", numbers)));
+                quantity = null;
+            }
             if (item != null && quantity != null) {
                 String comment = com.safetics.core.export.TableImport.Sheet.cell(row, commentCol);
-                lines.add(new WarehouseDtos.ReceiptFileLine(rowNumber, item.id(), quantity, comment.isEmpty() ? null : comment));
+                lines.add(new WarehouseDtos.ReceiptFileLine(rowNumber, item.id(), quantity, comment.isEmpty() ? null : comment,
+                        List.copyOf(numbers)));
             }
         }
         return new WarehouseDtos.ReceiptFileResult(lines, errors);

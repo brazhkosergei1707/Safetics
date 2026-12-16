@@ -708,6 +708,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/serials/{id}/write-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["writeOff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/serials/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/serials/{id}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["install"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/serials/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/requests": {
         parameters: {
             query?: never;
@@ -1181,7 +1245,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["generate"];
+        post: operations["generate_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1261,7 +1325,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["generate_1"];
+        post: operations["generate_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2196,6 +2260,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/serials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_9"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/serials/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["history_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/receipts/template": {
         parameters: {
             query?: never;
@@ -2347,7 +2443,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_9"];
+        get: operations["list_10"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2715,7 +2811,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_10"];
+        get: operations["list_11"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2731,7 +2827,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["list_11"];
+        get: operations["list_12"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4405,6 +4501,7 @@ export interface components {
             /** Format: uuid */
             itemId: string;
             quantity: number;
+            serials?: string[];
         };
         TransferRequest: {
             /** Format: uuid */
@@ -4422,6 +4519,12 @@ export interface components {
             /** Format: uuid */
             ownerCustomerId?: string;
         };
+        SerialRef: {
+            /** Format: uuid */
+            id: string;
+            serialNo: string;
+            status: string;
+        };
         TransferLineView: {
             /** Format: uuid */
             itemId: string;
@@ -4433,6 +4536,7 @@ export interface components {
             quantity: number;
             received?: number;
             reason?: string;
+            serials: components["schemas"]["SerialRef"][];
         };
         TransferView: {
             /** Format: uuid */
@@ -4474,11 +4578,69 @@ export interface components {
             itemId: string;
             received: number;
             reason?: string;
+            serials?: string[];
         };
         ReceiveRequest: {
             /** Format: date */
             receivedOn: string;
             lines: components["schemas"]["ReceiveLine"][];
+        };
+        SerialWriteOffRequest: {
+            /** Format: date */
+            date: string;
+            reason: string;
+        };
+        SerialUnitView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            itemId: string;
+            itemCode: string;
+            itemName: {
+                [key: string]: string;
+            };
+            serialNo: string;
+            /** @enum {string} */
+            status: "in_stock" | "in_transit" | "installed" | "written_off";
+            /** Format: uuid */
+            warehouseId?: string;
+            warehouseName?: string;
+            projectCode?: string;
+            /** Format: uuid */
+            assetId?: string;
+            assetCode?: string;
+            /** Format: uuid */
+            ownerCustomerId?: string;
+            ownerName?: string;
+            /** Format: date */
+            receivedOn: string;
+            /** Format: date */
+            installedOn?: string;
+            /** Format: date */
+            writtenOffOn?: string;
+            /** Format: int32 */
+            transferNumber?: number;
+        };
+        SerialRemoveRequest: {
+            /** Format: date */
+            date: string;
+            writeOff: boolean;
+            /** Format: uuid */
+            warehouseId?: string;
+            comment?: string;
+        };
+        SerialInstallRequest: {
+            /** Format: uuid */
+            assetId: string;
+            /** Format: date */
+            date: string;
+            comment?: string;
+        };
+        SerialGenerateRequest: {
+            /** Format: uuid */
+            itemId: string;
+            /** Format: int32 */
+            count: number;
         };
         SupplyLine: {
             /** Format: uuid */
@@ -4528,6 +4690,7 @@ export interface components {
             itemId: string;
             quantity: number;
             comment?: string;
+            serials?: string[];
         };
         ReceiptRequest: {
             /** Format: uuid */
@@ -4548,7 +4711,7 @@ export interface components {
             /** Format: date */
             happenedOn: string;
             /** @enum {string} */
-            kind: "receipt" | "report" | "task" | "inventory" | "transfer_out" | "transfer_in";
+            kind: "receipt" | "report" | "task" | "inventory" | "transfer_out" | "transfer_in" | "install" | "uninstall" | "write_off";
             /** Format: uuid */
             warehouseId: string;
             warehouseName: string;
@@ -4602,6 +4765,7 @@ export interface components {
             itemId: string;
             quantity: number;
             comment?: string;
+            serials: string[];
         };
         ReceiptFileResult: {
             lines: components["schemas"]["ReceiptFileLine"][];
@@ -4618,6 +4782,8 @@ export interface components {
             reason: string;
             /** Format: uuid */
             ownerCustomerId?: string;
+            presentSerials?: string[];
+            newSerials?: string[];
         };
         InventoryResult: {
             before: number;
@@ -5149,6 +5315,22 @@ export interface components {
             changes?: {
                 [key: string]: unknown;
             };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SerialEventView: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "receipt" | "transfer_out" | "transfer_in" | "transfer_lost" | "transfer_cancel" | "install" | "remove" | "write_off" | "inventory_found" | "inventory_lost";
+            /** Format: date */
+            happenedOn: string;
+            warehouseName?: string;
+            assetCode?: string;
+            /** Format: int32 */
+            transferNumber?: number;
+            comment?: string;
+            createdByName?: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -7262,6 +7444,108 @@ export interface operations {
             };
         };
     };
+    writeOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SerialWriteOffRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SerialUnitView"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SerialRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SerialUnitView"];
+                };
+            };
+        };
+    };
+    install: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SerialInstallRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SerialUnitView"];
+                };
+            };
+        };
+    };
+    generate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SerialGenerateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
+                };
+            };
+        };
+    };
     requests: {
         parameters: {
             query?: {
@@ -8114,7 +8398,7 @@ export interface operations {
             };
         };
     };
-    generate: {
+    generate_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -8302,7 +8586,7 @@ export interface operations {
             };
         };
     };
-    generate_1: {
+    generate_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -10083,6 +10367,54 @@ export interface operations {
             };
         };
     };
+    list_9: {
+        parameters: {
+            query?: {
+                status?: string;
+                itemId?: string;
+                warehouseId?: string;
+                assetId?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SerialUnitView"][];
+                };
+            };
+        };
+    };
+    history_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SerialEventView"][];
+                };
+            };
+        };
+    };
     receiptTemplate: {
         parameters: {
             query?: {
@@ -10313,7 +10645,7 @@ export interface operations {
             };
         };
     };
-    list_9: {
+    list_10: {
         parameters: {
             query?: {
                 projectId?: string;
@@ -10859,7 +11191,7 @@ export interface operations {
             };
         };
     };
-    list_10: {
+    list_11: {
         parameters: {
             query?: never;
             header?: never;
@@ -10879,7 +11211,7 @@ export interface operations {
             };
         };
     };
-    list_11: {
+    list_12: {
         parameters: {
             query?: {
                 typeId?: string;

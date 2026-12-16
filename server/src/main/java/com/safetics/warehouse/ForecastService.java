@@ -69,7 +69,7 @@ public class ForecastService {
                     union all
                     select warehouse_id, item_id, 0, 0, -quantity
                     from stock_movement
-                    where kind in ('report', 'task') and happened_on > ? and happened_on <= ?
+                    where kind in ('report', 'task', 'install', 'uninstall') and happened_on > ? and happened_on <= ?
                 )
                 select w.id as warehouse_id, w.name as warehouse_name, w.central, p.code as project_code,
                        i.id as item_id, i.code as item_code, i.name as item_name, i.unit,

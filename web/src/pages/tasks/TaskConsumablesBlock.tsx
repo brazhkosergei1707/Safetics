@@ -36,7 +36,7 @@ export function TaskConsumablesBlock({ taskId }: { taskId: string }) {
   }, [data, form])
 
   if (!data || (!data.canEdit && data.items.length === 0)) return null
-  const general = (catalog.data ?? []).filter((i) => i.activityCodeIds.length === 0)
+  const general = (catalog.data ?? []).filter((i) => i.activityCodeIds.length === 0 && !i.serialTracked)
   const byId = new Map((catalog.data ?? []).map((i) => [i.id, i]))
   // Внесені позиції — у виборі навіть якщо їх уже прив'язали до коду чи архівували
   const saved = data.items.filter((x) => !general.some((i) => i.id === x.itemId))

@@ -284,6 +284,9 @@ public class WarehouseController {
             case "task" -> storno ? (uk ? "Сторно задачі" : "Task reversal") : (uk ? "Витрата задачі" : "Task consumption");
             case "transfer_out" -> storno ? (uk ? "Скасоване переміщення" : "Cancelled transfer") : (uk ? "Переміщення: відправлено" : "Transfer sent");
             case "transfer_in" -> uk ? "Переміщення: отримано" : "Transfer received";
+            case "install" -> uk ? "Встановлено на обладнання" : "Installed";
+            case "uninstall" -> uk ? "Знято з обладнання" : "Removed from equipment";
+            case "write_off" -> uk ? "Списання" : "Write-off";
             default -> uk ? "Інвентаризація" : "Inventory";
         };
     }

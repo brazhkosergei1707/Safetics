@@ -811,6 +811,9 @@ public class ShiftReportService {
             String prefix = "consumables[" + i + "].";
             if (!exists("select 1 from consumable_item where id = ?", consumable.itemId())) {
                 errors.put(prefix + "itemId", "not_found");
+            } else if (exists("select 1 from consumable_item where id = ? and serial_tracked", consumable.itemId())) {
+                // Серійна позиція — лише заміною (номер), не витратою
+                errors.put(prefix + "itemId", "serial_item");
             } else if (checkConsumableCodes) {
                 // Прив'язана до кодів — лише під рядком з таким кодом; загальна — у розділі «Витрати»
                 List<UUID> itemCodes = db.sql("select activity_code_id from consumable_item_code where item_id = ?")

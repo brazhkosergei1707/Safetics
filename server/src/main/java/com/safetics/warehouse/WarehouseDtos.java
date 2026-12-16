@@ -68,7 +68,8 @@ public final class WarehouseDtos {
     public record MovementView(
             @NotNull UUID id,
             @NotNull LocalDate happenedOn,
-            @NotNull @Schema(allowableValues = {"receipt", "report", "task", "inventory", "transfer_out", "transfer_in"}) String kind,
+            @NotNull @Schema(allowableValues = {"receipt", "report", "task", "inventory", "transfer_out", "transfer_in", "install",
+                    "uninstall", "write_off"}) String kind,
             @NotNull UUID warehouseId,
             @NotNull String warehouseName,
             @NotNull UUID itemId,
@@ -96,10 +97,12 @@ public final class WarehouseDtos {
             String ownerName) {
     }
 
+    /** serials — номери серійної позиції (обов'язкові для неї; кількість = кількість номерів). */
     public record ReceiptLine(
             @NotNull UUID itemId,
             @NotNull BigDecimal quantity,
-            String comment) {
+            String comment,
+            List<String> serials) {
     }
 
     /** Надходження на склад: дата, номер документа (накладна), рядки «позиція — кількість»; requestId — за заявкою. */
@@ -114,13 +117,19 @@ public final class WarehouseDtos {
     }
 
     /** Інвентаризація позиції: фактичний залишок → коригування на різницю з причиною. */
+    /**
+     * Серійна позиція: presentSerials — номери на складі, які є фактично (решта списуються як «не знайдено»),
+     * newSerials — номери, яких не було в обліку; actualQuantity тоді = їх кількість.
+     */
     public record InventoryRequest(
             @NotNull UUID warehouseId,
             @NotNull LocalDate date,
             @NotNull UUID itemId,
             @NotNull BigDecimal actualQuantity,
             @NotBlank String reason,
-            UUID ownerCustomerId) {
+            UUID ownerCustomerId,
+            List<UUID> presentSerials,
+            List<String> newSerials) {
     }
 
     /** before — залишок до, difference — коригування (0 — руху не створено). */
@@ -135,7 +144,8 @@ public final class WarehouseDtos {
             @NotNull int row,
             @NotNull UUID itemId,
             @NotNull BigDecimal quantity,
-            String comment) {
+            String comment,
+            @NotNull List<String> serials) {
     }
 
     /** Помилка рядка файлу: field — item / quantity, code — not_found / ambiguous / required / too_small / invalid_number. */
@@ -161,7 +171,15 @@ public final class WarehouseDtos {
             @NotNull String unit,
             @NotNull BigDecimal quantity,
             BigDecimal received,
-            String reason) {
+            String reason,
+            @NotNull List<SerialRef> serials) {
+    }
+
+    /** Номер серійної одиниці. */
+    public record SerialRef(
+            @NotNull UUID id,
+            @NotNull String serialNo,
+            @NotNull String status) {
     }
 
     /** status: sent — в дорозі, received — отримано, cancelled — скасовано. */
@@ -188,9 +206,11 @@ public final class WarehouseDtos {
             String ownerName) {
     }
 
+    /** serials — одиниці серійної позиції зі складу відправника (кількість = їх кількість). */
     public record TransferLine(
             @NotNull UUID itemId,
-            @NotNull BigDecimal quantity) {
+            @NotNull BigDecimal quantity,
+            List<UUID> serials) {
     }
 
     public record TransferRequest(
@@ -205,10 +225,12 @@ public final class WarehouseDtos {
     }
 
     /** Отримано по позиції; reason — обов'язкова, коли отримано не стільки, скільки відправлено. */
+    /** serials — отримані одиниці серійної позиції; решта списуються з причиною. */
     public record ReceiveLine(
             @NotNull UUID itemId,
             @NotNull BigDecimal received,
-            String reason) {
+            String reason,
+            List<UUID> serials) {
     }
 
     public record ReceiveRequest(
@@ -299,5 +321,65 @@ public final class WarehouseDtos {
             Integer leadDays,
             Integer safetyDays,
             BigDecimal minQuantity) {
+    }
+
+    // ---------------------------------------------------------------- серійні одиниці
+
+    /** status: in_stock — на складі, in_transit — у переміщенні, installed — встановлено, written_off — списано. */
+    public record SerialUnitView(
+            @NotNull UUID id,
+            @NotNull UUID itemId,
+            @NotNull String itemCode,
+            @NotNull Map<String, String> itemName,
+            @NotNull String serialNo,
+            @NotNull @Schema(allowableValues = {"in_stock", "in_transit", "installed", "written_off"}) String status,
+            UUID warehouseId,
+            String warehouseName,
+            String projectCode,
+            UUID assetId,
+            String assetCode,
+            UUID ownerCustomerId,
+            String ownerName,
+            @NotNull LocalDate receivedOn,
+            LocalDate installedOn,
+            LocalDate writtenOffOn,
+            Integer transferNumber) {
+    }
+
+    public record SerialEventView(
+            @NotNull UUID id,
+            @NotNull @Schema(allowableValues = {"receipt", "transfer_out", "transfer_in", "transfer_lost", "transfer_cancel",
+                    "install", "remove", "write_off", "inventory_found", "inventory_lost"}) String kind,
+            @NotNull LocalDate happenedOn,
+            String warehouseName,
+            String assetCode,
+            Integer transferNumber,
+            String comment,
+            String createdByName,
+            @NotNull OffsetDateTime createdAt) {
+    }
+
+    public record SerialInstallRequest(
+            @NotNull UUID assetId,
+            @NotNull LocalDate date,
+            String comment) {
+    }
+
+    /** writeOff — списати (знос); інакше на склад warehouseId (порожньо — склад, звідки встановили). */
+    public record SerialRemoveRequest(
+            @NotNull LocalDate date,
+            @NotNull Boolean writeOff,
+            UUID warehouseId,
+            String comment) {
+    }
+
+    public record SerialWriteOffRequest(
+            @NotNull LocalDate date,
+            @NotBlank String reason) {
+    }
+
+    public record SerialGenerateRequest(
+            @NotNull UUID itemId,
+            @NotNull Integer count) {
     }
 }

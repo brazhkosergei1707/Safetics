@@ -163,8 +163,9 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
   const legacyIntervals = (data?.intervals ?? []).filter((x) => !x.linked)
   const itemById = new Map((items.data ?? []).map((i) => [i.id, i]))
   // Прив'язані до кодів операцій — під рядками журналу; загальні — у розділі «Витрати»
-  const codeItems = (items.data ?? []).filter((i) => i.activityCodeIds.length > 0)
-  const generalItems = (items.data ?? []).filter((i) => i.activityCodeIds.length === 0)
+  // Серійні (коронки, розширювачі) — не витрата, а заміна номера
+  const codeItems = (items.data ?? []).filter((i) => i.activityCodeIds.length > 0 && !i.serialTracked)
+  const generalItems = (items.data ?? []).filter((i) => i.activityCodeIds.length === 0 && !i.serialTracked)
   const billableCodes = new Set((codes.data ?? []).filter((c) => c.billable).map((c) => c.id))
 
   const toBody = (v: FormValues) => ({

@@ -109,7 +109,7 @@ class ImportTest extends AbstractIntegrationTest {
         admin.post("/api/v1/consumable-items", Map.of("code", "core_box", "name", Map.of("uk", "Ящик для керна"), "unit", "шт"));
         TestApi.Raw template = admin.raw("/api/v1/stock/receipts/template?lang=uk");
         assertThat(template.status()).isEqualTo(200);
-        assertThat(TableImport.read(template.body(), "r.xlsx").header()).containsExactly("Позиція", "Кількість", "Коментар");
+        assertThat(TableImport.read(template.body(), "r.xlsx").header()).containsExactly("Позиція", "Кількість", "Коментар", "Серійні номери");
 
         String csv = """
                 Позиція;Кількість;Коментар

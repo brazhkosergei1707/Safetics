@@ -279,7 +279,7 @@ public class TaskWorkflow {
             String prefix = "items[" + i + "].";
             Boolean general = db.sql("""
                             select not exists (select 1 from consumable_item_code c where c.item_id = i.id)
-                            from consumable_item i where i.id = ? and i.archived_at is null
+                            from consumable_item i where i.id = ? and i.archived_at is null and not i.serial_tracked
                             """)
                     .param(item.itemId()).query(Boolean.class).optional().orElse(null);
             if (general == null) {

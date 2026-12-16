@@ -174,3 +174,47 @@ test('13.20 паливо: норма на буровій, звіт «норма 
   await expect(norm).toContainText('15')
   await page.context().close()
 })
+
+test('13.22 серійні одиниці: надходження з автономерами, встановлення на бурову, зняття на списання', async ({ browser }) => {
+  const s = state()
+  const warehouseName = `Склад ${s.run}`
+  const page = await as(browser, 'manager')
+  await page.goto('/stock')
+
+  // Надходження 2 коронок HQ: номери «Згенерувати» за кількістю
+  await page.getByRole('button', { name: button(t('stock.receipt')) }).click()
+  const receipt = dialog(page)
+  await choose(page, receipt.getByLabel(label(t('stock.warehouse'))), warehouseName)
+  await choose(page, receipt.locator('.ant-select').filter({ hasText: t('reports.item') }).first(), 'Коронка HQ')
+  await receipt.getByPlaceholder(t('stock.quantity')).fill('2')
+  await receipt.getByRole('button', { name: button(t('stock.generateSerials')) }).click()
+  await expect(receipt.getByTestId('receipt-serials')).toContainText('BIT_HQ-')
+  await submitAndClose(receipt, button(t('common.save')))
+
+  // Вкладка «Серійні»: встановити першу на бурову проєкту
+  await tab(page, t('stock.serialsTab'))
+  const serials = page.getByTestId('stock-serials')
+  const first = row(serials, /BIT_HQ-\d{4}/)
+  const serialNo = ((await first.locator('td').first().textContent()) ?? '').trim()
+  await first.getByRole('button', { name: button(t('stock.serialInstall')) }).click()
+  const install = dialog(page)
+  await choose(page, install.getByLabel(label(t('stock.serialAsset'))), s.rig)
+  await submitAndClose(install, button(t('common.save')))
+  await expect(row(serials, serialNo)).toContainText(t('stock.serialStatus.installed'))
+  await expect(row(serials, serialNo)).toContainText(s.rig)
+
+  // Зняти: знос — списано, в історії номера всі кроки
+  await row(serials, serialNo).getByRole('button', { name: button(t('stock.serialRemove')) }).click()
+  const remove = dialog(page)
+  await remove.getByText(t('stock.serialWornOut'), { exact: true }).click()
+  await remove.getByLabel(label(t('stock.reason'))).fill('Знос матриці')
+  await submitAndClose(remove, button(t('common.save')))
+  await expect(row(serials, serialNo)).toHaveCount(0)
+  await page.locator('.ant-segmented-item').filter({ hasText: t('stock.serialStatus.written_off') }).click()
+  await row(serials, serialNo).getByRole('button', { name: serialNo }).click()
+  const history = page.getByTestId('serial-history')
+  await expect(history).toContainText(t('stock.serialEvent.receipt'))
+  await expect(history).toContainText(t('stock.serialEvent.install'))
+  await expect(history).toContainText(t('stock.serialEvent.write_off'))
+  await page.context().close()
+})

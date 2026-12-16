@@ -47,6 +47,9 @@ import {
 import { localized } from '../../i18n/localized'
 import { ForecastTab } from './ForecastTab'
 import { FuelTab } from './FuelTab'
+import { InventorySerials, ReceiptSerials } from './SerialFields'
+import { type SerialItemOption, isSerial } from './serialItems'
+import { SerialsTab } from './SerialsTab'
 import { RequestsTab, type TransferPreset, TransferModal, TransfersTab } from './TransfersTab'
 
 const DATE = 'YYYY-MM-DD'
@@ -81,7 +84,11 @@ export function WarehousePage() {
   const warehouseLabel = (w: Pick<Warehouse, 'name' | 'central' | 'projectCode'>) =>
     w.central ? t('stock.central') : `${w.projectCode ?? ''} · ${w.name}`
   const warehouseOptions = (list: Warehouse[]) => list.map((w) => ({ value: w.id, label: warehouseLabel(w) }))
-  const itemOptions = (items.data ?? []).map((i) => ({ value: i.id, label: `${localized(i.name, lang)} (${i.unit})` }))
+  const itemOptions: SerialItemOption[] = (items.data ?? []).map((i) => ({
+    value: i.id,
+    label: `${localized(i.name, lang)} (${i.unit})`,
+    serial: i.serialTracked,
+  }))
   // Власник залишку: порожньо — компанія, інакше замовник (давальницьке)
   const customers = useCustomers({}, canManage)
   const ownerOptions = (customers.data ?? []).map((c) => ({ value: c.id, label: c.name }))
@@ -198,6 +205,9 @@ export function WarehousePage() {
     if (m.kind === 'transfer_out')
       return <Tag color="blue">{t(m.reversal ? 'stock.kinds.transferCancelled' : 'stock.kinds.transferOut')}</Tag>
     if (m.kind === 'transfer_in') return <Tag color="cyan">{t('stock.kinds.transferIn')}</Tag>
+    if (m.kind === 'install') return <Tag color="geekblue">{t('stock.kinds.install')}</Tag>
+    if (m.kind === 'uninstall') return <Tag color="lime">{t('stock.kinds.uninstall')}</Tag>
+    if (m.kind === 'write_off') return <Tag color="red">{t('stock.kinds.writeOff')}</Tag>
     if (m.reversal) return <Tag>{t(m.kind === 'report' ? 'stock.kinds.reportReversal' : 'stock.kinds.taskReversal')}</Tag>
     return <Tag color="orange">{t(m.kind === 'report' ? 'stock.kinds.report' : 'stock.kinds.task')}</Tag>
   }
@@ -352,6 +362,11 @@ export function WarehousePage() {
               />
             ),
           },
+          {
+            key: 'serials',
+            label: t('stock.serialsTab'),
+            children: <SerialsTab canManage={canManage} warehouses={activeWarehouses} itemOptions={itemOptions.filter((o) => o.serial)} label={warehouseLabel} />,
+          },
           { key: 'fuel', label: t('fuel.tab'), children: <FuelTab canManage={canManage} /> },
           { key: 'warehouses', label: t('stock.warehouses'), children: warehouseTable },
         ]}
@@ -392,7 +407,7 @@ interface ReceiptForm {
   date: Dayjs
   document?: string
   comment?: string
-  lines: { itemId?: string; quantity?: number; comment?: string }[]
+  lines: { itemId?: string; quantity?: number; comment?: string; serials?: string[] }[]
 }
 
 /** Надходження за заявкою: склад, рядки (залишок до виконання) і заявка. */
@@ -409,7 +424,7 @@ function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, ownerOpt
   ownerOptions: { value: string; label: string }[]
   onClose: () => void
   warehouses: Warehouse[]
-  itemOptions: { value: string; label: string }[]
+  itemOptions: SerialItemOption[]
   label: (w: Warehouse) => string
 }) {
   const { t } = useTranslation()
@@ -434,7 +449,12 @@ function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, ownerOpt
         const filled = ((form.getFieldValue('lines') ?? []) as ReceiptForm['lines']).filter((x) => x?.itemId || x?.quantity != null)
         form.setFieldValue('lines', [
           ...filled,
-          ...result.lines.map((x) => ({ itemId: x.itemId, quantity: x.quantity, comment: x.comment ?? undefined })),
+          ...result.lines.map((x) => ({
+            itemId: x.itemId,
+            quantity: x.quantity,
+            comment: x.comment ?? undefined,
+            serials: x.serials.length > 0 ? x.serials : undefined,
+          })),
         ])
         setFileErrors(result.errors)
         message.success(t('stock.fileLines', { count: result.lines.length }))
@@ -449,7 +469,9 @@ function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, ownerOpt
         date: v.date.format(DATE),
         document: v.document,
         comment: v.comment,
-        lines: (v.lines ?? []).filter((x) => x.itemId && x.quantity != null).map((x) => ({ itemId: x.itemId!, quantity: x.quantity!, comment: x.comment })),
+        lines: (v.lines ?? [])
+          .filter((x) => x.itemId && x.quantity != null)
+          .map((x) => ({ itemId: x.itemId!, quantity: x.quantity!, comment: x.comment, serials: isSerial(itemOptions, x.itemId) ? x.serials : undefined })),
         requestId: preset?.requestId,
         ownerCustomerId: v.ownerCustomerId,
       },
@@ -535,7 +557,8 @@ function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, ownerOpt
               <ul style={{ margin: 0, paddingInlineStart: 18 }} data-testid="receipt-file-errors">
                 {fileErrors.map((e, i) => (
                   <li key={i}>
-                    {t('import.rowN', { row: e.row })}: {e.field === 'item' ? t('reports.item') : t('stock.quantity')} —{' '}
+                    {t('import.rowN', { row: e.row })}:{' '}
+                    {e.field === 'item' ? t('reports.item') : e.field === 'serials' ? t('stock.serials') : t('stock.quantity')} —{' '}
                     {t(`validation.${e.code}`, { defaultValue: e.code })}
                     {e.value ? ` («${e.value}»)` : ''}
                   </li>
@@ -548,17 +571,25 @@ function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, ownerOpt
           {(fields, { add, remove }) => (
             <>
               {fields.map((field) => (
-                <Flex key={field.key} gap={8} align="start">
-                  <Form.Item name={[field.name, 'itemId']} rules={required} style={{ marginBottom: 8, width: 280 }}>
-                    <Select showSearch={{ optionFilterProp: 'label' }} placeholder={t('reports.item')} options={itemOptions} />
+                <Flex key={field.key} vertical>
+                  <Flex gap={8} align="start">
+                    <Form.Item name={[field.name, 'itemId']} rules={required} style={{ marginBottom: 8, width: 280 }}>
+                      <Select showSearch={{ optionFilterProp: 'label' }} placeholder={t('reports.item')} options={itemOptions} />
+                    </Form.Item>
+                    <Form.Item name={[field.name, 'quantity']} rules={required} style={{ marginBottom: 8 }}>
+                      <InputNumber min={0} decimalSeparator="," placeholder={t('stock.quantity')} style={{ width: 140 }} />
+                    </Form.Item>
+                    <Form.Item name={[field.name, 'comment']} style={{ marginBottom: 8, flex: 1 }}>
+                      <Input placeholder={t('reports.comment')} />
+                    </Form.Item>
+                    {fields.length > 1 && <Button icon={<DeleteOutlined />} onClick={() => remove(field.name)} />}
+                  </Flex>
+                  <Form.Item noStyle dependencies={[['lines', field.name, 'itemId']]}>
+                    {() => {
+                      const itemId = form.getFieldValue(['lines', field.name, 'itemId']) as string | undefined
+                      return isSerial(itemOptions, itemId) ? <ReceiptSerials form={form} name={field.name} itemId={itemId!} /> : null
+                    }}
                   </Form.Item>
-                  <Form.Item name={[field.name, 'quantity']} rules={required} style={{ marginBottom: 8 }}>
-                    <InputNumber min={0} decimalSeparator="," placeholder={t('stock.quantity')} style={{ width: 140 }} />
-                  </Form.Item>
-                  <Form.Item name={[field.name, 'comment']} style={{ marginBottom: 8, flex: 1 }}>
-                    <Input placeholder={t('reports.comment')} />
-                  </Form.Item>
-                  {fields.length > 1 && <Button icon={<DeleteOutlined />} onClick={() => remove(field.name)} />}
                 </Flex>
               ))}
               <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({})}>
@@ -587,8 +618,10 @@ interface InventoryForm {
   warehouseId: string
   itemId: string
   date: Dayjs
-  actualQuantity: number
+  actualQuantity?: number
   reason: string
+  presentSerials?: string[]
+  newSerials?: string[]
 }
 
 function InventoryModal({ target, onClose, warehouses, itemOptions, ownerOptions, label }: {
@@ -596,7 +629,7 @@ function InventoryModal({ target, onClose, warehouses, itemOptions, ownerOptions
   ownerOptions: { value: string; label: string }[]
   onClose: () => void
   warehouses: Warehouse[]
-  itemOptions: { value: string; label: string }[]
+  itemOptions: SerialItemOption[]
   label: (w: Warehouse) => string
 }) {
   const { t } = useTranslation()
@@ -607,15 +640,19 @@ function InventoryModal({ target, onClose, warehouses, itemOptions, ownerOptions
     if (target) form.resetFields()
   }, [target, form])
   const required = [{ required: true, message: t('validation.required') }]
+  const watched = Form.useWatch([], form) as Partial<InventoryForm> | undefined
+  const serial = isSerial(itemOptions, watched?.itemId)
   const onFinish = (v: InventoryForm) =>
     inventory.mutate(
       {
         warehouseId: v.warehouseId,
         itemId: v.itemId,
         date: v.date.format(DATE),
-        actualQuantity: v.actualQuantity,
+        actualQuantity: serial ? (v.presentSerials?.length ?? 0) + (v.newSerials?.length ?? 0) : (v.actualQuantity ?? 0),
         reason: v.reason,
         ownerCustomerId: v.ownerCustomerId,
+        presentSerials: serial ? (v.presentSerials ?? []) : undefined,
+        newSerials: serial ? v.newSerials : undefined,
       },
       {
         onSuccess: (r) => {
@@ -660,10 +697,15 @@ function InventoryModal({ target, onClose, warehouses, itemOptions, ownerOptions
         <Form.Item name="ownerCustomerId" label={t('stock.owner')}>
           <Select allowClear showSearch={{ optionFilterProp: 'label' }} placeholder={t('stock.ownCompany')} options={ownerOptions} />
         </Form.Item>
+        {serial && watched?.warehouseId && watched.itemId && (
+          <InventorySerials form={form} warehouseId={watched.warehouseId} itemId={watched.itemId} ownerCustomerId={watched.ownerCustomerId} />
+        )}
         <Flex gap={12}>
-          <Form.Item name="actualQuantity" label={t('stock.actual')} rules={required} extra={target?.current != null ? t('stock.currentHint', { current: target.current }) : undefined}>
-            <InputNumber min={0} decimalSeparator="," style={{ width: 160 }} />
-          </Form.Item>
+          {!serial && (
+            <Form.Item name="actualQuantity" label={t('stock.actual')} rules={required} extra={target?.current != null ? t('stock.currentHint', { current: target.current }) : undefined}>
+              <InputNumber min={0} decimalSeparator="," style={{ width: 160 }} />
+            </Form.Item>
+          )}
           <Form.Item name="date" label={t('stock.date')} rules={required}>
             <DatePicker format="DD.MM.YYYY" allowClear={false} />
           </Form.Item>

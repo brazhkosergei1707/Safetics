@@ -251,3 +251,60 @@ export async function downloadFuel(filter: FuelFilter, format: 'csv' | 'xlsx') {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+// ---------------------------------------------------------------- серійні одиниці
+
+export type SerialUnit = Schemas['SerialUnitView']
+export type SerialEvent = Schemas['SerialEventView']
+export interface SerialFilter {
+  status?: string
+  itemId?: string
+  warehouseId?: string
+  assetId?: string
+  q?: string
+}
+
+export function useSerials(filter: SerialFilter, enabled = true) {
+  return useQuery({
+    queryKey: ['stock', 'serials', filter],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/serials', { params: { query: { ...filter, q: filter.q || undefined } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+}
+
+export function useSerialHistory(id: string | undefined) {
+  return useQuery({
+    queryKey: ['stock', 'serial-history', id],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/serials/{id}/history', { params: { path: { id: id! } } })),
+    enabled: !!id,
+  })
+}
+
+export type SerialAction =
+  | { kind: 'install'; id: string; body: Schemas['SerialInstallRequest'] }
+  | { kind: 'remove'; id: string; body: Schemas['SerialRemoveRequest'] }
+  | { kind: 'writeOff'; id: string; body: Schemas['SerialWriteOffRequest'] }
+
+export function useSerialAction() {
+  const invalidate = useInvalidateStock()
+  return useMutation({
+    mutationFn: (action: SerialAction) => {
+      const path = { params: { path: { id: action.id } } }
+      switch (action.kind) {
+        case 'install':
+          return unwrap(api.POST('/api/v1/stock/serials/{id}/install', { ...path, body: action.body }))
+        case 'remove':
+          return unwrap(api.POST('/api/v1/stock/serials/{id}/remove', { ...path, body: action.body }))
+        default:
+          return unwrap(api.POST('/api/v1/stock/serials/{id}/write-off', { ...path, body: action.body }))
+      }
+    },
+    onSuccess: invalidate,
+  })
+}
+
+/** Вільні номери «КОД-0001» (нічого не записує). */
+export function generateSerials(itemId: string, count: number) {
+  return unwrap(api.POST('/api/v1/stock/serials/generate', { body: { itemId, count } }))
+}

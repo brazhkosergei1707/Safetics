@@ -1,5 +1,5 @@
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
-import { App, Button, DatePicker, Flex, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tag, Typography } from 'antd'
+import { App, Button, Checkbox, DatePicker, Flex, Form, type FormInstance, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tag, Typography } from 'antd'
 import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
@@ -18,6 +18,8 @@ import {
   useTransfers,
 } from '../../api/warehouse'
 import { localized } from '../../i18n/localized'
+import { TransferSerials } from './SerialFields'
+import { type SerialItemOption, isSerial } from './serialItems'
 import type { ReceiptPreset } from './WarehousePage'
 
 const DATE = 'YYYY-MM-DD'
@@ -40,7 +42,7 @@ export interface TransferPreset {
   lines?: { itemId: string; quantity: number }[]
 }
 
-type ItemOption = { value: string; label: string }
+type ItemOption = SerialItemOption
 
 /** Переміщення: в дорозі / отримані / скасовані; «Отримати» з фактичною кількістю, «Скасувати» до отримання. */
 export function TransfersTab({ canManage, onNew }: { canManage: boolean; onNew: () => void }) {
@@ -94,6 +96,9 @@ export function TransfersTab({ canManage, onNew }: { canManage: boolean; onNew: 
                       {' '}
                       → {num(l.received)} ({l.reason})
                     </Typography.Text>
+                  )}
+                  {l.serials.length > 0 && (
+                    <Typography.Text type="secondary"> · {l.serials.map((x) => x.serialNo).join(', ')}</Typography.Text>
                   )}
                 </div>
               )),
@@ -156,7 +161,7 @@ export function TransfersTab({ canManage, onNew }: { canManage: boolean; onNew: 
 
 interface ReceiveForm {
   receivedOn: Dayjs
-  lines: { itemId: string; received?: number; reason?: string }[]
+  lines: { itemId: string; received?: number; reason?: string; serials?: string[] }[]
 }
 
 function ReceiveModal({ transfer, onClose }: { transfer?: Transfer; onClose: () => void }) {
@@ -176,7 +181,7 @@ function ReceiveModal({ transfer, onClose }: { transfer?: Transfer; onClose: () 
         id: transfer.id,
         body: {
           receivedOn: v.receivedOn.format(DATE),
-          lines: v.lines.map((l) => ({ itemId: l.itemId, received: l.received ?? 0, reason: l.reason })),
+          lines: v.lines.map((l) => ({ itemId: l.itemId, received: l.received ?? 0, reason: l.reason, serials: l.serials })),
         },
       },
       {
@@ -207,7 +212,11 @@ function ReceiveModal({ transfer, onClose }: { transfer?: Transfer; onClose: () 
         onFinish={onFinish}
         initialValues={{
           receivedOn: dayjs(),
-          lines: transfer.lines.map((l) => ({ itemId: l.itemId, received: l.quantity })),
+          lines: transfer.lines.map((l) => ({
+            itemId: l.itemId,
+            received: l.quantity,
+            serials: l.serials.length > 0 ? l.serials.filter((x) => x.status === 'in_transit').map((x) => x.id) : undefined,
+          })),
         }}
       >
         <Typography.Paragraph type="secondary">
@@ -228,8 +237,24 @@ function ReceiveModal({ transfer, onClose }: { transfer?: Transfer; onClose: () 
                 {localized(line.itemName, lang)} ({t('stock.sentQuantity', { quantity: num(line.quantity), unit: line.unit })})
               </Typography.Text>
               <Form.Item name={['lines', i, 'received']} style={{ marginBottom: 8 }}>
-                <InputNumber min={0} decimalSeparator="," suffix={line.unit} style={{ width: 140 }} placeholder={t('stock.receivedQuantity')} />
+                <InputNumber
+                  min={0}
+                  decimalSeparator=","
+                  suffix={line.unit}
+                  disabled={line.serials.length > 0}
+                  style={{ width: 140 }}
+                  placeholder={t('stock.receivedQuantity')}
+                />
               </Form.Item>
+              {line.serials.length > 0 && (
+                <Form.Item name={['lines', i, 'serials']} style={{ marginBottom: 8, width: '100%' }} extra={t('stock.serialsReceivedHint')}>
+                  <Checkbox.Group
+                    data-testid="receive-serials"
+                    options={line.serials.filter((x) => x.status === 'in_transit').map((x) => ({ value: x.id, label: x.serialNo }))}
+                    onChange={(ids) => form.setFieldValue(['lines', i, 'received'], ids.length)}
+                  />
+                </Form.Item>
+              )}
               {differs && (
                 <Form.Item
                   name={['lines', i, 'reason']}
@@ -254,7 +279,7 @@ interface TransferForm {
   sentOn: Dayjs
   expectedOn?: Dayjs
   comment?: string
-  lines: { itemId?: string; quantity?: number }[]
+  lines: { itemId?: string; quantity?: number; serials?: string[] }[]
 }
 
 /** Нове переміщення (з заявки — отримувач і рядки підставлені): на складі-відправнику одразу мінус. */
@@ -285,7 +310,9 @@ export function TransferModal({ preset, onClose, warehouses, itemOptions, ownerO
         comment: v.comment,
         requestId: preset?.requestId,
         ownerCustomerId: v.ownerCustomerId,
-        lines: (v.lines ?? []).filter((x) => x.itemId && x.quantity != null).map((x) => ({ itemId: x.itemId!, quantity: x.quantity! })),
+        lines: (v.lines ?? [])
+          .filter((x) => x.itemId && x.quantity != null)
+          .map((x) => ({ itemId: x.itemId!, quantity: x.quantity!, serials: isSerial(itemOptions, x.itemId) ? x.serials : undefined })),
       },
       {
         onSuccess: (r) => {
@@ -343,14 +370,17 @@ export function TransferModal({ preset, onClose, warehouses, itemOptions, ownerO
             <Input />
           </Form.Item>
         </Flex>
-        <LineList itemOptions={itemOptions} />
+        <LineList itemOptions={itemOptions} serialForm={form} />
       </Form>
     </Modal>
   )
 }
 
-/** Рядки «позиція — кількість» форми (переміщення, заявка). */
-function LineList({ itemOptions }: { itemOptions: ItemOption[] }) {
+/**
+ * Рядки «позиція — кількість» форми (переміщення, заявка). serialForm — переміщення: для серійної позиції —
+ * вибір номерів зі складу відправника.
+ */
+function LineList({ itemOptions, serialForm }: { itemOptions: ItemOption[]; serialForm?: FormInstance }) {
   const { t } = useTranslation()
   const required = [{ required: true, message: t('validation.required') }]
   return (
@@ -358,14 +388,35 @@ function LineList({ itemOptions }: { itemOptions: ItemOption[] }) {
       {(fields, { add, remove }) => (
         <>
           {fields.map((field) => (
-            <Flex key={field.key} gap={8} align="start">
-              <Form.Item name={[field.name, 'itemId']} rules={required} style={{ marginBottom: 8, width: 320 }}>
-                <Select showSearch={{ optionFilterProp: 'label' }} placeholder={t('reports.item')} options={itemOptions} />
-              </Form.Item>
-              <Form.Item name={[field.name, 'quantity']} rules={required} style={{ marginBottom: 8 }}>
-                <InputNumber min={0} decimalSeparator="," placeholder={t('stock.quantity')} style={{ width: 140 }} />
-              </Form.Item>
-              {fields.length > 1 && <Button icon={<DeleteOutlined />} onClick={() => remove(field.name)} />}
+            <Flex key={field.key} vertical>
+              <Flex gap={8} align="start">
+                <Form.Item name={[field.name, 'itemId']} rules={required} style={{ marginBottom: 8, width: 320 }}>
+                  <Select showSearch={{ optionFilterProp: 'label' }} placeholder={t('reports.item')} options={itemOptions} />
+                </Form.Item>
+                <Form.Item name={[field.name, 'quantity']} rules={required} style={{ marginBottom: 8 }}>
+                  <InputNumber min={0} decimalSeparator="," placeholder={t('stock.quantity')} style={{ width: 140 }} />
+                </Form.Item>
+                {fields.length > 1 && <Button icon={<DeleteOutlined />} onClick={() => remove(field.name)} />}
+              </Flex>
+              {serialForm && (
+                <Form.Item
+                  noStyle
+                  dependencies={[['lines', field.name, 'itemId'], 'fromWarehouseId', 'ownerCustomerId']}
+                >
+                  {() => {
+                    const itemId = serialForm.getFieldValue(['lines', field.name, 'itemId']) as string | undefined
+                    return isSerial(itemOptions, itemId) ? (
+                      <TransferSerials
+                        form={serialForm}
+                        name={field.name}
+                        itemId={itemId!}
+                        warehouseId={serialForm.getFieldValue('fromWarehouseId') as string | undefined}
+                        ownerCustomerId={serialForm.getFieldValue('ownerCustomerId') as string | undefined}
+                      />
+                    ) : null
+                  }}
+                </Form.Item>
+              )}
             </Flex>
           ))}
           <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({})}>
