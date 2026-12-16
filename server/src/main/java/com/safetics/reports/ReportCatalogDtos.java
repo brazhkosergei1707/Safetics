@@ -73,14 +73,24 @@ public final class ReportCatalogDtos {
             @NotNull String unit,
             @NotNull boolean serialTracked,
             String templateKey,
-            @NotNull boolean archived) {
+            @NotNull boolean archived,
+            @NotNull List<UUID> activityCodeIds) {
     }
 
+    /**
+     * activityCodeIds — коди операцій, під рядками яких вноситься позиція (бентоніт → DRL); порожньо —
+     * загальна позиція (паливо): розділ «Витрати» рапорту й задачі. null при зміні — без змін.
+     */
     public record ConsumableItemRequest(
             @NotBlank String code,
             @NotNull Map<String, String> name,
             @NotBlank String unit,
-            Boolean serialTracked) {
+            Boolean serialTracked,
+            List<UUID> activityCodeIds) {
+
+        public ConsumableItemRequest(String code, Map<String, String> name, String unit, Boolean serialTracked) {
+            this(code, name, unit, serialTracked, null);
+        }
     }
 
     /** Коди операцій, які додаються в проєкт. */

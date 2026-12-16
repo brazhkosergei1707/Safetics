@@ -27,7 +27,13 @@ public class ConsumableItemService {
     private static final TypeReference<Map<String, String>> NAME = new TypeReference<>() {
     };
     private static final String SELECT =
-            "select id, code, name, unit, serial_tracked, template_key, archived_at from consumable_item";
+            """
+            select i.id, i.code, i.name, i.unit, i.serial_tracked, i.template_key, i.archived_at,
+                   coalesce((select array_agg(c.activity_code_id order by ac.code)
+                             from consumable_item_code c join activity_code ac on ac.id = c.activity_code_id
+                             where c.item_id = i.id), '{}') as activity_code_ids
+            from consumable_item i
+            """;
 
     private final JdbcClient db;
     private final JsonMapper json;
@@ -40,16 +46,16 @@ public class ConsumableItemService {
     }
 
     public List<ConsumableItemView> list(boolean includeArchived) {
-        return db.sql(SELECT + (includeArchived ? "" : " where archived_at is null") + " order by code")
+        return db.sql(SELECT + (includeArchived ? "" : " where i.archived_at is null") + " order by i.code")
                 .query(this::map).list();
     }
 
     public ConsumableItemView get(UUID id) {
-        return db.sql(SELECT + " where id = ?").param(id).query(this::map).optional().orElseThrow(ApiException::notFound);
+        return db.sql(SELECT + " where i.id = ?").param(id).query(this::map).optional().orElseThrow(ApiException::notFound);
     }
 
     public Optional<ConsumableItemView> findByCode(String code) {
-        return db.sql(SELECT + " where code = ?").param(code).query(this::map).optional();
+        return db.sql(SELECT + " where i.code = ?").param(code).query(this::map).optional();
     }
 
     public ConsumableItemView create(ConsumableItemRequest request, String templateKey) {
@@ -65,6 +71,9 @@ public class ConsumableItemService {
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()),
                         request.unit().trim(), Boolean.TRUE.equals(request.serialTracked()), templateKey)
                 .query(UUID.class).single();
+        if (request.activityCodeIds() != null) {
+            saveCodes(id, request.activityCodeIds());
+        }
         audit.record("consumable_item", id, "create", Map.of("code", request.code()));
         return get(id);
     }
@@ -82,6 +91,9 @@ public class ConsumableItemService {
                 .params(json.writeValueAsString(request.name()), request.unit().trim(),
                         Boolean.TRUE.equals(request.serialTracked()), id)
                 .update();
+        if (request.activityCodeIds() != null) {
+            saveCodes(id, request.activityCodeIds());
+        }
         audit.record("consumable_item", id, "update", Map.of("code", request.code()));
         return get(id);
     }
@@ -95,6 +107,21 @@ public class ConsumableItemService {
                 .param(id).update();
         audit.record("consumable_item", id, archived ? "archive" : "restore", Map.of("code", existing.code()));
         return get(id);
+    }
+
+    private void saveCodes(UUID id, List<UUID> codeIds) {
+        List<UUID> unique = codeIds.stream().distinct().toList();
+        for (UUID codeId : unique) {
+            if (!Boolean.TRUE.equals(db.sql("select exists (select 1 from activity_code where id = ?)").param(codeId)
+                    .query(Boolean.class).single())) {
+                throw ApiException.validation("activityCodeIds", "not_found");
+            }
+        }
+        db.sql("delete from consumable_item_code where item_id = ?").param(id).update();
+        for (UUID codeId : unique) {
+            db.sql("insert into consumable_item_code (company_id, item_id, activity_code_id) values (?, ?, ?)")
+                    .params(TenantContext.requireCompanyId(), id, codeId).update();
+        }
     }
 
     private static void validate(ConsumableItemRequest request) {
@@ -121,6 +148,7 @@ public class ConsumableItemService {
                 rs.getString("unit"),
                 rs.getBoolean("serial_tracked"),
                 rs.getString("template_key"),
-                rs.getObject("archived_at") != null);
+                rs.getObject("archived_at") != null,
+                List.of((UUID[]) rs.getArray("activity_code_ids").getArray()));
     }
 }

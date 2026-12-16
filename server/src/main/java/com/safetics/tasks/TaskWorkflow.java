@@ -32,6 +32,10 @@ import com.safetics.core.web.ApiException;
 import com.safetics.projects.ProjectDtos.ProjectView;
 import com.safetics.projects.ProjectRoles;
 import com.safetics.projects.ProjectService;
+import com.safetics.tasks.TaskDtos.TaskConsumableRequest;
+import com.safetics.tasks.TaskDtos.TaskConsumableView;
+import com.safetics.tasks.TaskDtos.TaskConsumablesRequest;
+import com.safetics.tasks.TaskDtos.TaskConsumablesView;
 import com.safetics.tasks.TaskDtos.TaskCreateRequest;
 import com.safetics.tasks.TaskDtos.TaskHistoryEntry;
 import com.safetics.tasks.TaskDtos.TaskLinksView;
@@ -224,6 +228,88 @@ public class TaskWorkflow {
 
     public Optional<TaskView> find(UUID id) {
         return db.sql(SELECT + " where t.id = ?").param(id).query(this::map).optional();
+    }
+
+    private static final TypeReference<Map<String, String>> NAMES = new TypeReference<>() {
+    };
+
+    /** Витрати задачі. Задачі зміни (рапорт, чек-лист) витрат не мають — вони в рапорті. */
+    public TaskConsumablesView consumables(UUID id) {
+        TaskView task = get(id);
+        ProjectView project = projects.get(task.projectId());
+        Actor actor = actor(project);
+        boolean assignee = actor.userId() != null && actor.userId().equals(task.assigneeId());
+        boolean canEdit = (actor.full() || assignee) && !CLOSED.contains(task.statusCategory())
+                && !"closed".equals(project.status()) && task.workShiftId() == null;
+        List<TaskConsumableView> items = db.sql("""
+                        select c.item_id, i.code, i.name, i.unit, c.quantity, c.comment
+                        from task_consumable c join consumable_item i on i.id = c.item_id
+                        where c.task_id = ? order by c.sort_order
+                        """)
+                .param(id)
+                .query((rs, n) -> new TaskConsumableView(rs.getObject("item_id", UUID.class), rs.getString("code"),
+                        json.readValue(rs.getString("name"), NAMES), rs.getString("unit"), rs.getBigDecimal("quantity"),
+                        rs.getString("comment")))
+                .list();
+        return new TaskConsumablesView(items, canEdit);
+    }
+
+    @Transactional
+    public TaskConsumablesView setConsumables(UUID id, TaskConsumablesRequest request) {
+        TaskView task = get(id);
+        ProjectView project = openProject(task.projectId());
+        Actor actor = actor(project);
+        boolean assignee = actor.userId() != null && actor.userId().equals(task.assigneeId());
+        if (!actor.full() && !assignee) {
+            throw forbidden();
+        }
+        if (CLOSED.contains(task.statusCategory())) {
+            throw ApiException.conflict("task_closed");
+        }
+        if (task.workShiftId() != null) {
+            throw ApiException.conflict("shift_task_consumables");
+        }
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (int i = 0; i < request.items().size(); i++) {
+            TaskConsumableRequest item = request.items().get(i);
+            String prefix = "items[" + i + "].";
+            Boolean general = db.sql("""
+                            select not exists (select 1 from consumable_item_code c where c.item_id = i.id)
+                            from consumable_item i where i.id = ? and i.archived_at is null
+                            """)
+                    .param(item.itemId()).query(Boolean.class).optional().orElse(null);
+            if (general == null) {
+                errors.put(prefix + "itemId", "not_found");
+            } else if (!general) {
+                errors.put(prefix + "itemId", "code_item");
+            }
+            if (item.quantity().signum() <= 0) {
+                errors.put(prefix + "quantity", "too_small");
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.validation(errors);
+        }
+        List<Map<String, Object>> before = consumables(id).items().stream()
+                .<Map<String, Object>>map(c -> Map.of("item", c.itemCode(), "quantity", c.quantity())).toList();
+        db.sql("delete from task_consumable where task_id = ?").param(id).update();
+        UUID companyId = TenantContext.requireCompanyId();
+        for (int i = 0; i < request.items().size(); i++) {
+            TaskConsumableRequest item = request.items().get(i);
+            db.sql("""
+                            insert into task_consumable (company_id, task_id, item_id, quantity, comment, sort_order, created_by)
+                            values (?, ?, ?, ?, ?, ?, ?)
+                            """)
+                    .params(companyId, id, item.itemId(), item.quantity(), blankToNull(item.comment()), i, currentUserId())
+                    .update();
+        }
+        List<Map<String, Object>> after = consumables(id).items().stream()
+                .<Map<String, Object>>map(c -> Map.of("item", c.itemCode(), "quantity", c.quantity())).toList();
+        if (!before.equals(after)) {
+            history(id, "consumables", Map.of("before", before, "after", after));
+            audit.record("task", id, "consumables", Map.of("items", after));
+        }
+        return consumables(id);
     }
 
     public TaskLinksView links(UUID id) {

@@ -31,6 +31,14 @@ export interface TimeRow {
   comment?: string
   interval?: IntervalFields
   volume?: VolumeFields
+  /** Витрати під рядком: позиції, прив'язані до коду рядка (бентоніт під бурінням) */
+  consumables?: RowConsumable[]
+}
+
+export interface RowConsumable {
+  itemId?: string
+  quantity?: number
+  comment?: string
 }
 
 /** Рядки рапорту → рядки форми (час — у годинник зміни). */

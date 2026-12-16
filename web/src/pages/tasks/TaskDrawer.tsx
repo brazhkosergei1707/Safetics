@@ -57,6 +57,7 @@ import { customerPayload } from '../services/customerPayload'
 import { useAssigneeOptions, useTaskRights } from './taskRights'
 import { useServiceUnits } from '../services/units'
 import { ItemsBlock } from '../items/ItemsBlock'
+import { TaskConsumablesBlock } from './TaskConsumablesBlock'
 
 interface FormValues {
   title: string
@@ -603,6 +604,8 @@ export function TaskDrawer({
           )}
 
           {hasPermission(session, 'item.view') && <ItemsBlock taskId={current.id} canCreate={fullEdit} />}
+
+          {!current.workShiftId && <TaskConsumablesBlock taskId={current.id} />}
 
           <Divider titlePlacement="start">{t('tasks.links')}</Divider>
           {(['blockedBy', 'blocks', 'related'] as const).map((group) =>

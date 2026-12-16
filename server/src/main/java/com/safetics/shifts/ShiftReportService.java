@@ -410,7 +410,7 @@ public class ShiftReportService {
         WorkShiftView shift = shifts.get(shiftId);
         // Перевірка тими ж правилами; витрати й лічильники — з рапорту як є
         validate(shift, new ShiftReportRequest(null, request.times(), request.quantities(),
-                consumableRequests(report.id()), meterRequests(report.id()), report.version()));
+                consumableRequests(report.id()), meterRequests(report.id()), report.version()), false);
         if (!timeErrors(previewTimes(request.times()), shift.durationMinutes()).isEmpty()) {
             throw ApiException.validation("times", "incomplete");
         }
@@ -668,7 +668,8 @@ public class ShiftReportService {
     }
 
     private List<ConsumableRequest> consumableRequests(UUID reportId) {
-        return consumables(reportId).stream().map(c -> new ConsumableRequest(c.itemId(), c.quantity(), c.comment())).toList();
+        return consumables(reportId).stream()
+                .map(c -> new ConsumableRequest(c.itemId(), c.quantity(), c.comment(), c.timeIndex())).toList();
     }
 
     private List<MeterRequest> meterRequests(UUID reportId) {
@@ -681,6 +682,11 @@ public class ShiftReportService {
     // ---------------------------------------------------------------- перевірки
 
     private void validate(WorkShiftView shift, ShiftReportRequest request) {
+        validate(shift, request, true);
+    }
+
+    /** checkConsumableCodes — false для правки замовника: журнал інший, витрати — з рапорту як є. */
+    private void validate(WorkShiftView shift, ShiftReportRequest request, boolean checkConsumableCodes) {
         Map<String, String> errors = new LinkedHashMap<>();
         Set<UUID> allowed = new HashSet<>(allowedCodes(shift));
         for (int i = 0; i < request.times().size(); i++) {
@@ -791,6 +797,22 @@ public class ShiftReportService {
             String prefix = "consumables[" + i + "].";
             if (!exists("select 1 from consumable_item where id = ?", consumable.itemId())) {
                 errors.put(prefix + "itemId", "not_found");
+            } else if (checkConsumableCodes) {
+                // Прив'язана до кодів — лише під рядком з таким кодом; загальна — у розділі «Витрати»
+                List<UUID> itemCodes = db.sql("select activity_code_id from consumable_item_code where item_id = ?")
+                        .param(consumable.itemId()).query(UUID.class).list();
+                Integer row = consumable.timeIndex();
+                if (itemCodes.isEmpty()) {
+                    if (row != null) {
+                        errors.put(prefix + "itemId", "general_item");
+                    }
+                } else if (row == null) {
+                    errors.put(prefix + "itemId", "code_item");
+                } else if (row < 0 || row >= request.times().size()) {
+                    errors.put(prefix + "timeIndex", "not_found");
+                } else if (!itemCodes.contains(request.times().get(row).activityCodeId())) {
+                    errors.put(prefix + "itemId", "wrong_code");
+                }
             }
             if (consumable.quantity().signum() <= 0) {
                 errors.put(prefix + "quantity", "too_small");
@@ -1086,7 +1108,7 @@ public class ShiftReportService {
 
     private List<ConsumableView> consumables(UUID reportId) {
         return db.sql("""
-                        select c.item_id, i.code, i.name, i.unit, c.quantity, c.comment
+                        select c.item_id, i.code, i.name, i.unit, c.quantity, c.comment, c.time_index
                         from shift_report_consumable c join consumable_item i on i.id = c.item_id
                         where c.report_id = ?
                         order by c.sort_order
@@ -1094,7 +1116,7 @@ public class ShiftReportService {
                 .param(reportId)
                 .query((rs, n) -> new ConsumableView(rs.getObject("item_id", UUID.class), rs.getString("code"),
                         json.readValue(rs.getString("name"), NAME), rs.getString("unit"), rs.getBigDecimal("quantity"),
-                        rs.getString("comment")))
+                        rs.getString("comment"), rs.getObject("time_index", Integer.class)))
                 .list();
     }
 
@@ -1265,11 +1287,12 @@ public class ShiftReportService {
         for (int i = 0; i < request.consumables().size(); i++) {
             ConsumableRequest consumable = request.consumables().get(i);
             db.sql("""
-                            insert into shift_report_consumable (company_id, report_id, item_id, quantity, comment, sort_order)
-                            values (?, ?, ?, ?, ?, ?)
+                            insert into shift_report_consumable (company_id, report_id, item_id, quantity, comment, sort_order,
+                                                                 time_index)
+                            values (?, ?, ?, ?, ?, ?, ?)
                             """)
                     .params(companyId, reportId, consumable.itemId(), consumable.quantity(),
-                            blankToNull(consumable.comment()), i)
+                            blankToNull(consumable.comment()), i, consumable.timeIndex())
                     .update();
         }
         for (MeterRequest meter : request.meters()) {

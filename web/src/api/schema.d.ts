@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/consumables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["consumables"];
+        put: operations["setConsumables"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/task-types/{id}": {
         parameters: {
             query?: never;
@@ -2615,6 +2631,30 @@ export interface components {
             customerId?: string;
             customerName?: string;
         };
+        TaskConsumableRequest: {
+            /** Format: uuid */
+            itemId: string;
+            quantity: number;
+            comment?: string;
+        };
+        TaskConsumablesRequest: {
+            items: components["schemas"]["TaskConsumableRequest"][];
+        };
+        TaskConsumableView: {
+            /** Format: uuid */
+            itemId: string;
+            itemCode: string;
+            itemName: {
+                [key: string]: string;
+            };
+            unit: string;
+            quantity: number;
+            comment?: string;
+        };
+        TaskConsumablesView: {
+            items: components["schemas"]["TaskConsumableView"][];
+            canEdit: boolean;
+        };
         FieldDefinition: {
             key: string;
             label: {
@@ -2705,6 +2745,8 @@ export interface components {
             itemId: string;
             quantity: number;
             comment?: string;
+            /** Format: int32 */
+            timeIndex?: number;
         };
         DrillIntervalRequest: {
             depthFrom: number;
@@ -2796,6 +2838,8 @@ export interface components {
             unit: string;
             quantity: number;
             comment?: string;
+            /** Format: int32 */
+            timeIndex?: number;
         };
         CorrectionView: {
             comment: string;
@@ -3600,6 +3644,7 @@ export interface components {
             };
             unit: string;
             serialTracked?: boolean;
+            activityCodeIds?: string[];
         };
         ConsumableItemView: {
             /** Format: uuid */
@@ -3612,6 +3657,7 @@ export interface components {
             serialTracked: boolean;
             templateKey?: string;
             archived: boolean;
+            activityCodeIds: string[];
         };
         AssetUpdateRequest: {
             /** Format: uuid */
@@ -4845,6 +4891,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TaskView"];
+                };
+            };
+        };
+    };
+    consumables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaskConsumablesView"];
+                };
+            };
+        };
+    };
+    setConsumables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskConsumablesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaskConsumablesView"];
                 };
             };
         };

@@ -2,7 +2,7 @@ import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { AutoComplete, Button, Checkbox, Flex, Form, type FormInstance, Input, InputNumber, Select, TimePicker, Typography } from 'antd'
 import type { Dayjs } from 'dayjs'
 import { useTranslation } from 'react-i18next'
-import type { ActivityCode } from '../../api/reportCatalogs'
+import type { ActivityCode, ConsumableItem } from '../../api/reportCatalogs'
 import type { Schemas } from '../../api/client'
 import { localized } from '../../i18n/localized'
 import type { TimeRow } from './timeLog'
@@ -72,6 +72,8 @@ interface Props {
   firstFrom: () => Dayjs
   /** Кількість елементів рапорту за індексом рядка (серед заповнених рядків, як у запиті) */
   itemCounts?: Map<number, number>
+  /** Позиції витрат, прив'язані до кодів операцій: вносяться під рядком з таким кодом */
+  rowItems?: ConsumableItem[]
 }
 
 /**
@@ -79,7 +81,7 @@ interface Props {
  * (глибина від / до, типорозмір, керн, вихід, інші поля коду), код «кількість» — кількість в одиниці коду й
  * поля рядка. Задача (послуга тієї ж розмірності) й «від» підставляються з попередніх рядків або зміни.
  */
-export function TimeLogFields({ form, codes, taskOptions, prefill, editable, client, firstFrom, itemCounts }: Props) {
+export function TimeLogFields({ form, codes, taskOptions, prefill, editable, client, firstFrom, itemCounts, rowItems }: Props) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const rows = Form.useWatch('times', form) as TimeRow[] | undefined
@@ -271,6 +273,16 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
                     {t('items.inRow', { count: itemCount })}
                   </Typography.Text>
                 )}
+                {rowItems && (
+                  <RowConsumables
+                    rowName={field.name}
+                    items={rowItems.filter((i) => !!row?.activityCodeId && i.activityCodeIds.includes(row.activityCodeId))}
+                    allItems={rowItems}
+                    hasValues={(row?.consumables ?? []).length > 0}
+                    editable={editable}
+                    lang={lang}
+                  />
+                )}
                 {isQuantity && (
                   <Flex gap={8} align="start" wrap style={{ paddingInlineStart: 24 }}>
                     <Typography.Text type="secondary" style={{ lineHeight: '32px' }}>
@@ -313,6 +325,71 @@ export function TimeLogFields({ form, codes, taskOptions, prefill, editable, cli
             </Button>
           )}
         </>
+      )}
+    </Form.List>
+  )
+}
+
+/**
+ * Витрати під рядком журналу: лише позиції, прив'язані до коду рядка. Без таких позицій і без внесених витрат —
+ * нічого не показується. Позиція не цього коду (код рядка змінили) лишається у виборі — сервер підкаже помилку.
+ */
+function RowConsumables({ rowName, items, allItems, hasValues, editable, lang }: {
+  rowName: number
+  items: ConsumableItem[]
+  allItems: ConsumableItem[]
+  hasValues: boolean
+  editable: boolean
+  lang: string
+}) {
+  const { t } = useTranslation()
+  const form = Form.useFormInstance()
+  const list = (Form.useWatch(['times', rowName, 'consumables'], form) ?? []) as { itemId?: string }[]
+  if (items.length === 0 && !hasValues) return null
+  const byId = new Map(allItems.map((i) => [i.id, i]))
+  const required = [{ required: true, message: t('validation.required') }]
+  return (
+    <Form.List name={[rowName, 'consumables']}>
+      {(fields, { add, remove }) => (
+        <div data-testid={`row-consumables-${rowName}`} style={{ paddingInlineStart: 24 }}>
+          {fields.map((f) => {
+            const chosen = list[f.name]?.itemId
+            const options = [...items, ...(chosen && !items.some((i) => i.id === chosen) && byId.get(chosen) ? [byId.get(chosen)!] : [])]
+            return (
+              <Flex key={f.key} gap={8} align="start" wrap>
+                <Typography.Text type="secondary" style={{ lineHeight: '32px' }}>
+                  └ {t('reports.rowConsumable')}
+                </Typography.Text>
+                <Form.Item name={[f.name, 'itemId']} rules={required} style={{ marginBottom: 8, width: 220 }}>
+                  <Select
+                    showSearch={{ optionFilterProp: 'label' }}
+                    placeholder={t('reports.item')}
+                    options={options.map((i) => ({ value: i.id, label: localized(i.name, lang) }))}
+                  />
+                </Form.Item>
+                <Form.Item name={[f.name, 'quantity']} rules={required} style={{ marginBottom: 8 }}>
+                  <InputNumber min={0} step={1} decimalSeparator="," suffix={chosen ? byId.get(chosen)?.unit : undefined} style={{ width: 130 }} />
+                </Form.Item>
+                <Form.Item name={[f.name, 'comment']} style={{ marginBottom: 8, flex: 1, minWidth: 120 }}>
+                  <Input placeholder={t('reports.comment')} />
+                </Form.Item>
+                {editable && <Button icon={<DeleteOutlined />} onClick={() => remove(f.name)} />}
+              </Flex>
+            )
+          })}
+          {editable && items.length > 0 && (
+            <Button
+              size="small"
+              type="link"
+              icon={<PlusOutlined />}
+              data-testid={`row-consumable-add-${rowName}`}
+              onClick={() => add(items.length === 1 ? { itemId: items[0].id } : {})}
+              style={{ paddingInlineStart: 0, marginBottom: 8 }}
+            >
+              {t('reports.addRowConsumable')}
+            </Button>
+          )}
+        </div>
       )}
     </Form.List>
   )

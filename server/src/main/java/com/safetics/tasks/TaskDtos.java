@@ -233,4 +233,29 @@ public final class TaskDtos {
             @NotNull UUID taskId,
             @NotBlank @Schema(allowableValues = {"blocks", "blocked_by", "relates"}) String kind) {
     }
+
+    /** Витрата в задачі: лише загальні позиції витрат (без прив'язки до кодів операцій). */
+    public record TaskConsumableView(
+            @NotNull UUID itemId,
+            @NotNull String itemCode,
+            @NotNull Map<String, String> itemName,
+            @NotNull String unit,
+            @NotNull java.math.BigDecimal quantity,
+            String comment) {
+    }
+
+    public record TaskConsumableRequest(
+            @NotNull UUID itemId,
+            @NotNull java.math.BigDecimal quantity,
+            String comment) {
+    }
+
+    /** Витрати задачі замінюються повністю. canEdit — виконавець або менеджер / супервайзер, поки задача відкрита. */
+    public record TaskConsumablesView(
+            @NotNull List<TaskConsumableView> items,
+            @NotNull boolean canEdit) {
+    }
+
+    public record TaskConsumablesRequest(@NotNull @Valid List<TaskConsumableRequest> items) {
+    }
 }

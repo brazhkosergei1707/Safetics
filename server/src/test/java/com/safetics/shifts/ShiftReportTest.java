@@ -340,6 +340,52 @@ class ShiftReportTest extends AbstractIntegrationTest {
         return shift;
     }
 
+    @Test
+    void consumablesBoundToCodesAndInTasks() {
+        Response bentonite = admin.post("/api/v1/consumable-items", Map.of("code", "bent_rp", "name", Map.of("uk", "Бентоніт"),
+                "unit", "мішок", "activityCodeIds", List.of(codes.get("DRL"))));
+        assertThat(bentonite.status()).as(bentonite.toString()).isEqualTo(201);
+        assertThat(bentonite.at("activityCodeIds").toString()).isEqualTo("[" + codes.get("DRL") + "]");
+        String bent = bentonite.str("id");
+        String diesel = items.get("diesel");
+
+        String shiftId = shift(today().minusDays(14)).str("id");
+        Map<String, Object> body = body(List.of(time(0, 400, "DRL", holeTask), time(400, DURATION, "MAINT", null)),
+                List.of(interval(0, 5, 5)), 0);
+        body.put("consumables", List.of(Map.of("itemId", bent, "quantity", 2)));
+        assertThat(admin.put(report(shiftId), body).field("consumables[0].itemId")).as("не під рядком").isEqualTo("code_item");
+        body.put("consumables", List.of(Map.of("itemId", bent, "quantity", 2, "timeIndex", 1)));
+        assertThat(admin.put(report(shiftId), body).field("consumables[0].itemId")).as("рядок MAINT").isEqualTo("wrong_code");
+        body.put("consumables", List.of(Map.of("itemId", bent, "quantity", 2, "timeIndex", 5)));
+        assertThat(admin.put(report(shiftId), body).field("consumables[0].timeIndex")).isEqualTo("not_found");
+        body.put("consumables", List.of(Map.of("itemId", diesel, "quantity", 50, "timeIndex", 0)));
+        assertThat(admin.put(report(shiftId), body).field("consumables[0].itemId")).as("загальна — не під рядком")
+                .isEqualTo("general_item");
+
+        body.put("consumables", List.of(Map.of("itemId", bent, "quantity", 2, "timeIndex", 0),
+                Map.of("itemId", diesel, "quantity", 50)));
+        Response saved = admin.put(report(shiftId), body);
+        assertThat(saved.status()).as(saved.toString()).isEqualTo(200);
+        assertThat(saved.at("consumables[0].timeIndex")).isEqualTo(0);
+        assertThat(saved.at("consumables[1].timeIndex")).isNull();
+
+        // Задача: лише загальні позиції; задачі зміни — без витрат (вони в рапорті)
+        String path = "/api/v1/tasks/" + holeTask + "/consumables";
+        assertThat(admin.get(path).at("canEdit")).isEqualTo(true);
+        assertThat(admin.put(path, Map.of("items", List.of(Map.of("itemId", bent, "quantity", 1)))).field("items[0].itemId"))
+                .isEqualTo("code_item");
+        Response task = admin.put(path, Map.of("items", List.of(Map.of("itemId", diesel, "quantity", 30, "comment", "генератор"))));
+        assertThat(task.status()).as(task.toString()).isEqualTo(200);
+        assertThat(task.str("items[0].itemCode")).isEqualTo("diesel");
+        assertThat(admin.get("/api/v1/tasks/" + holeTask + "/history").list().toString()).contains("consumables");
+        String reportTask = (String) ((List<?>) admin.get("/api/v1/shifts/" + shiftId).at("tasks")).stream()
+                .<Map<?, ?>>map(t -> (Map<?, ?>) t).filter(t -> "shift_report".equals(t.get("typeCode")))
+                .findFirst().orElseThrow().get("id");
+        assertThat(admin.get("/api/v1/tasks/" + reportTask + "/consumables").at("canEdit")).isEqualTo(false);
+        assertThat(admin.put("/api/v1/tasks/" + reportTask + "/consumables", Map.of("items", List.of())).str("error"))
+                .isEqualTo("shift_task_consumables");
+    }
+
     private void closeChecklist(String shiftId) {
         Map<?, ?> checklist = ((List<?>) admin.get("/api/v1/shifts/" + shiftId).at("tasks")).stream()
                 .<Map<?, ?>>map(t -> (Map<?, ?>) t).filter(t -> "shift_checklist".equals(t.get("typeCode")))

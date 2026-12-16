@@ -131,6 +131,76 @@
         }
       }
     },
+    "/api/v1/tasks/{id}/consumables": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "operationId": "consumables",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConsumablesView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "tasks"
+        ],
+        "operationId": "setConsumables",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskConsumablesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConsumablesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/task-types/{id}": {
       "put": {
         "tags": [
@@ -7688,6 +7758,91 @@
           "version"
         ]
       },
+      "TaskConsumableRequest": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemId",
+          "quantity"
+        ]
+      },
+      "TaskConsumablesRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskConsumableRequest"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TaskConsumableView": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemCode",
+          "itemId",
+          "itemName",
+          "quantity",
+          "unit"
+        ]
+      },
+      "TaskConsumablesView": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskConsumableView"
+            }
+          },
+          "canEdit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canEdit",
+          "items"
+        ]
+      },
       "FieldDefinition": {
         "type": "object",
         "properties": {
@@ -8020,6 +8175,10 @@
           },
           "comment": {
             "type": "string"
+          },
+          "timeIndex": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
@@ -8289,6 +8448,10 @@
           },
           "comment": {
             "type": "string"
+          },
+          "timeIndex": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
@@ -10798,6 +10961,13 @@
           },
           "serialTracked": {
             "type": "boolean"
+          },
+          "activityCodeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -10833,9 +11003,17 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "activityCodeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
+          "activityCodeIds",
           "archived",
           "code",
           "id",

@@ -1,5 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Drawer, Flex, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag } from 'antd'
+import { App, Button, Drawer, Flex, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
@@ -46,6 +46,7 @@ interface ItemForm {
   name: string
   unit: string
   serialTracked: boolean
+  activityCodeIds?: string[]
 }
 
 /** Довідники рапорту: коди операцій (з категорією й «оплачуваний») і позиції витрат. catalog.manage. */
@@ -58,6 +59,7 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
   const saveCode = useSaveActivityCode()
   const saveItem = useSaveConsumableItem()
   const archiveCode = useArchiveActivityCode()
+  const codeById = new Map((codes.data ?? []).map((c) => [c.id, c]))
   const archiveItem = useArchiveConsumableItem()
   const [tab, setTab] = useState<'codes' | 'items'>('codes')
   const [editingCode, setEditingCode] = useState<{ code?: ActivityCode } | null>(null)
@@ -96,7 +98,13 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
     itemForm.resetFields()
     itemForm.setFieldsValue(
       item
-        ? { code: item.code, name: localized(item.name, lang), unit: item.unit, serialTracked: item.serialTracked }
+        ? {
+            code: item.code,
+            name: localized(item.name, lang),
+            unit: item.unit,
+            serialTracked: item.serialTracked,
+            activityCodeIds: item.activityCodeIds,
+          }
         : { serialTracked: false },
     )
     setEditingItem({ item })
@@ -148,6 +156,7 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
           name: { ...(editingItem?.item?.name ?? {}), [lang]: values.name },
           unit: values.unit,
           serialTracked: values.serialTracked,
+          activityCodeIds: values.activityCodeIds ?? [],
         },
       },
       {
@@ -348,6 +357,20 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
           },
           { title: t('reportCatalogs.unit'), dataIndex: 'unit', width: 80 },
           {
+            title: t('reportCatalogs.itemCodes'),
+            key: 'codes',
+            render: (_, item) =>
+              item.activityCodeIds.length === 0 ? (
+                <Typography.Text type="secondary">{t('reportCatalogs.generalItem')}</Typography.Text>
+              ) : (
+                <Flex gap={4} wrap>
+                  {item.activityCodeIds.map((id) => (
+                    <Tag key={id}>{codeById.get(id)?.code ?? '…'}</Tag>
+                  ))}
+                </Flex>
+              ),
+          },
+          {
             title: t('reportCatalogs.serialTracked'),
             dataIndex: 'serialTracked',
             render: (serial: boolean) => (serial ? t('common.yes') : ''),
@@ -390,6 +413,17 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
           <Switch />
         </Form.Item>
       </Flex>
+      <Form.Item name="activityCodeIds" label={t('reportCatalogs.itemCodes')} extra={t('reportCatalogs.itemCodesHint')}>
+        <Select
+          mode="multiple"
+          allowClear
+          data-testid="item-codes"
+          showSearch={{ optionFilterProp: 'label' }}
+          options={(codes.data ?? [])
+            .filter((c) => !c.archived || editingItem?.item?.activityCodeIds.includes(c.id))
+            .map((c) => ({ value: c.id, label: `${c.code} · ${localized(c.name, lang)}` }))}
+        />
+      </Form.Item>
     </Form>
   )
 

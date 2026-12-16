@@ -100,13 +100,15 @@ public final class ShiftReportDtos {
             String comment) {
     }
 
+    /** timeIndex — рядок журналу (позиція, прив'язана до кодів операцій); порожньо — розділ «Витрати». */
     public record ConsumableView(
             @NotNull UUID itemId,
             @NotNull String itemCode,
             @NotNull Map<String, String> itemName,
             @NotNull String unit,
             @NotNull BigDecimal quantity,
-            String comment) {
+            String comment,
+            Integer timeIndex) {
     }
 
     /** previousEnd — значення на кінець попередньої зміни (для заповнення й попередження). */
@@ -276,10 +278,19 @@ public final class ShiftReportDtos {
             String comment) {
     }
 
+    /**
+     * timeIndex — індекс рядка журналу: позиція, прив'язана до кодів операцій, — лише під рядком з її кодом;
+     * загальна — без рядка (розділ «Витрати»).
+     */
     public record ConsumableRequest(
             @NotNull UUID itemId,
             @NotNull BigDecimal quantity,
-            String comment) {
+            String comment,
+            Integer timeIndex) {
+
+        public ConsumableRequest(UUID itemId, BigDecimal quantity, String comment) {
+            this(itemId, quantity, comment, null);
+        }
     }
 
     public record MeterRequest(

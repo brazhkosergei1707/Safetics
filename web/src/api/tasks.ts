@@ -98,6 +98,27 @@ export function useTaskHistory(id: string | undefined) {
   })
 }
 
+export function useTaskConsumables(id: string | undefined) {
+  return useQuery({
+    queryKey: ['tasks', 'consumables', id],
+    queryFn: () => unwrap(api.GET('/api/v1/tasks/{id}/consumables', { params: { path: { id: id! } } })),
+    enabled: !!id,
+  })
+}
+
+export function useSaveTaskConsumables() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Schemas['TaskConsumablesRequest'] }) =>
+      unwrap(api.PUT('/api/v1/tasks/{id}/consumables', { params: { path: { id } }, body })),
+    onSuccess: (_, { id }) =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['tasks', 'consumables', id] }),
+        client.invalidateQueries({ queryKey: ['tasks', 'history', id] }),
+      ]),
+  })
+}
+
 /** Після будь-якої зміни задачі оновлюємо всі списки задач і послуги (синхронізація статусів). */
 function useInvalidateTasks() {
   const client = useQueryClient()

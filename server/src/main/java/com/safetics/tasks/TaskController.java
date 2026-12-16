@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.safetics.tasks.TaskDtos.TaskConsumablesRequest;
+import com.safetics.tasks.TaskDtos.TaskConsumablesView;
 import com.safetics.tasks.TaskDtos.TaskCreateRequest;
 import com.safetics.tasks.TaskDtos.TaskHistoryEntry;
 import com.safetics.tasks.TaskDtos.TaskLinkRequest;
@@ -137,6 +139,16 @@ public class TaskController {
     @PostMapping("/tasks/{id}/status")
     public TaskView changeStatus(@PathVariable("id") UUID id, @Valid @RequestBody TaskStatusRequest request) {
         return tasks.changeStatus(id, request);
+    }
+
+    @GetMapping("/tasks/{id}/consumables")
+    public TaskConsumablesView consumables(@PathVariable("id") UUID id) {
+        return tasks.consumables(id);
+    }
+
+    @PutMapping("/tasks/{id}/consumables")
+    public TaskConsumablesView setConsumables(@PathVariable("id") UUID id, @Valid @RequestBody TaskConsumablesRequest request) {
+        return tasks.setConsumables(id, request);
     }
 
     @GetMapping("/tasks/{id}/links")

@@ -124,9 +124,18 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
     const isNew = r.status === 'new'
     return {
       notes: r.notes ?? undefined,
-      times: isNew ? [{ from: offsetToClock(0) }] : timeRowsFromReport(r.times, offsetToClock),
+      times: isNew
+        ? [{ from: offsetToClock(0) }]
+        : timeRowsFromReport(r.times, offsetToClock).map((row, i) => ({
+            ...row,
+            consumables: r.consumables
+              .filter((x) => x.timeIndex === i)
+              .map((x) => ({ itemId: x.itemId, quantity: x.quantity, comment: x.comment ?? undefined })),
+          })),
       quantities: r.quantities.map((x) => ({ serviceId: x.serviceId, quantity: x.quantity, comment: x.comment ?? undefined })),
-      consumables: r.consumables.map((x) => ({ itemId: x.itemId, quantity: x.quantity, comment: x.comment ?? undefined })),
+      consumables: r.consumables
+        .filter((x) => x.timeIndex == null)
+        .map((x) => ({ itemId: x.itemId, quantity: x.quantity, comment: x.comment ?? undefined })),
       meters: r.meters.map((m) => ({
         assetId: m.assetId,
         assetCode: m.assetCode,
@@ -153,6 +162,9 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
   const quantityCodes = new Set((codes.data ?? []).filter((c) => c.volumeKind === 'quantity').map((c) => c.id))
   const legacyIntervals = (data?.intervals ?? []).filter((x) => !x.linked)
   const itemById = new Map((items.data ?? []).map((i) => [i.id, i]))
+  // Прив'язані до кодів операцій — під рядками журналу; загальні — у розділі «Витрати»
+  const codeItems = (items.data ?? []).filter((i) => i.activityCodeIds.length > 0)
+  const generalItems = (items.data ?? []).filter((i) => i.activityCodeIds.length === 0)
   const billableCodes = new Set((codes.data ?? []).filter((c) => c.billable).map((c) => c.id))
 
   const toBody = (v: FormValues) => ({
@@ -167,14 +179,43 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
     quantities: (v.quantities ?? [])
       .filter((x) => x.serviceId && x.quantity != null)
       .map((x) => ({ serviceId: x.serviceId!, quantity: x.quantity!, comment: x.comment })),
-    consumables: (v.consumables ?? [])
-      .filter((x) => x.itemId && x.quantity != null)
-      .map((x) => ({ itemId: x.itemId!, quantity: x.quantity!, comment: x.comment })),
+    consumables: [
+      // Під рядками — індекс серед заповнених рядків (як у запиті журналу)
+      ...(v.times ?? [])
+        .filter((x) => x?.from && x?.to && x?.activityCodeId)
+        .flatMap((row, timeIndex) =>
+          (row.consumables ?? [])
+            .filter((x) => x?.itemId && x?.quantity != null)
+            .map((x) => ({ itemId: x.itemId!, quantity: x.quantity!, comment: x.comment, timeIndex })),
+        ),
+      ...(v.consumables ?? [])
+        .filter((x) => x.itemId && x.quantity != null)
+        .map((x) => ({ itemId: x.itemId!, quantity: x.quantity!, comment: x.comment })),
+    ],
     meters: (v.meters ?? [])
       .filter((m) => m.startValue != null && m.endValue != null)
       .map((m) => ({ assetId: m.assetId, startValue: m.startValue!, endValue: m.endValue! })),
     items: showItems ? entriesToRequest(reportItems) : undefined,
   })
+
+  /** Помилки витрат з сервера (consumables[k] — спершу під рядками, далі розділ) → поля форми. */
+  const consumableRename = (v: FormValues) => {
+    const paths: string[] = []
+    ;(v.times ?? []).forEach((row, formRow) => {
+      if (!(row?.from && row?.to && row?.activityCodeId)) return
+      ;(row.consumables ?? []).forEach((x, j) => {
+        if (x?.itemId && x?.quantity != null) paths.push(`times[${formRow}].consumables[${j}]`)
+      })
+    })
+    ;(v.consumables ?? []).forEach((x, j) => {
+      if (x.itemId && x.quantity != null) paths.push(`consumables[${j}]`)
+    })
+    const rename: Record<string, string> = {}
+    paths.forEach((path, k) => {
+      for (const key of ['itemId', 'quantity', 'timeIndex']) rename[`consumables[${k}].${key}`] = `${path}.${key === 'timeIndex' ? 'itemId' : key}`
+    })
+    return rename
+  }
 
   const onSave = (v: FormValues) => {
     if (!shiftId) return
@@ -183,7 +224,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
       {
         onSuccess: () => message.success(t('common.saved')),
         onError: (error) => {
-          if (!applyFieldErrors(form, error, t)) message.error(errorMessage(error, t))
+          if (!applyFieldErrors(form, error, t, consumableRename(v))) message.error(errorMessage(error, t))
         },
       },
     )
@@ -391,6 +432,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
             editable={editable}
             firstFrom={() => offsetToClock(0)}
             itemCounts={itemCounts}
+            rowItems={codeItems}
           />
           {legacyIntervals.length > 0 && (
             <Alert
@@ -463,6 +505,9 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
           )}
 
           <Divider titlePlacement="start">{t('reports.consumables')}</Divider>
+          {editable && codeItems.length > 0 && (
+            <Typography.Paragraph type="secondary">{t('reports.consumablesHint')}</Typography.Paragraph>
+          )}
           <Form.List name="consumables">
             {(fields, { add, remove }) => (
               <>
@@ -474,7 +519,11 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
                         <Select
                           showSearch={{ optionFilterProp: 'label' }}
                           placeholder={t('reports.item')}
-                          options={(items.data ?? []).map((i) => ({ value: i.id, label: localized(i.name, lang) }))}
+                          options={[
+                            ...generalItems,
+                            // Уже внесена позиція, яку потім прив'язали до коду, лишається у виборі (сервер підкаже)
+                            ...(item && item.activityCodeIds.length > 0 ? [item] : []),
+                          ].map((i) => ({ value: i.id, label: localized(i.name, lang) }))}
                         />
                       </Form.Item>
                       <Form.Item name={[field.name, 'quantity']} rules={required} style={{ marginBottom: 8 }}>
