@@ -1,4 +1,4 @@
-import { DownOutlined, PlusOutlined } from '@ant-design/icons'
+import { DownOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import { App, Button, Dropdown, Flex, Form, Input, Modal, Popconfirm, Segmented, Table, Tag, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { useState } from 'react'
@@ -23,6 +23,7 @@ import { localized } from '../../i18n/localized'
 import { TaskDrawer } from '../tasks/TaskDrawer'
 import type { TaskDrawerState } from '../tasks/ProjectTasksTab'
 import { ServiceFormDrawer } from './ServiceFormDrawer'
+import { ServiceImportModal } from './ServiceImportModal'
 
 const STATUS_COLORS: Record<ServiceStatus, string | undefined> = {
   planned: 'blue',
@@ -52,6 +53,7 @@ export function ProjectServicesTab({ project }: { project: Project }) {
   const [filter, setFilter] = useState<Filter>('open')
   const [editing, setEditing] = useState<{ open: boolean; type?: ServiceType; service?: ServiceItem }>({ open: false })
   const [cancelling, setCancelling] = useState<ServiceItem>()
+  const [importing, setImporting] = useState(false)
   // Задача з картки послуги (відкривається поверх неї)
   const [taskDrawer, setTaskDrawer] = useState<TaskDrawerState>({ open: false })
   const [cancelForm] = Form.useForm<{ reason: string }>()
@@ -129,8 +131,18 @@ export function ProjectServicesTab({ project }: { project: Project }) {
             { value: 'all', label: t('projects.all') },
           ]}
         />
-        {canCreate && newButton}
+        {canCreate && (
+          <Flex gap={8}>
+            {activeTypes.length > 0 && (
+              <Button icon={<UploadOutlined />} onClick={() => setImporting(true)} data-testid="services-import">
+                {t('import.fromExcel')}
+              </Button>
+            )}
+            {newButton}
+          </Flex>
+        )}
       </Flex>
+      <ServiceImportModal project={project} types={activeTypes} open={importing} onClose={() => setImporting(false)} />
 
       <Table<ServiceItem>
         rowKey="id"

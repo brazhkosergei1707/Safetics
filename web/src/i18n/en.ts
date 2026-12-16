@@ -847,6 +847,13 @@ const en = {
     weekdays: { 0: 'Sun', 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat' },
   },
   import: {
+    servicesTitle: 'Import services from Excel',
+    servicesHint: 'Choose a service type and download this project template: customer, responsible, work unit and option fields are drop-down lists. Each row is created as a «New service» (number — automatic), checked before writing.',
+    serviceType: 'Service type',
+    servicesDone: 'Services created: {{count}}',
+    contractQuantity: 'Contract quantity',
+    assignee: 'Responsible',
+    unit: 'Work unit',
     template: 'Template',
     fromExcel: 'Import from Excel',
     previewTitle: 'Import check',

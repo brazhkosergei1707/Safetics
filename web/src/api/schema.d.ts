@@ -1076,6 +1076,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/services/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importServices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{projectId}/plan": {
         parameters: {
             query?: never;
@@ -2316,6 +2332,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["board"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{projectId}/services/import-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["importTemplate"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4441,6 +4473,29 @@ export interface components {
             /** Format: uuid */
             assetId?: string;
         };
+        ImportResult: {
+            rows: components["schemas"]["ImportRow"][];
+            /** Format: int32 */
+            created: number;
+            /** Format: int32 */
+            updated: number;
+            /** Format: int32 */
+            unchanged: number;
+            /** Format: int32 */
+            failed: number;
+            applied: boolean;
+        };
+        ImportRow: {
+            /** Format: int32 */
+            row: number;
+            key?: string;
+            /** @enum {string} */
+            action: "create" | "update" | "unchanged" | "error";
+            errors: {
+                [key: string]: string;
+            };
+            detail?: string;
+        };
         InclusionRequest: {
             /** Format: uuid */
             shiftId: string;
@@ -4595,29 +4650,6 @@ export interface components {
         PortalAccessResponse: {
             contact: components["schemas"]["ContactView"];
             newAccount: boolean;
-        };
-        ImportResult: {
-            rows: components["schemas"]["ImportRow"][];
-            /** Format: int32 */
-            created: number;
-            /** Format: int32 */
-            updated: number;
-            /** Format: int32 */
-            unchanged: number;
-            /** Format: int32 */
-            failed: number;
-            applied: boolean;
-        };
-        ImportRow: {
-            /** Format: int32 */
-            row: number;
-            key?: string;
-            /** @enum {string} */
-            action: "create" | "update" | "unchanged" | "error";
-            errors: {
-                [key: string]: string;
-            };
-            detail?: string;
         };
         LoginRequest: {
             phone: string;
@@ -7407,6 +7439,39 @@ export interface operations {
             };
         };
     };
+    importServices: {
+        parameters: {
+            query: {
+                typeId: string;
+                dryRun?: boolean;
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
     view: {
         parameters: {
             query: {
@@ -9696,6 +9761,31 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ShiftBoardView"];
+                };
+            };
+        };
+    };
+    importTemplate: {
+        parameters: {
+            query: {
+                typeId: string;
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };

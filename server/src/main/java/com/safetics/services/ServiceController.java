@@ -38,8 +38,10 @@ public class ServiceController {
 
     private final ServiceTypeService types;
     private final ServiceWorkflow services;
+    private final ServiceImportService imports;
 
-    public ServiceController(ServiceTypeService types, ServiceWorkflow services) {
+    public ServiceController(ServiceTypeService types, ServiceWorkflow services, ServiceImportService imports) {
+        this.imports = imports;
         this.types = types;
         this.services = services;
     }
@@ -91,6 +93,26 @@ public class ServiceController {
     @ResponseStatus(HttpStatus.CREATED)
     public ServiceView create(@PathVariable("projectId") UUID projectId, @Valid @RequestBody ServiceCreateRequest request) {
         return services.create(projectId, request);
+    }
+
+    /** Шаблон імпорту послуг проєкту одного типу: списки замовників, відповідальних, робочих одиниць, полів типу. */
+    @GetMapping("/projects/{projectId}/services/import-template")
+    public org.springframework.http.ResponseEntity<byte[]> importTemplate(@PathVariable("projectId") UUID projectId,
+                                                                         @RequestParam("typeId") UUID typeId,
+                                                                         @RequestParam(name = "lang", defaultValue = "uk") String lang) {
+        return com.safetics.core.export.TableImport.download(imports.template(projectId, typeId, lang));
+    }
+
+    /** Імпорт послуг з XLSX / CSV: кожен рядок — як «Нова послуга»; dryRun — лише перевірка (усе відкочується). */
+    @PostMapping(path = "/projects/{projectId}/services/import",
+            consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public com.safetics.core.export.ImportDtos.ImportResult importServices(
+            @PathVariable("projectId") UUID projectId,
+            @RequestParam("typeId") UUID typeId,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(name = "dryRun", defaultValue = "true") boolean dryRun,
+            @RequestParam(name = "lang", defaultValue = "uk") String lang) {
+        return imports.importServices(projectId, typeId, com.safetics.core.export.TableImport.read(file), lang, dryRun);
     }
 
     /** Замовники для вибору в послузі проєкту без замовника (з client.create — усі замовники компанії). */

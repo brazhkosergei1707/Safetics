@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
 import { PASSWORD, PEOPLE, type Person, phone, save, state } from './support/state.ts'
 import { openBoard } from './support/shifts.ts'
-import { as, button, choose, dialog, firstOfLastMonth, openProject, pickDate, row, tab, label, submitAndClose } from './support/ui.ts'
+import { as, button, choose, dialog, expectMessage, firstOfLastMonth, openProject, pickDate, row, tab, label, submitAndClose } from './support/ui.ts'
 
 // Розділ 4 регресійного плану: виконавці, призначення людей і обладнання, послуги.
 test.describe.configure({ mode: 'serial' })
@@ -186,5 +186,33 @@ test('4.15 робоча одиниця: основна послуга в тип�
   await expect(card).toBeVisible()
   await expect(card.getByTestId('service-name')).toHaveValue(unitName)
   await expect(card.getByRole('button', { name: t('common.save') })).toHaveCount(0)
+  await page.context().close()
+})
+
+test('4.18 імпорт послуг з Excel: перевірка рядків, створення', async ({ browser }) => {
+  const s = state()
+  const page = await as(browser, 'manager')
+  await openProject(page, s.projectCode)
+  await tab(page, t('projects.tabs.services'))
+  await page.getByTestId('services-import').click()
+  const modal = dialog(page)
+  await choose(page, modal.getByTestId('service-import-type'), 'Буріння свердловини')
+  const name = `Імпорт ${s.run}`
+  const csv = `Назва;Проєктна глибина;Типорозмір\n${name};100;HQ\nПомилка ${s.run};100;ZZ\n`
+  await modal.locator('input[type=file]').setInputFiles({ name: 'services.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  const preview = page.getByRole('dialog').filter({ hasText: t('import.previewTitle') })
+  await expect(preview).toContainText(t('import.created', { count: 1 }))
+  await expect(preview).toContainText(t('import.failed', { count: 1 }))
+  await expect(row(preview.getByTestId('import-preview'), `Помилка ${s.run}`)).toContainText('Типорозмір')
+  await preview.getByTestId('import-apply').click()
+  await expectMessage(page, t('import.servicesDone', { count: 1 }))
+  await expect(row(page, name)).toBeVisible()
+
+  // Послуга не потрібна іншим розділам — скасувати
+  const projects = (await (await page.request.get('/api/v1/projects')).json()) as { id: string; code: string }[]
+  const projectId = projects.find((p) => p.code === s.projectCode)!.id
+  const services = (await (await page.request.get(`/api/v1/projects/${projectId}/services`)).json()) as { id: string; name?: string }[]
+  const imported = services.find((x) => x.name === name)!
+  expect((await page.request.post(`/api/v1/services/${imported.id}/cancel`, { data: { reason: 'e2e 4.18' } })).ok()).toBeTruthy()
   await page.context().close()
 })

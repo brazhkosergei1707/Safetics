@@ -515,6 +515,12 @@ public class ServiceWorkflow {
         }
     }
 
+    /** Може створювати послуги на проєкті (імпорт); worksOnSite — обирає відповідального й робочу одиницю. */
+    public boolean[] importRights(ProjectView project) {
+        Actor actor = actor(project);
+        return new boolean[] {actor.any(), actor.worksOnSite()};
+    }
+
     private Actor actor(ProjectView project) {
         Set<String> authorities = new LinkedHashSet<>();
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
