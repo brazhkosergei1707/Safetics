@@ -178,6 +178,14 @@ public class WorkShiftService {
         UUID id = create(project, request.assetId(), request.date(), shift, "manual",
                 positions == null ? null : new CrewInput(crew, positions));
         if (id == null) {
+            String other = asSystemQuery(() -> db.sql("""
+                            select p.code from work_shift s join project p on p.id = s.project_id
+                            where s.asset_id = ? and s.shift_date = ? and s.shift_code = ? and s.project_id <> ?
+                            """)
+                    .params(request.assetId(), request.date(), shift.code(), projectId).query(String.class).optional().orElse(null));
+            if (other != null) {
+                throw new ApiException(HttpStatus.CONFLICT, "shift_exists_elsewhere", Map.of("project", other));
+            }
             throw ApiException.conflict("shift_exists");
         }
         return get(id);
@@ -261,17 +269,89 @@ public class WorkShiftService {
             if (items || adjustments) {
                 throw ApiException.conflict("shift_in_use");
             }
-            List<Long> numbers = db.sql("select number from task where work_shift_id = ? order by number").param(id)
-                    .query(Long.class).list();
-            db.sql("delete from task where work_shift_id = ?").param(id).update();
-            db.sql("delete from shift_report where shift_id = ?").param(id).update();
-            db.sql("delete from work_shift_crew where shift_id = ?").param(id).update();
-            db.sql("delete from work_shift where id = ?").param(id).update();
-            audit.record("work_shift", id, "delete", Map.of("projectId", shift.projectId(), "date", shift.date().toString(),
-                    "shift", shift.shiftCode(), "tasks", numbers));
+            purge(id, shift.projectId(), shift.date(), shift.shiftCode(), null);
         } finally {
             db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
         }
+    }
+
+    /**
+     * Після зміни дат чи видалення призначення обладнання (у тій самій транзакції): зміни одиниці в проєкті,
+     * які не покриває жодне її призначення в цьому проєкті, видаляються разом з бригадою, задачами зміни й
+     * чернеткою рапорту. Якщо серед них є зміна з поданим рапортом чи чек-листом, у закритому місяці або з
+     * елементами / коригуваннями — 409 assignment_has_shifts (fields.count — скільки таких, fields.date —
+     * перша), нічого не видаляється. Повертає кількість видалених змін.
+     */
+    @Transactional
+    public int removeUncovered(UUID projectId, UUID assetId) {
+        String previous = db.sql("select coalesce(current_setting('app.system', true), '')").query(String.class).single();
+        db.sql("select set_config('app.system', 'on', true)").query(String.class).single();
+        try {
+            record Uncovered(UUID id, LocalDate date, String code, boolean locked) {}
+            List<Uncovered> shifts = db.sql("""
+                            select s.id, s.shift_date, s.shift_code,
+                                   exists (select 1 from project_month_close mc
+                                           where mc.project_id = s.project_id and mc.month = date_trunc('month', s.shift_date)::date)
+                                   or exists (select 1 from shift_report r where r.shift_id = s.id and r.status <> 'draft')
+                                   or exists (select 1 from shift_checklist c where c.shift_id = s.id)
+                                   or exists (select 1 from item i
+                                              where i.shift_id = s.id
+                                                 or i.task_id in (select t.id from task t where t.work_shift_id = s.id))
+                                   or exists (select 1 from monthly_adjustment ma where ma.corrects_shift_id = s.id) as locked
+                            from work_shift s
+                            where s.project_id = ? and s.asset_id = ?
+                              and not exists (select 1 from equipment_assignment ea
+                                              where ea.project_id = s.project_id and ea.asset_id = s.asset_id and ea.exclusive
+                                                and ea.start_date <= s.shift_date
+                                                and (ea.end_date is null or ea.end_date >= s.shift_date))
+                            order by s.shift_date, s.starts_at
+                            """)
+                    .params(projectId, assetId)
+                    .query((rs, n) -> new Uncovered(rs.getObject("id", UUID.class), rs.getObject("shift_date", LocalDate.class),
+                            rs.getString("shift_code"), rs.getBoolean("locked")))
+                    .list();
+            List<Uncovered> locked = shifts.stream().filter(Uncovered::locked).toList();
+            if (!locked.isEmpty()) {
+                throw new ApiException(HttpStatus.CONFLICT, "assignment_has_shifts", Map.of(
+                        "count", Integer.toString(locked.size()),
+                        "date", locked.getFirst().date().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))));
+            }
+            for (Uncovered shift : shifts) {
+                purge(shift.id(), projectId, shift.date(), shift.code(), "assignment");
+            }
+            return shifts.size();
+        } finally {
+            db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
+        }
+    }
+
+    private <T> T asSystemQuery(java.util.function.Supplier<T> action) {
+        String previous = db.sql("select coalesce(current_setting('app.system', true), '')").query(String.class).single();
+        db.sql("select set_config('app.system', 'on', true)").query(String.class).single();
+        try {
+            return action.get();
+        } finally {
+            db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
+        }
+    }
+
+    /** Видалення зміни з задачами, рапортом і бригадою (від імені системи; перевірки — у того, хто викликає). */
+    private void purge(UUID id, UUID projectId, LocalDate date, String shiftCode, String reason) {
+        List<Long> numbers = db.sql("select number from task where work_shift_id = ? order by number").param(id)
+                .query(Long.class).list();
+        db.sql("delete from task where work_shift_id = ?").param(id).update();
+        db.sql("delete from shift_report where shift_id = ?").param(id).update();
+        db.sql("delete from work_shift_crew where shift_id = ?").param(id).update();
+        db.sql("delete from work_shift where id = ?").param(id).update();
+        Map<String, Object> details = new java.util.LinkedHashMap<>();
+        details.put("projectId", projectId);
+        details.put("date", date.toString());
+        details.put("shift", shiftCode);
+        details.put("tasks", numbers);
+        if (reason != null) {
+            details.put("reason", reason);
+        }
+        audit.record("work_shift", id, "delete", details);
     }
 
     @Transactional

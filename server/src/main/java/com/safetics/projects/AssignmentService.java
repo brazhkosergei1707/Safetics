@@ -33,6 +33,7 @@ import com.safetics.projects.AssignmentDtos.PersonnelAssignmentRequest;
 import com.safetics.projects.AssignmentDtos.PersonnelAssignmentUpdateRequest;
 import com.safetics.projects.AssignmentDtos.PersonnelAssignmentView;
 import com.safetics.projects.ProjectDtos.ProjectView;
+import com.safetics.shifts.WorkShiftService;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -77,10 +78,13 @@ public class AssignmentService {
     private final AssetService assets;
     private final AuditService audit;
     private final ProjectRoles roles;
+    private final WorkShiftService shifts;
 
     public AssignmentService(JdbcClient db, JsonMapper json, ProjectService projects, PersonnelService personnel,
-                             PositionService positions, AssetService assets, AuditService audit, ProjectRoles roles) {
+                             PositionService positions, AssetService assets, AuditService audit, ProjectRoles roles,
+                             WorkShiftService shifts) {
         this.roles = roles;
+        this.shifts = shifts;
         this.db = db;
         this.json = json;
         this.projects = projects;
@@ -260,10 +264,12 @@ public class AssignmentService {
                         update equipment_assignment set start_date = ?, end_date = ?, updated_at = now() where id = ?
                         """)
                 .params(request.startDate(), request.endDate(), id).update());
+        int removed = shifts.removeUncovered(projectId, existing.assetId());
         audit.record("project", projectId, "update_equipment_assignment", Map.of(
                 "assetId", existing.assetId(),
                 "before", dates(existing.startDate(), existing.endDate()),
-                "after", dates(request.startDate(), request.endDate())));
+                "after", dates(request.startDate(), request.endDate()),
+                "removedShifts", removed));
         return getEquipmentAssignment(projectId, id);
     }
 
@@ -272,8 +278,10 @@ public class AssignmentService {
         openProject(projectId);
         EquipmentAssignmentView existing = getEquipmentAssignment(projectId, id);
         db.sql("delete from equipment_assignment where id = ?").param(id).update();
+        int removed = shifts.removeUncovered(projectId, existing.assetId());
         audit.record("project", projectId, "delete_equipment_assignment", Map.of(
-                "assetId", existing.assetId(), "dates", dates(existing.startDate(), existing.endDate())));
+                "assetId", existing.assetId(), "dates", dates(existing.startDate(), existing.endDate()),
+                "removedShifts", removed));
     }
 
     // ---------------------------------------------------------------- закриття проєкту

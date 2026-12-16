@@ -215,6 +215,8 @@ const en = {
     report_incomplete: 'The time log does not match the shift duration',
     checklist_required: 'Submit the shift checklist first',
     shift_exists: 'This shift already exists',
+    shift_exists_elsewhere: 'This shift of the unit already exists in project {{project}}',
+    assignment_has_shifts: 'Outside the new dates there are shifts with a submitted report or checklist, in a closed month or with items: {{count}} (first — {{date}}). The assignment dates must cover them',
     stale_version: 'Someone has just changed this record. Reload the page and try again.',
     has_active_projects: 'The customer has active projects. Close them first.',
     customer_archived: 'The customer is in archive',

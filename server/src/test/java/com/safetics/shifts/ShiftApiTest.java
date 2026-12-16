@@ -208,6 +208,72 @@ class ShiftApiTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void assignmentDatesRemoveUncoveredShifts() {
+        // Окрема бурова; призначення закінчується вчора — планувальник (shiftLifecycle) її не чіпає
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        String rig4 = admin.post("/api/v1/assets", Map.of("typeId", rigType, "code", "RIG-SH4", "attributes", Map.of("model", "LF90")))
+                .str("id");
+        String assignments = "/api/v1/projects/" + project + "/equipment-assignments";
+        String assignment = admin.post(assignments, Map.of("assetId", rig4, "startDate", today.minusDays(6).toString(),
+                "endDate", today.minusDays(1).toString())).str("id");
+        Response empty = admin.post("/api/v1/projects/" + project + "/shifts",
+                Map.of("assetId", rig4, "date", today.minusDays(5).toString(), "shiftCode", "day"));
+        assertThat(empty.status()).isEqualTo(201);
+        String emptyTask = ((Map<?, ?>) ((List<?>) empty.at("tasks")).getFirst()).get("id").toString();
+        String checked = admin.post("/api/v1/projects/" + project + "/shifts",
+                Map.of("assetId", rig4, "date", today.minusDays(3).toString(), "shiftCode", "day")).str("id");
+        List<Map<String, Object>> answers = new java.util.ArrayList<>();
+        for (Object item : (List<?>) admin.get("/api/v1/shifts/" + checked + "/checklist").at("items")) {
+            answers.add(Map.of("key", ((Map<?, ?>) item).get("key"), "result", "pass"));
+        }
+        assertThat(admin.post("/api/v1/shifts/" + checked + "/checklist", Map.of("answers", answers)).str("status"))
+                .isEqualTo("passed");
+
+        // Поза новими датами — зміна з поданим чек-листом: не зберігається, нічого не видалено
+        Response blocked = admin.put(assignments + "/" + assignment,
+                Map.of("startDate", today.minusDays(2).toString(), "endDate", today.minusDays(1).toString()));
+        assertThat(blocked.status()).isEqualTo(409);
+        assertThat(blocked.str("error")).isEqualTo("assignment_has_shifts");
+        assertThat(blocked.field("count")).isEqualTo("1");
+        assertThat(blocked.field("date")).isEqualTo(today.minusDays(3).format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")));
+        assertThat(rigShiftDates(rig4)).containsExactly(today.minusDays(5).toString(), today.minusDays(3).toString());
+        assertThat(admin.delete(assignments + "/" + assignment).str("error")).isEqualTo("assignment_has_shifts");
+
+        // Порожня зміна поза датами видаляється з задачами
+        assertThat(admin.put(assignments + "/" + assignment,
+                Map.of("startDate", today.minusDays(4).toString(), "endDate", today.minusDays(3).toString())).status())
+                .isEqualTo(200);
+        assertThat(rigShiftDates(rig4)).containsExactly(today.minusDays(3).toString());
+        assertThat(admin.get("/api/v1/tasks/" + emptyTask).status()).isEqualTo(404);
+
+        // Зміна одиниці в іншому проєкті — повідомлення з кодом проєкту
+        Map<String, Object> body = new HashMap<>();
+        body.put("code", "SH-B");
+        body.put("name", "Shifts project B");
+        body.put("timeZone", "UTC");
+        body.put("startDate", today.minusDays(10).toString());
+        body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "00:00", "durationMinutes", 1440)));
+        String projectB = admin.post("/api/v1/projects", body).str("id");
+        admin.post("/api/v1/projects/" + projectB + "/equipment-assignments",
+                Map.of("assetId", rig4, "startDate", today.minusDays(2).toString(), "endDate", today.minusDays(1).toString()));
+        Map<String, Object> shiftB = Map.of("assetId", rig4, "date", today.minusDays(2).toString(), "shiftCode", "day");
+        String moved = admin.post("/api/v1/projects/" + projectB + "/shifts", shiftB).str("id");
+        assertThat(admin.post("/api/v1/projects/" + projectB + "/shifts", shiftB).str("error")).isEqualTo("shift_exists");
+        // Стара «загублена» зміна (до V41): у проєкті A, де одиниці на цю дату немає
+        admin().sql("update work_shift set project_id = ?::uuid where id = ?::uuid").params(project, moved).update();
+        Response elsewhere = admin.post("/api/v1/projects/" + projectB + "/shifts", shiftB);
+        assertThat(elsewhere.str("error")).isEqualTo("shift_exists_elsewhere");
+        assertThat(elsewhere.field("project")).isEqualTo("SH-A");
+    }
+
+    private List<String> rigShiftDates(String assetId) {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        return ((List<?>) admin.get("/api/v1/projects/" + project + "/shift-board?from=" + today.minusDays(10) + "&to=" + today)
+                .at("shifts")).stream().<Map<?, ?>>map(s -> (Map<?, ?>) s)
+                .filter(s -> assetId.equals(s.get("assetId"))).map(s -> s.get("date").toString()).toList();
+    }
+
+    @Test
     void activityCodesFromTemplateAndOwn() {
         List<Map<?, ?>> codes = admin.get("/api/v1/activity-codes").list().stream().<Map<?, ?>>map(c -> (Map<?, ?>) c).toList();
         assertThat(codes).extracting(c -> (Object) c.get("code")).contains("DRL", "TRIP_BIT", "WAIT_CLIENT");

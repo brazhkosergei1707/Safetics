@@ -232,7 +232,8 @@ export function useAssignEquipment(projectId: string) {
 }
 
 export function useUpdateEquipmentAssignment(projectId: string) {
-  const invalidate = useInvalidate('project-equipment')
+  // Зміни поза новими датами видаляються — дошка, календар і задачі оновлюються
+  const invalidate = useInvalidate('project-equipment', 'shifts', 'tasks', 'plan')
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: Schemas['AssignmentDatesRequest'] }) =>
       unwrap(
@@ -246,7 +247,8 @@ export function useUpdateEquipmentAssignment(projectId: string) {
 }
 
 export function useDeleteEquipmentAssignment(projectId: string) {
-  const invalidate = useInvalidate('project-equipment')
+  // Зміни поза новими датами видаляються — дошка, календар і задачі оновлюються
+  const invalidate = useInvalidate('project-equipment', 'shifts', 'tasks', 'plan')
   return useMutation({
     mutationFn: (id: string) =>
       unwrap(

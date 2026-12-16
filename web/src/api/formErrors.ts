@@ -41,6 +41,9 @@ export function applyFieldErrors(
 export function errorMessage(error: unknown, t: TFunction): string {
   if (error instanceof ApiError && error.code) {
     const text = t(`apiErrors.${error.code}`, { defaultValue: t('errors.serverUnavailable') })
+    // Повідомлення з {{полями}} (shift_exists_elsewhere: {{project}}) підставляє їх саме, без переліку полів
+    const filled = t(`apiErrors.${error.code}`, { ...error.fields, defaultValue: text })
+    if (filled !== text) return filled
     const fields = Object.entries(error.fields)
     if (fields.length === 0) return text
     const details = fields
