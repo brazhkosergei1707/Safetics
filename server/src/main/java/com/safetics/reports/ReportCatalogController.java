@@ -115,6 +115,25 @@ public class ReportCatalogController {
         return items.list(includeArchived);
     }
 
+    /** Шаблон імпорту позицій (з наявними позиціями); format: xlsx / csv. */
+    @GetMapping("/consumable-items/import-template")
+    @PreAuthorize("hasAuthority('catalog.manage')")
+    public org.springframework.http.ResponseEntity<byte[]> itemsTemplate(
+            @RequestParam(name = "lang", defaultValue = "uk") String lang,
+            @RequestParam(name = "format", defaultValue = "xlsx") String format) {
+        return com.safetics.core.export.TableImport.download(items.template(lang, format));
+    }
+
+    /** Імпорт позицій з XLSX / CSV: dryRun — лише перевірка; інакше записуються рядки без помилок. */
+    @PostMapping(path = "/consumable-items/import", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('catalog.manage')")
+    public com.safetics.core.export.ImportDtos.ImportResult importItems(
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(name = "dryRun", defaultValue = "true") boolean dryRun,
+            @RequestParam(name = "lang", defaultValue = "uk") String lang) {
+        return items.importItems(com.safetics.core.export.TableImport.read(file), lang, dryRun);
+    }
+
     @PostMapping("/consumable-items")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('catalog.manage')")

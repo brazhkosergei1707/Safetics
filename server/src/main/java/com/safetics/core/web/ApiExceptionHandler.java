@@ -39,6 +39,12 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new ApiErrorResponse("duplicate", Map.of()));
     }
 
+    /** Файл імпорту більший за ліміт multipart. */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handle(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+        return ResponseEntity.badRequest().body(new ApiErrorResponse("validation_failed", Map.of("file", "too_large")));
+    }
+
     private static String codeOf(String constraint) {
         if (constraint == null) {
             return "invalid";

@@ -139,6 +139,20 @@ public class WarehouseController {
         return stock.receive(request);
     }
 
+    /** Шаблон надходження: «Позиція» — випадаючий список позицій довідника. */
+    @GetMapping("/stock/receipts/template")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public ResponseEntity<byte[]> receiptTemplate(@RequestParam(name = "lang", defaultValue = "uk") String lang) {
+        return com.safetics.core.export.TableImport.download(stock.receiptTemplate(lang));
+    }
+
+    /** Рядки надходження з XLSX / CSV — у форму (нічого не записується). */
+    @PostMapping(path = "/stock/receipts/parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseDtos.ReceiptFileResult parseReceipt(@RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        return stock.parseReceipt(com.safetics.core.export.TableImport.read(file));
+    }
+
     @PostMapping("/stock/inventory")
     @PreAuthorize("hasAuthority('warehouse.manage')")
     public InventoryResult inventory(@Valid @RequestBody InventoryRequest request) {

@@ -109,6 +109,155 @@ public class ConsumableItemService {
         return get(id);
     }
 
+    // ---------------------------------------------------------------- імпорт з Excel / CSV
+
+    private static final List<String> YES = List.of("так", "yes", "true", "1", "да", "sim");
+    private static final List<String> NO = List.of("ні", "no", "false", "0", "нет", "não", "nao", "");
+
+    /** Шаблон імпорту: наявні позиції (для масового редагування), «Серійний облік» — список так / ні. */
+    public com.safetics.core.export.TableExport.File template(String lang, String format) {
+        boolean uk = !"en".equals(lang);
+        List<String> header = uk
+                ? List.of("Код", "Назва", "Одиниця", "Коди операцій", "Серійний облік")
+                : List.of("Code", "Name", "Unit", "Activity codes", "Serial tracked");
+        Map<UUID, String> codeById = activityCodes().entrySet().stream()
+                .collect(java.util.stream.Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey, (a, b) -> a));
+        List<List<Object>> rows = new java.util.ArrayList<>();
+        for (ConsumableItemView item : list(false)) {
+            rows.add(List.of(item.code(), localized(item.name(), lang), item.unit(),
+                    String.join(", ", item.activityCodeIds().stream().map(id -> codeById.getOrDefault(id, "")).toList()),
+                    item.serialTracked() ? (uk ? "так" : "yes") : (uk ? "ні" : "no")));
+        }
+        com.safetics.core.export.TableExport.Table table = new com.safetics.core.export.TableExport.Table(header, rows);
+        String name = "safetics-consumable-items";
+        if ("csv".equals(format)) {
+            return com.safetics.core.export.TableExport.file(table, "csv", name, name);
+        }
+        return new com.safetics.core.export.TableExport.File(name + ".xlsx", com.safetics.core.export.TableExport.XLSX,
+                com.safetics.core.export.TableExport.xlsx(table, uk ? "Позиції" : "Items", List.of(
+                        new com.safetics.core.export.TableExport.Validation(4, uk ? List.of("так", "ні") : List.of("yes", "no")))));
+    }
+
+    /**
+     * Імпорт за кодом: нового коду — створення, наявного — назва (мовою lang), одиниця, коди операцій, серійний
+     * облік. Нічого не видаляється. dryRun — лише перевірка; інакше записуються рядки без помилок.
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public com.safetics.core.export.ImportDtos.ImportResult importItems(com.safetics.core.export.TableImport.Sheet sheet,
+                                                                         String lang, boolean dryRun) {
+        int codeCol = sheet.column("Код", "Code");
+        int nameCol = sheet.column("Назва", "Name");
+        int unitCol = sheet.column("Одиниця", "Unit");
+        int codesCol = sheet.column("Коди операцій", "Activity codes");
+        int serialCol = sheet.column("Серійний облік", "Serial tracked");
+        if (codeCol < 0 || nameCol < 0 || unitCol < 0) {
+            throw ApiException.validation("file", "missing_columns");
+        }
+        Map<String, UUID> codes = activityCodes();
+        Map<String, ConsumableItemView> existing = new java.util.HashMap<>();
+        for (ConsumableItemView item : list(true)) {
+            existing.put(item.code(), item);
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<com.safetics.core.export.ImportDtos.ImportRow> result = new java.util.ArrayList<>();
+        int created = 0;
+        int updated = 0;
+        int unchanged = 0;
+        int failed = 0;
+        for (int i = 0; i < sheet.rows().size(); i++) {
+            List<String> row = sheet.rows().get(i);
+            int rowNumber = i + 2;
+            Map<String, String> errors = new LinkedHashMap<>();
+            String detail = null;
+            String code = com.safetics.core.export.TableImport.Sheet.cell(row, codeCol).toLowerCase(java.util.Locale.ROOT);
+            String name = com.safetics.core.export.TableImport.Sheet.cell(row, nameCol);
+            String unit = com.safetics.core.export.TableImport.Sheet.cell(row, unitCol);
+            if (code.isEmpty()) {
+                errors.put("code", "required");
+            } else if (!code.matches("[a-z0-9][a-z0-9_.-]{0,49}")) {
+                errors.put("code", "invalid_format");
+            } else if (!seen.add(code)) {
+                errors.put("code", "duplicate");
+            }
+            if (name.isEmpty()) {
+                errors.put("name", "required");
+            }
+            if (unit.isEmpty()) {
+                errors.put("unit", "required");
+            } else if (unit.length() > 20) {
+                errors.put("unit", "too_long");
+            }
+            List<UUID> codeIds = new java.util.ArrayList<>();
+            for (String part : com.safetics.core.export.TableImport.Sheet.cell(row, codesCol).split("[,;]")) {
+                String key = part.trim().toUpperCase(java.util.Locale.ROOT);
+                if (key.isEmpty()) {
+                    continue;
+                }
+                UUID id = codes.get(key);
+                if (id == null) {
+                    errors.put("activityCodes", "not_found");
+                    detail = part.trim();
+                } else if (!codeIds.contains(id)) {
+                    codeIds.add(id);
+                }
+            }
+            String serialText = com.safetics.core.export.TableImport.Sheet.cell(row, serialCol).toLowerCase(java.util.Locale.ROOT);
+            Boolean serial = YES.contains(serialText) ? Boolean.TRUE : NO.contains(serialText) ? Boolean.FALSE : null;
+            if (serial == null) {
+                errors.put("serialTracked", "invalid_option");
+            }
+            if (!errors.isEmpty()) {
+                failed++;
+                result.add(new com.safetics.core.export.ImportDtos.ImportRow(rowNumber, code, "error", errors, detail));
+                continue;
+            }
+            ConsumableItemView current = existing.get(code);
+            String action;
+            if (current == null) {
+                action = "create";
+                created++;
+                if (!dryRun) {
+                    create(new ConsumableItemRequest(code, Map.of(lang, name), unit, serial, codeIds), null);
+                }
+            } else {
+                boolean same = name.equals(current.name().get(lang)) && unit.equals(current.unit())
+                        && serial == current.serialTracked()
+                        && new java.util.HashSet<>(codeIds).equals(new java.util.HashSet<>(current.activityCodeIds()));
+                if (same) {
+                    action = "unchanged";
+                    unchanged++;
+                } else {
+                    action = "update";
+                    updated++;
+                    if (!dryRun) {
+                        Map<String, String> names = new LinkedHashMap<>(current.name());
+                        names.put(lang, name);
+                        update(current.id(), new ConsumableItemRequest(code, names, unit, serial, codeIds));
+                    }
+                }
+            }
+            result.add(new com.safetics.core.export.ImportDtos.ImportRow(rowNumber, code, action, Map.of(), null));
+        }
+        return new com.safetics.core.export.ImportDtos.ImportResult(result, created, updated, unchanged, failed, !dryRun);
+    }
+
+    /** Коди операцій компанії (активні): код у верхньому регістрі → id. */
+    private Map<String, UUID> activityCodes() {
+        Map<String, UUID> result = new LinkedHashMap<>();
+        db.sql("select id, code from activity_code where archived_at is null order by code")
+                .query((rs, n) -> Map.entry(rs.getString("code").toUpperCase(java.util.Locale.ROOT), rs.getObject("id", UUID.class)))
+                .list().forEach(e -> result.putIfAbsent(e.getKey(), e.getValue()));
+        return result;
+    }
+
+    private static String localized(Map<String, String> name, String lang) {
+        String value = name.get(lang);
+        if (value != null && !value.isBlank()) {
+            return value;
+        }
+        return name.values().stream().filter(v -> v != null && !v.isBlank()).findFirst().orElse("");
+    }
+
     private void saveCodes(UUID id, List<UUID> codeIds) {
         List<UUID> unique = codeIds.stream().distinct().toList();
         for (UUID codeId : unique) {

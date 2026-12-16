@@ -118,4 +118,26 @@ public final class WarehouseDtos {
             @NotNull BigDecimal actual,
             @NotNull BigDecimal difference) {
     }
+
+    /** Рядок надходження з файлу: row — номер рядка у файлі. */
+    public record ReceiptFileLine(
+            @NotNull int row,
+            @NotNull UUID itemId,
+            @NotNull BigDecimal quantity,
+            String comment) {
+    }
+
+    /** Помилка рядка файлу: field — item / quantity, code — not_found / ambiguous / required / too_small / invalid_number. */
+    public record ReceiptFileError(
+            @NotNull int row,
+            @NotNull String field,
+            @NotNull String code,
+            String value) {
+    }
+
+    /** Розпізнані рядки надходження (у форму) і помилки (не потрапляють у надходження). */
+    public record ReceiptFileResult(
+            @NotNull List<ReceiptFileLine> lines,
+            @NotNull List<ReceiptFileError> errors) {
+    }
 }

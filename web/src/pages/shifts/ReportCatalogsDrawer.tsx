@@ -1,5 +1,8 @@
-import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Drawer, Flex, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag, Typography } from 'antd'
+import { DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
+import { App, Button, Drawer, Flex, Form, Input, InputNumber, Select, Switch, Table, Tabs, Tag, Typography, Upload } from 'antd'
+import { useQueryClient } from '@tanstack/react-query'
+import { downloadFile, uploadFile } from '../../api/files'
+import { type ImportResult, ImportPreviewModal } from '../../components/ImportPreviewModal'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
@@ -60,6 +63,26 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
   const saveItem = useSaveConsumableItem()
   const archiveCode = useArchiveActivityCode()
   const codeById = new Map((codes.data ?? []).map((c) => [c.id, c]))
+  const queryClient = useQueryClient()
+  const [importFile, setImportFile] = useState<File>()
+  const [preview, setPreview] = useState<ImportResult>()
+  const [importing, setImporting] = useState(false)
+  const runImport = (file: File, dryRun: boolean) => {
+    setImporting(true)
+    uploadFile<ImportResult>('/api/v1/consumable-items/import', file, { dryRun: String(dryRun) })
+      .then((result) => {
+        if (dryRun) {
+          setImportFile(file)
+          setPreview(result)
+        } else {
+          message.success(t('import.done', { created: result.created, updated: result.updated }))
+          setPreview(undefined)
+          void queryClient.invalidateQueries({ queryKey: ['consumable-items'] })
+        }
+      })
+      .catch((e: Error) => message.error(errorMessage(e, t)))
+      .finally(() => setImporting(false))
+  }
   const archiveItem = useArchiveConsumableItem()
   const [tab, setTab] = useState<'codes' | 'items'>('codes')
   const [editingCode, setEditingCode] = useState<{ code?: ActivityCode } | null>(null)
@@ -332,11 +355,46 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
 
   const itemsList = (
     <>
-      <Flex justify="flex-end" style={{ marginBottom: 12 }}>
+      <Flex justify="flex-end" gap={8} wrap style={{ marginBottom: 12 }}>
+        <Button
+          icon={<DownloadOutlined />}
+          onClick={() =>
+            void downloadFile('/api/v1/consumable-items/import-template', {}, 'safetics-consumable-items.xlsx').catch((e: Error) =>
+              message.error(errorMessage(e, t)),
+            )
+          }
+        >
+          {t('import.template')}
+        </Button>
+        <Upload
+          accept=".xlsx,.csv"
+          showUploadList={false}
+          beforeUpload={(file) => {
+            runImport(file, true)
+            return false
+          }}
+        >
+          <Button icon={<UploadOutlined />} loading={importing} data-testid="items-import">
+            {t('import.fromExcel')}
+          </Button>
+        </Upload>
         <Button icon={<PlusOutlined />} onClick={() => startItem()}>
           {t('reportCatalogs.newItem')}
         </Button>
       </Flex>
+      <ImportPreviewModal
+        result={preview}
+        loading={importing}
+        columns={{
+          code: t('projects.code'),
+          name: t('projects.name'),
+          unit: t('reportCatalogs.unit'),
+          activityCodes: t('reportCatalogs.itemCodes'),
+          serialTracked: t('reportCatalogs.serialTracked'),
+        }}
+        onImport={() => importFile && runImport(importFile, false)}
+        onClose={() => setPreview(undefined)}
+      />
       <Table<ConsumableItem>
         rowKey="id"
         size="small"

@@ -1,4 +1,4 @@
-import { DeleteOutlined, DownloadOutlined, PlusOutlined } from '@ant-design/icons'
+import { DeleteOutlined, DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons'
 import {
   App,
   Button,
@@ -16,13 +16,17 @@ import {
   Tabs,
   Tag,
   Typography,
+  Upload,
+  Alert,
 } from 'antd'
 import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hasPermission, useSession } from '../../api/auth'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
+import { downloadFile, uploadFile } from '../../api/files'
+import type { Schemas } from '../../api/client'
 import { useProjectEquipment, useProjects } from '../../api/projects'
 import { useConsumableItems } from '../../api/reportCatalogs'
 import {
@@ -325,6 +329,31 @@ function ReceiptModal({ open, onClose, warehouses, itemOptions, label }: {
   const [form] = Form.useForm<ReceiptForm>()
   const receive = useReceive()
   const required = [{ required: true, message: t('validation.required') }]
+  const [fileErrors, setFileErrors] = useState<Schemas['ReceiptFileError'][]>([])
+  const [parsing, setParsing] = useState(false)
+  // Екземпляр форми живе довше за вікно: при відкритті — чисті рядки, а не попереднє надходження
+  useEffect(() => {
+    if (open) form.resetFields()
+  }, [open, form])
+  const close = () => {
+    setFileErrors([])
+    onClose()
+  }
+  const fromFile = (file: File) => {
+    setParsing(true)
+    uploadFile<Schemas['ReceiptFileResult']>('/api/v1/stock/receipts/parse', file)
+      .then((result) => {
+        const filled = ((form.getFieldValue('lines') ?? []) as ReceiptForm['lines']).filter((x) => x?.itemId || x?.quantity != null)
+        form.setFieldValue('lines', [
+          ...filled,
+          ...result.lines.map((x) => ({ itemId: x.itemId, quantity: x.quantity, comment: x.comment ?? undefined })),
+        ])
+        setFileErrors(result.errors)
+        message.success(t('stock.fileLines', { count: result.lines.length }))
+      })
+      .catch((e: Error) => message.error(errorMessage(e, t)))
+      .finally(() => setParsing(false))
+  }
   const onFinish = (v: ReceiptForm) =>
     receive.mutate(
       {
@@ -337,7 +366,7 @@ function ReceiptModal({ open, onClose, warehouses, itemOptions, label }: {
       {
         onSuccess: () => {
           message.success(t('common.saved'))
-          onClose()
+          close()
         },
         onError: (error) => {
           if (!applyFieldErrors(form, error, t)) message.error(errorMessage(error, t))
@@ -350,7 +379,7 @@ function ReceiptModal({ open, onClose, warehouses, itemOptions, label }: {
       title={t('stock.receipt')}
       width={760}
       destroyOnHidden
-      onCancel={onClose}
+      onCancel={close}
       onOk={() => form.submit()}
       okText={t('common.save')}
       confirmLoading={receive.isPending}
@@ -374,6 +403,50 @@ function ReceiptModal({ open, onClose, warehouses, itemOptions, label }: {
             <Input maxLength={100} style={{ width: 180 }} />
           </Form.Item>
         </Flex>
+        <Flex gap={8} wrap style={{ marginBottom: 12 }}>
+          <Button
+            size="small"
+            icon={<DownloadOutlined />}
+            onClick={() =>
+              void downloadFile('/api/v1/stock/receipts/template', {}, 'safetics-receipt.xlsx').catch((e: Error) =>
+                message.error(errorMessage(e, t)),
+              )
+            }
+          >
+            {t('import.template')}
+          </Button>
+          <Upload
+            accept=".xlsx,.csv"
+            showUploadList={false}
+            beforeUpload={(file) => {
+              fromFile(file)
+              return false
+            }}
+          >
+            <Button size="small" icon={<UploadOutlined />} loading={parsing} data-testid="receipt-file">
+              {t('stock.fillFromFile')}
+            </Button>
+          </Upload>
+        </Flex>
+        {fileErrors.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title={t('stock.fileErrors', { count: fileErrors.length })}
+            description={
+              <ul style={{ margin: 0, paddingInlineStart: 18 }} data-testid="receipt-file-errors">
+                {fileErrors.map((e, i) => (
+                  <li key={i}>
+                    {t('import.rowN', { row: e.row })}: {e.field === 'item' ? t('reports.item') : t('stock.quantity')} —{' '}
+                    {t(`validation.${e.code}`, { defaultValue: e.code })}
+                    {e.value ? ` («${e.value}»)` : ''}
+                  </li>
+                ))}
+              </ul>
+            }
+          />
+        )}
         <Form.List name="lines">
           {(fields, { add, remove }) => (
             <>
@@ -424,6 +497,9 @@ function InventoryModal({ target, onClose, warehouses, itemOptions, label }: {
   const { message } = App.useApp()
   const [form] = Form.useForm<InventoryForm>()
   const inventory = useInventory()
+  useEffect(() => {
+    if (target) form.resetFields()
+  }, [target, form])
   const required = [{ required: true, message: t('validation.required') }]
   const onFinish = (v: InventoryForm) =>
     inventory.mutate(
@@ -494,6 +570,9 @@ function WarehouseModal({ target, onClose, projects }: {
   const { message } = App.useApp()
   const [form] = Form.useForm<WarehouseForm>()
   const save = useSaveWarehouse()
+  useEffect(() => {
+    if (target) form.resetFields()
+  }, [target, form])
   const existing = target?.warehouse
   const projectId = Form.useWatch('projectId', form) as string | undefined
   const equipment = useProjectEquipment(existing?.projectId ?? projectId ?? '', !!target && !!(existing?.projectId ?? projectId))

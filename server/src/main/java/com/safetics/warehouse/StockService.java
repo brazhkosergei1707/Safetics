@@ -259,6 +259,110 @@ public class StockService {
         return new InventoryResult(before, request.actualQuantity(), difference);
     }
 
+    // ---------------------------------------------------------------- надходження з Excel / CSV
+
+    /** «Дизельне паливо (diesel)» — значення списку «Позиція» в шаблоні. */
+    private static String itemLabel(Map<String, String> name, String code, String lang) {
+        String text = name.getOrDefault(lang, null);
+        if (text == null || text.isBlank()) {
+            text = name.values().stream().filter(v -> v != null && !v.isBlank()).findFirst().orElse(code);
+        }
+        return text + " (" + code + ")";
+    }
+
+    private record CatalogItem(UUID id, String code, Map<String, String> name) {
+    }
+
+    private List<CatalogItem> catalog() {
+        return db.sql("select id, code, name from consumable_item where archived_at is null order by code")
+                .query((rs, n) -> new CatalogItem(rs.getObject("id", UUID.class), rs.getString("code"),
+                        json.readValue(rs.getString("name"), NAMES)))
+                .list();
+    }
+
+    /** Шаблон надходження: «Позиція» — випадаючий список наявних позицій, «Кількість», «Коментар». */
+    public com.safetics.core.export.TableExport.File receiptTemplate(String lang) {
+        boolean uk = !"en".equals(lang);
+        List<String> header = uk ? List.of("Позиція", "Кількість", "Коментар") : List.of("Item", "Quantity", "Comment");
+        List<String> labels = catalog().stream().map(i -> itemLabel(i.name(), i.code(), lang)).toList();
+        return new com.safetics.core.export.TableExport.File("safetics-receipt.xlsx", com.safetics.core.export.TableExport.XLSX,
+                com.safetics.core.export.TableExport.xlsx(new com.safetics.core.export.TableExport.Table(header, List.of()),
+                        uk ? "Надходження" : "Receipt", List.of(new com.safetics.core.export.TableExport.Validation(0, labels))));
+    }
+
+    /**
+     * Рядки надходження з файлу: позиція — за кодом у дужках («Назва (code)»), кодом або однозначною назвою;
+     * кількість > 0 (кома або крапка). Нічого не записує — рядки йдуть у форму надходження.
+     */
+    public WarehouseDtos.ReceiptFileResult parseReceipt(com.safetics.core.export.TableImport.Sheet sheet) {
+        int itemCol = sheet.column("Позиція", "Item", "Код позиції", "Code");
+        int quantityCol = sheet.column("Кількість", "Quantity");
+        int commentCol = sheet.column("Коментар", "Comment");
+        if (itemCol < 0 || quantityCol < 0) {
+            throw ApiException.validation("file", "missing_columns");
+        }
+        List<CatalogItem> items = catalog();
+        Map<String, CatalogItem> byCode = new HashMap<>();
+        Map<String, List<CatalogItem>> byName = new HashMap<>();
+        for (CatalogItem item : items) {
+            byCode.put(item.code().toLowerCase(java.util.Locale.ROOT), item);
+            for (String name : new java.util.HashSet<>(item.name().values())) {
+                if (name != null && !name.isBlank()) {
+                    byName.computeIfAbsent(name.trim().toLowerCase(java.util.Locale.ROOT), k -> new ArrayList<>()).add(item);
+                }
+            }
+        }
+        List<WarehouseDtos.ReceiptFileLine> lines = new ArrayList<>();
+        List<WarehouseDtos.ReceiptFileError> errors = new ArrayList<>();
+        for (int i = 0; i < sheet.rows().size(); i++) {
+            List<String> row = sheet.rows().get(i);
+            int rowNumber = i + 2;
+            String itemText = com.safetics.core.export.TableImport.Sheet.cell(row, itemCol);
+            String quantityText = com.safetics.core.export.TableImport.Sheet.cell(row, quantityCol).replace(" ", "")
+                    .replace("\u00a0", "").replace(',', '.');
+            CatalogItem item = null;
+            if (itemText.isEmpty()) {
+                errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, "item", "required", null));
+            } else {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([^()]+)\\)\\s*$").matcher(itemText);
+                if (m.find()) {
+                    item = byCode.get(m.group(1).trim().toLowerCase(java.util.Locale.ROOT));
+                }
+                if (item == null) {
+                    item = byCode.get(itemText.toLowerCase(java.util.Locale.ROOT));
+                }
+                if (item == null) {
+                    List<CatalogItem> named = byName.getOrDefault(itemText.toLowerCase(java.util.Locale.ROOT), List.of());
+                    if (named.size() == 1) {
+                        item = named.getFirst();
+                    } else {
+                        errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, "item", named.isEmpty() ? "not_found" : "ambiguous",
+                                itemText));
+                    }
+                }
+            }
+            BigDecimal quantity = null;
+            if (quantityText.isEmpty()) {
+                errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, "quantity", "required", null));
+            } else {
+                try {
+                    quantity = new BigDecimal(quantityText);
+                    if (quantity.signum() <= 0) {
+                        errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, "quantity", "too_small", quantityText));
+                        quantity = null;
+                    }
+                } catch (NumberFormatException e) {
+                    errors.add(new WarehouseDtos.ReceiptFileError(rowNumber, "quantity", "invalid_number", quantityText));
+                }
+            }
+            if (item != null && quantity != null) {
+                String comment = com.safetics.core.export.TableImport.Sheet.cell(row, commentCol);
+                lines.add(new WarehouseDtos.ReceiptFileLine(rowNumber, item.id(), quantity, comment.isEmpty() ? null : comment));
+            }
+        }
+        return new WarehouseDtos.ReceiptFileResult(lines, errors);
+    }
+
     // ---------------------------------------------------------------- списання з документів
 
     /** Після кожної зміни статусу рапорту: витрати рапорту на складі = витрати поданого рапорту (або нуль). */

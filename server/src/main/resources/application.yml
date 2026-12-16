@@ -20,6 +20,12 @@ spring:
       appdbuser: ${SAFETICS_DB_APP_USER:safetics_app}
       appdbpassword: ${SAFETICS_DB_APP_PASSWORD:safetics_app_dev}
 
+  # Імпорт з Excel / CSV: файл до 2 МБ (перевіряє й сервіс)
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 3MB
+
 # Опис API і Swagger UI вимкнені за замовчуванням, вмикаються в профілі dev
 springdoc:
   api-docs:

@@ -6,7 +6,7 @@ import { as, button, choose, dialog, expectMessage, label, row, submitAndClose, 
 // Склад (крок 7, етап 2а): склад проєкту, надходження, інвентаризація, рухи. До закриття проєкту (розділ 11).
 test.describe.configure({ mode: 'serial' })
 
-test('13.1–13.3 склад проєкту, надходження, інвентаризація', async ({ browser }) => {
+test('13.1–13.3, 13.10 склад проєкту, надходження (і з файлу), інвентаризація', async ({ browser }) => {
   const s = state()
   const page = await as(browser, 'manager')
   await page.goto('/stock')
@@ -45,6 +45,18 @@ test('13.1–13.3 склад проєкту, надходження, інвен�
   await inventory.getByRole('button', { name: button(t('common.save')) }).click()
   await expectMessage(page, t('stock.inventoryDone', { difference: -20 }))
   await expect(row(page.getByTestId('stock-balances'), warehouseName)).toContainText('480')
+
+  // Надходження з файлу: розпізнаний рядок — у таблицю вікна, невідома позиція — у список помилок
+  await page.getByRole('button', { name: button(t('stock.receipt')) }).click()
+  const fromFile = dialog(page)
+  await choose(page, fromFile.getByLabel(label(t('stock.warehouse'))), warehouseName)
+  const csv = `Позиція;Кількість;Коментар\nДизельне паливо (diesel);100;з файлу\nНевідома позиція;1;\n`
+  await fromFile.locator('input[type=file]').setInputFiles({ name: 'receipt.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  await expect(fromFile.getByTestId('receipt-file-errors')).toContainText('Невідома позиція')
+  await expect(fromFile.getByPlaceholder(t('stock.quantity'))).toHaveCount(1)
+  await expect(fromFile.getByPlaceholder(t('stock.quantity'))).toHaveValue('100')
+  await submitAndClose(fromFile, button(t('common.save')))
+  await expect(row(page.getByTestId('stock-balances'), warehouseName)).toContainText('580')
 
   // Рухи: надходження з документом і інвентаризація
   await tab(page, t('stock.movements'))

@@ -2110,6 +2110,44 @@
         }
       }
     },
+    "/api/v1/stock/receipts/parse": {
+      "post": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "parseReceipt",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptFileResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/inventory": {
       "post": {
         "tags": [
@@ -5245,6 +5283,64 @@
         }
       }
     },
+    "/api/v1/consumable-items/import": {
+      "post": {
+        "tags": [
+          "report-catalogs"
+        ],
+        "operationId": "importItems",
+        "parameters": [
+          {
+            "name": "dryRun",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/token": {
       "post": {
         "tags": [
@@ -5985,6 +6081,38 @@
                   "items": {
                     "$ref": "#/components/schemas/TaskView"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/receipts/template": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "receiptTemplate",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
                 }
               }
             }
@@ -7591,6 +7719,47 @@
                   "items": {
                     "$ref": "#/components/schemas/ServiceView"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/consumable-items/import-template": {
+      "get": {
+        "tags": [
+          "report-catalogs"
+        ],
+        "operationId": "itemsTemplate",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "xlsx"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
                 }
               }
             }
@@ -12356,6 +12525,74 @@
           "warehouseName"
         ]
       },
+      "ReceiptFileError": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "field",
+          "row"
+        ]
+      },
+      "ReceiptFileLine": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemId",
+          "quantity",
+          "row"
+        ]
+      },
+      "ReceiptFileResult": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptFileLine"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptFileError"
+            }
+          }
+        },
+        "required": [
+          "errors",
+          "lines"
+        ]
+      },
       "InventoryRequest": {
         "type": "object",
         "properties": {
@@ -13781,6 +14018,79 @@
         "required": [
           "contact",
           "newAccount"
+        ]
+      },
+      "ImportResult": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            }
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applied",
+          "created",
+          "failed",
+          "rows",
+          "unchanged",
+          "updated"
+        ]
+      },
+      "ImportRow": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "key": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "unchanged",
+              "error"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "errors",
+          "row"
         ]
       },
       "LoginRequest": {

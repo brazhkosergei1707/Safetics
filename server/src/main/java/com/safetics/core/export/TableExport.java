@@ -59,6 +59,23 @@ public final class TableExport {
 
     /** Мінімальний XLSX: один аркуш, рядки — inline-рядки, числа — числа. */
     public static byte[] xlsx(Table table, String sheetName) {
+        return xlsx(table, sheetName, List.of());
+    }
+
+    /**
+     * Випадаючий список у колонці шаблону: значення — на прихованому аркуші «Lists», перевірка даних Excel не
+     * дає ввести інше (вставлене копіюванням усе одно перевіряє сервер).
+     */
+    public record Validation(int column, List<String> values) {
+    }
+
+    /** Рядків шаблону з перевіркою даних (після заголовка). */
+    private static final int TEMPLATE_ROWS = 5000;
+
+    /** XLSX з випадаючими списками (validations) — для шаблонів імпорту. */
+    public static byte[] xlsx(Table table, String sheetName, List<Validation> validations) {
+        List<Validation> lists = validations.stream().filter(v -> !v.values().isEmpty()).toList();
+        boolean withLists = !lists.isEmpty();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
             entry(zip, "[Content_Types].xml", """
@@ -68,7 +85,9 @@ public final class TableExport {
                     <Default Extension="xml" ContentType="application/xml"/>
                     <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
                     <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-                    </Types>""");
+                    %s</Types>""".formatted(withLists
+                    ? "<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>\n"
+                    : ""));
             entry(zip, "_rels/.rels", """
                     <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
                     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -77,40 +96,84 @@ public final class TableExport {
             entry(zip, "xl/workbook.xml", """
                     <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
                     <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-                    <sheets><sheet name="%s" sheetId="1" r:id="rId1"/></sheets>
-                    </workbook>""".formatted(escape(sheetName.length() > 31 ? sheetName.substring(0, 31) : sheetName)));
+                    <sheets><sheet name="%s" sheetId="1" r:id="rId1"/>%s</sheets>
+                    </workbook>""".formatted(escape(sheetName.length() > 31 ? sheetName.substring(0, 31) : sheetName),
+                    withLists ? "<sheet name=\"Lists\" sheetId=\"2\" state=\"hidden\" r:id=\"rId2\"/>" : ""));
             entry(zip, "xl/_rels/workbook.xml.rels", """
                     <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
                     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
                     <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-                    </Relationships>""");
+                    %s</Relationships>""".formatted(withLists
+                    ? "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>\n"
+                    : ""));
             StringBuilder sheet = new StringBuilder("""
                     <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""");
+                    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""");
+            if (withLists) {
+                // Шаблон: ширші колонки, щоб заголовки й значення списків було видно
+                sheet.append("<cols><col min=\"1\" max=\"").append(Math.max(1, table.header().size()))
+                        .append("\" width=\"24\" customWidth=\"1\"/></cols>");
+            }
+            sheet.append("<sheetData>");
             List<List<Object>> all = new ArrayList<>();
             all.add(new ArrayList<>(table.header()));
             all.addAll(table.rows());
-            for (int r = 0; r < all.size(); r++) {
-                sheet.append("<row r=\"").append(r + 1).append("\">");
-                List<Object> row = all.get(r);
-                for (int c = 0; c < row.size(); c++) {
-                    String ref = column(c) + (r + 1);
-                    Object cell = row.get(c);
-                    if (cell instanceof BigDecimal number) {
-                        sheet.append("<c r=\"").append(ref).append("\"><v>").append(number.toPlainString()).append("</v></c>");
-                    } else {
-                        sheet.append("<c r=\"").append(ref).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
-                                .append(escape(String.valueOf(cell))).append("</t></is></c>");
-                    }
+            appendRows(sheet, all);
+            sheet.append("</sheetData>");
+            if (withLists) {
+                sheet.append("<dataValidations count=\"").append(lists.size()).append("\">");
+                for (int i = 0; i < lists.size(); i++) {
+                    Validation v = lists.get(i);
+                    String col = column(v.column());
+                    String listCol = column(i);
+                    sheet.append("<dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"1\" sqref=\"")
+                            .append(col).append(2).append(':').append(col).append(TEMPLATE_ROWS + 1).append("\"><formula1>Lists!$")
+                            .append(listCol).append("$1:$").append(listCol).append('$').append(v.values().size())
+                            .append("</formula1></dataValidation>");
                 }
-                sheet.append("</row>");
+                sheet.append("</dataValidations>");
             }
-            sheet.append("</sheetData></worksheet>");
+            sheet.append("</worksheet>");
             entry(zip, "xl/worksheets/sheet1.xml", sheet.toString());
+            if (withLists) {
+                int longest = lists.stream().mapToInt(v -> v.values().size()).max().orElse(0);
+                List<List<Object>> columns = new ArrayList<>();
+                for (int r = 0; r < longest; r++) {
+                    List<Object> row = new ArrayList<>();
+                    for (Validation v : lists) {
+                        row.add(r < v.values().size() ? v.values().get(r) : "");
+                    }
+                    columns.add(row);
+                }
+                StringBuilder hidden = new StringBuilder("""
+                        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""");
+                appendRows(hidden, columns);
+                hidden.append("</sheetData></worksheet>");
+                entry(zip, "xl/worksheets/sheet2.xml", hidden.toString());
+            }
         } catch (IOException e) {
             throw new IllegalStateException("Cannot build xlsx", e);
         }
         return bytes.toByteArray();
+    }
+
+    private static void appendRows(StringBuilder sheet, List<List<Object>> rows) {
+        for (int r = 0; r < rows.size(); r++) {
+            sheet.append("<row r=\"").append(r + 1).append("\">");
+            List<Object> row = rows.get(r);
+            for (int c = 0; c < row.size(); c++) {
+                String ref = column(c) + (r + 1);
+                Object cell = row.get(c);
+                if (cell instanceof BigDecimal number) {
+                    sheet.append("<c r=\"").append(ref).append("\"><v>").append(number.toPlainString()).append("</v></c>");
+                } else if (cell != null && !String.valueOf(cell).isEmpty()) {
+                    sheet.append("<c r=\"").append(ref).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                            .append(escape(String.valueOf(cell))).append("</t></is></c>");
+                }
+            }
+            sheet.append("</row>");
+        }
     }
 
     private static void entry(ZipOutputStream zip, String name, String content) throws IOException {
