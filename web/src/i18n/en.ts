@@ -1,5 +1,6 @@
 const en = {
   nav: {
+    materials: 'My materials',
     items: 'Items',
     monthly: 'Monthly reports',
     review: 'Report review',
@@ -876,6 +877,14 @@ const en = {
     actions: { create: 'Create', update: 'Update', unchanged: 'Unchanged', error: 'Error' },
   },
   stock: {
+    owner: 'Owner',
+    ownCompany: 'Company',
+    ownerHint: 'Empty — own stock; a customer — client-supplied materials (consumed first)',
+    portalTitle: 'My materials',
+    portalHint: 'Your (client-supplied) materials at the contractor warehouses: balance, receipts and consumption. Consumption from reports and tasks uses your materials first.',
+    portalTransfer: 'Transfer',
+    portalUse: 'Consumption',
+    portalReversal: 'Consumption reversal',
     forecast: 'Forecast',
     forecastWindow: 'Average consumption over',
     daysN: '{{count}} d',
@@ -998,6 +1007,7 @@ const en = {
     monthly: 'Monthly report',
   },
   permissions: {
+    warehouse_view_client: { name: 'My materials in the portal', hint: 'Balances and movements of own client-supplied materials' },
     warehouse_view: { name: 'Warehouse: view', hint: 'Balances and movements; project warehouses on visible projects' },
     warehouse_manage: { name: 'Warehouse: receipts and stocktakes', hint: 'Warehouses, receipts, stocktakes' },
     item_view: { name: 'Items', hint: 'Register of finds, samples, probes on visible projects' },

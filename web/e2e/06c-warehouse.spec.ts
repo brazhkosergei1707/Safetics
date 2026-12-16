@@ -131,3 +131,25 @@ test('13.15 прогноз: мінімальний залишок → «Уваг
   await submitAndClose(request, button(t('common.save')))
   await page.context().close()
 })
+
+test('13.18 давальницькі матеріали: надходження від замовника, портал «Мої матеріали»', async ({ browser }) => {
+  const s = state()
+  const warehouseName = `Склад ${s.run}`
+  const page = await as(browser, 'manager')
+  await page.goto('/stock')
+  await page.getByRole('button', { name: button(t('stock.receipt')) }).click()
+  const receipt = dialog(page)
+  await choose(page, receipt.getByLabel(label(t('stock.warehouse'))), warehouseName)
+  await choose(page, receipt.getByLabel(label(t('stock.owner'))), s.customerName)
+  await choose(page, receipt.locator('.ant-select').filter({ hasText: t('reports.item') }).first(), 'Дизельне паливо')
+  await receipt.getByPlaceholder(t('stock.quantity')).fill('30')
+  await submitAndClose(receipt, button(t('common.save')))
+  await expect(page.getByTestId('stock-balances').locator('.ant-table-row').filter({ hasText: s.customerName })).toContainText('30')
+  await page.context().close()
+
+  const client = await as(browser, 'clientRep')
+  await client.getByRole('menuitem', { name: t('nav.materials') }).click()
+  await expect(client.getByTestId('portal-balances')).toContainText('30')
+  await expect(client.getByTestId('portal-movements')).toContainText(t('stock.kinds.receipt'))
+  await client.context().close()
+})

@@ -44,7 +44,7 @@ public final class WarehouseDtos {
             Boolean isDefault) {
     }
 
-    /** Залишок позиції на складі (сума рухів). */
+    /** Залишок позиції на складі (сума рухів); власник — замовник (давальницьке) або компанія (порожньо). */
     public record BalanceView(
             @NotNull UUID warehouseId,
             @NotNull String warehouseName,
@@ -55,7 +55,9 @@ public final class WarehouseDtos {
             @NotNull Map<String, String> itemName,
             @NotNull String unit,
             @NotNull BigDecimal quantity,
-            @NotNull BigDecimal inTransit) {
+            @NotNull BigDecimal inTransit,
+            UUID ownerCustomerId,
+            String ownerName) {
     }
 
     /**
@@ -89,7 +91,9 @@ public final class WarehouseDtos {
             @NotNull OffsetDateTime createdAt,
             UUID transferId,
             Integer transferNumber,
-            Integer requestNumber) {
+            Integer requestNumber,
+            UUID ownerCustomerId,
+            String ownerName) {
     }
 
     public record ReceiptLine(
@@ -105,7 +109,8 @@ public final class WarehouseDtos {
             String document,
             String comment,
             @NotEmpty @Valid List<ReceiptLine> lines,
-            UUID requestId) {
+            UUID requestId,
+            UUID ownerCustomerId) {
     }
 
     /** Інвентаризація позиції: фактичний залишок → коригування на різницю з причиною. */
@@ -114,7 +119,8 @@ public final class WarehouseDtos {
             @NotNull LocalDate date,
             @NotNull UUID itemId,
             @NotNull BigDecimal actualQuantity,
-            @NotBlank String reason) {
+            @NotBlank String reason,
+            UUID ownerCustomerId) {
     }
 
     /** before — залишок до, difference — коригування (0 — руху не створено). */
@@ -177,7 +183,9 @@ public final class WarehouseDtos {
             Long discrepancyTaskNumber,
             String createdByName,
             String receivedByName,
-            @NotNull List<TransferLineView> lines) {
+            @NotNull List<TransferLineView> lines,
+            UUID ownerCustomerId,
+            String ownerName) {
     }
 
     public record TransferLine(
@@ -192,7 +200,8 @@ public final class WarehouseDtos {
             LocalDate expectedOn,
             String comment,
             UUID requestId,
-            @NotEmpty @Valid List<TransferLine> lines) {
+            @NotEmpty @Valid List<TransferLine> lines,
+            UUID ownerCustomerId) {
     }
 
     /** Отримано по позиції; reason — обов'язкова, коли отримано не стільки, скільки відправлено. */

@@ -28,6 +28,7 @@ import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { downloadFile, uploadFile } from '../../api/files'
 import type { Schemas } from '../../api/client'
 import { useProjectEquipment, useProjects } from '../../api/projects'
+import { useCustomers } from '../../api/customers'
 import { useConsumableItems } from '../../api/reportCatalogs'
 import {
   type Balance,
@@ -71,7 +72,7 @@ export function WarehousePage() {
   const movements = useMovements(movementFilter)
   const [receipt, setReceipt] = useState<{ preset?: ReceiptPreset } | null>(null)
   const [transfer, setTransfer] = useState<TransferPreset | null>(null)
-  const [inventory, setInventory] = useState<{ warehouseId?: string; itemId?: string; current?: number } | null>(null)
+  const [inventory, setInventory] = useState<InventoryTarget | null>(null)
   const [editing, setEditing] = useState<{ warehouse?: Warehouse } | null>(null)
   const archive = useArchiveWarehouse()
 
@@ -80,6 +81,9 @@ export function WarehousePage() {
     w.central ? t('stock.central') : `${w.projectCode ?? ''} · ${w.name}`
   const warehouseOptions = (list: Warehouse[]) => list.map((w) => ({ value: w.id, label: warehouseLabel(w) }))
   const itemOptions = (items.data ?? []).map((i) => ({ value: i.id, label: `${localized(i.name, lang)} (${i.unit})` }))
+  // Власник залишку: порожньо — компанія, інакше замовник (давальницьке)
+  const customers = useCustomers({}, canManage)
+  const ownerOptions = (customers.data ?? []).map((c) => ({ value: c.id, label: c.name }))
 
   const filters = (
     <Card size="small">
@@ -150,6 +154,11 @@ export function WarehousePage() {
         { title: t('projects.code'), dataIndex: 'itemCode', width: 140 },
         { title: t('reports.item'), key: 'item', render: (_, r) => localized(r.itemName, lang) },
         {
+          title: t('stock.owner'),
+          key: 'owner',
+          render: (_, r) => (r.ownerName ? <Tag color="purple">{r.ownerName}</Tag> : t('stock.ownCompany')),
+        },
+        {
           title: t('stock.quantity'),
           key: 'quantity',
           align: 'right',
@@ -171,7 +180,7 @@ export function WarehousePage() {
                 key: 'actions',
                 align: 'right' as const,
                 render: (_: unknown, r: Balance) => (
-                  <Button size="small" type="link" onClick={() => setInventory({ warehouseId: r.warehouseId, itemId: r.itemId, current: r.quantity })}>
+                  <Button size="small" type="link" onClick={() => setInventory({ warehouseId: r.warehouseId, itemId: r.itemId, current: r.quantity, ownerCustomerId: r.ownerCustomerId })}>
                     {t('stock.inventory')}
                   </Button>
                 ),
@@ -223,6 +232,7 @@ export function WarehousePage() {
           ),
         },
         { title: t('stock.document'), key: 'document', render: (_, m) => documentText(m) },
+        { title: t('stock.owner'), key: 'owner', render: (_, m) => (m.ownerName ? <Tag color="purple">{m.ownerName}</Tag> : '') },
         { title: t('reports.comment'), dataIndex: 'comment' },
         { title: t('stock.author'), dataIndex: 'createdByName', width: 160 },
       ]}
@@ -350,6 +360,7 @@ export function WarehousePage() {
         onClose={() => setReceipt(null)}
         warehouses={activeWarehouses}
         itemOptions={itemOptions}
+        ownerOptions={ownerOptions}
         label={warehouseLabel}
       />
       <TransferModal
@@ -357,6 +368,7 @@ export function WarehousePage() {
         onClose={() => setTransfer(null)}
         warehouses={activeWarehouses}
         itemOptions={itemOptions}
+        ownerOptions={ownerOptions}
         label={warehouseLabel}
       />
       <InventoryModal
@@ -364,6 +376,7 @@ export function WarehousePage() {
         onClose={() => setInventory(null)}
         warehouses={activeWarehouses}
         itemOptions={itemOptions}
+        ownerOptions={ownerOptions}
         label={warehouseLabel}
       />
       <WarehouseModal target={editing} onClose={() => setEditing(null)} projects={(projects.data ?? []).filter((p) => p.status !== 'closed')} />
@@ -372,6 +385,7 @@ export function WarehousePage() {
 }
 
 interface ReceiptForm {
+  ownerCustomerId?: string
   warehouseId: string
   date: Dayjs
   document?: string
@@ -387,9 +401,10 @@ export interface ReceiptPreset {
   lines: { itemId: string; quantity: number }[]
 }
 
-function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, label }: {
+function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, ownerOptions, label }: {
   open: boolean
   preset?: ReceiptPreset
+  ownerOptions: { value: string; label: string }[]
   onClose: () => void
   warehouses: Warehouse[]
   itemOptions: { value: string; label: string }[]
@@ -434,6 +449,7 @@ function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, label }:
         comment: v.comment,
         lines: (v.lines ?? []).filter((x) => x.itemId && x.quantity != null).map((x) => ({ itemId: x.itemId!, quantity: x.quantity!, comment: x.comment })),
         requestId: preset?.requestId,
+        ownerCustomerId: v.ownerCustomerId,
       },
       {
         onSuccess: () => {
@@ -477,6 +493,9 @@ function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, label }:
           </Form.Item>
           <Form.Item name="document" label={t('stock.documentNumber')}>
             <Input maxLength={100} style={{ width: 180 }} />
+          </Form.Item>
+          <Form.Item name="ownerCustomerId" label={t('stock.owner')} extra={t('stock.ownerHint')} style={{ minWidth: 220 }}>
+            <Select allowClear showSearch={{ optionFilterProp: 'label' }} placeholder={t('stock.ownCompany')} options={ownerOptions} />
           </Form.Item>
         </Flex>
         <Flex gap={8} wrap style={{ marginBottom: 12 }}>
@@ -554,7 +573,15 @@ function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, label }:
   )
 }
 
+interface InventoryTarget {
+  warehouseId?: string
+  itemId?: string
+  current?: number
+  ownerCustomerId?: string
+}
+
 interface InventoryForm {
+  ownerCustomerId?: string
   warehouseId: string
   itemId: string
   date: Dayjs
@@ -562,8 +589,9 @@ interface InventoryForm {
   reason: string
 }
 
-function InventoryModal({ target, onClose, warehouses, itemOptions, label }: {
-  target: { warehouseId?: string; itemId?: string; current?: number } | null
+function InventoryModal({ target, onClose, warehouses, itemOptions, ownerOptions, label }: {
+  target: InventoryTarget | null
+  ownerOptions: { value: string; label: string }[]
   onClose: () => void
   warehouses: Warehouse[]
   itemOptions: { value: string; label: string }[]
@@ -579,7 +607,14 @@ function InventoryModal({ target, onClose, warehouses, itemOptions, label }: {
   const required = [{ required: true, message: t('validation.required') }]
   const onFinish = (v: InventoryForm) =>
     inventory.mutate(
-      { warehouseId: v.warehouseId, itemId: v.itemId, date: v.date.format(DATE), actualQuantity: v.actualQuantity, reason: v.reason },
+      {
+        warehouseId: v.warehouseId,
+        itemId: v.itemId,
+        date: v.date.format(DATE),
+        actualQuantity: v.actualQuantity,
+        reason: v.reason,
+        ownerCustomerId: v.ownerCustomerId,
+      },
       {
         onSuccess: (r) => {
           message.success(r.difference === 0 ? t('stock.inventoryNoChange') : t('stock.inventoryDone', { difference: r.difference }))
@@ -606,13 +641,22 @@ function InventoryModal({ target, onClose, warehouses, itemOptions, label }: {
         layout="vertical"
         onFinish={onFinish}
         requiredMark="optional"
-        initialValues={{ date: dayjs(), warehouseId: target?.warehouseId, itemId: target?.itemId, actualQuantity: target?.current }}
+        initialValues={{
+          date: dayjs(),
+          warehouseId: target?.warehouseId,
+          itemId: target?.itemId,
+          actualQuantity: target?.current,
+          ownerCustomerId: target?.ownerCustomerId ?? undefined,
+        }}
       >
         <Form.Item name="warehouseId" label={t('stock.warehouse')} rules={required}>
           <Select showSearch={{ optionFilterProp: 'label' }} options={warehouses.map((w) => ({ value: w.id, label: label(w) }))} />
         </Form.Item>
         <Form.Item name="itemId" label={t('reports.item')} rules={required}>
           <Select showSearch={{ optionFilterProp: 'label' }} options={itemOptions} />
+        </Form.Item>
+        <Form.Item name="ownerCustomerId" label={t('stock.owner')}>
+          <Select allowClear showSearch={{ optionFilterProp: 'label' }} placeholder={t('stock.ownCompany')} options={ownerOptions} />
         </Form.Item>
         <Flex gap={12}>
           <Form.Item name="actualQuantity" label={t('stock.actual')} rules={required} extra={target?.current != null ? t('stock.currentHint', { current: target.current }) : undefined}>

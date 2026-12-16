@@ -2580,6 +2580,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portal/stock/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portalMovements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/stock/movements/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portalExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portal/stock/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portalBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/templates": {
         parameters: {
             query?: never;
@@ -4282,6 +4330,8 @@ export interface components {
             /** Format: uuid */
             requestId?: string;
             lines: components["schemas"]["TransferLine"][];
+            /** Format: uuid */
+            ownerCustomerId?: string;
         };
         TransferLineView: {
             /** Format: uuid */
@@ -4326,6 +4376,9 @@ export interface components {
             createdByName?: string;
             receivedByName?: string;
             lines: components["schemas"]["TransferLineView"][];
+            /** Format: uuid */
+            ownerCustomerId?: string;
+            ownerName?: string;
         };
         ReceiveLine: {
             /** Format: uuid */
@@ -4397,6 +4450,8 @@ export interface components {
             lines: components["schemas"]["ReceiptLine"][];
             /** Format: uuid */
             requestId?: string;
+            /** Format: uuid */
+            ownerCustomerId?: string;
         };
         MovementView: {
             /** Format: uuid */
@@ -4440,6 +4495,9 @@ export interface components {
             transferNumber?: number;
             /** Format: int32 */
             requestNumber?: number;
+            /** Format: uuid */
+            ownerCustomerId?: string;
+            ownerName?: string;
         };
         ReceiptFileError: {
             /** Format: int32 */
@@ -4469,6 +4527,8 @@ export interface components {
             itemId: string;
             actualQuantity: number;
             reason: string;
+            /** Format: uuid */
+            ownerCustomerId?: string;
         };
         InventoryResult: {
             before: number;
@@ -5047,6 +5107,9 @@ export interface components {
             unit: string;
             quantity: number;
             inTransit: number;
+            /** Format: uuid */
+            ownerCustomerId?: string;
+            ownerName?: string;
         };
         ServiceProgress: {
             /** Format: uuid */
@@ -10484,6 +10547,74 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AvailableEquipmentView"][];
+                };
+            };
+        };
+    };
+    portalMovements: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MovementView"][];
+                };
+            };
+        };
+    };
+    portalExport: {
+        parameters: {
+            query?: {
+                format?: string;
+                lang?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
+    portalBalances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BalanceView"][];
                 };
             };
         };

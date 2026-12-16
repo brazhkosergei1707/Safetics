@@ -177,3 +177,19 @@ export function useSavePolicy() {
     onSuccess: invalidate,
   })
 }
+
+/** Портал замовника: залишки й рух його давальницьких матеріалів. */
+export function usePortalBalances() {
+  return useQuery({
+    queryKey: ['stock', 'portal', 'balances'],
+    queryFn: () => unwrap(api.GET('/api/v1/portal/stock/balances')),
+  })
+}
+
+export function usePortalMovements(from?: string, to?: string) {
+  return useQuery({
+    queryKey: ['stock', 'portal', 'movements', from, to],
+    queryFn: () => unwrap(api.GET('/api/v1/portal/stock/movements', { params: { query: { from, to } } })),
+    placeholderData: keepPreviousData,
+  })
+}

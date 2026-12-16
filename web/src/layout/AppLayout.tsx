@@ -67,6 +67,9 @@ export function AppLayout() {
     ...(hasPermission(session, 'warehouse.view')
       ? [{ key: '/stock', icon: <InboxOutlined />, label: t('nav.stock') }]
       : []),
+    ...(hasPermission(session, 'warehouse.view_client')
+      ? [{ key: '/materials', icon: <InboxOutlined />, label: t('nav.materials') }]
+      : []),
     { key: '/hse', icon: <AlertOutlined />, label: t('nav.hse') },
     ...(hasPermission(session, 'staff.manage')
       ? [{ key: '/users', icon: <UserOutlined />, label: t('nav.users') }]

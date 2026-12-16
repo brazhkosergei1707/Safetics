@@ -192,19 +192,54 @@ public class WarehouseController {
             @RequestParam(name = "itemId", required = false) UUID itemId,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return export(stock.movements(warehouseId, projectId, itemId, from, to), format, lang);
+    }
+
+    // ---------------------------------------------------------------- портал: давальницькі матеріали
+
+    /** Залишки матеріалів замовника поточного контакту на складах його проєктів і центральному. */
+    @GetMapping("/portal/stock/balances")
+    @PreAuthorize("hasAuthority('warehouse.view_client')")
+    public List<BalanceView> portalBalances() {
+        return stock.balances(null, null, null, true);
+    }
+
+    @GetMapping("/portal/stock/movements")
+    @PreAuthorize("hasAuthority('warehouse.view_client')")
+    public List<MovementView> portalMovements(
+            @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return stock.movements(null, null, null, from, to, true);
+    }
+
+    @GetMapping("/portal/stock/movements/export")
+    @PreAuthorize("hasAuthority('warehouse.view_client')")
+    public ResponseEntity<byte[]> portalExport(
+            @RequestParam(name = "format", defaultValue = "xlsx") String format,
+            @RequestParam(name = "lang", defaultValue = "uk") String lang,
+            @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return export(stock.movements(null, null, null, from, to, true), format, lang);
+    }
+
+    private static ResponseEntity<byte[]> export(List<MovementView> movements, String format, String lang) {
         if (!"csv".equals(format) && !"xlsx".equals(format)) {
             throw ApiException.validation("format", "invalid_option");
         }
         boolean uk = !"en".equals(lang);
         List<String> header = uk
-                ? List.of("Дата", "Склад", "Рух", "Код", "Позиція", "Кількість", "Од.", "Документ", "Коментар", "Проєкт", "Автор")
-                : List.of("Date", "Warehouse", "Movement", "Code", "Item", "Quantity", "Unit", "Document", "Comment", "Project", "Author");
+                ? List.of("Дата", "Склад", "Рух", "Код", "Позиція", "Кількість", "Од.", "Документ", "Коментар", "Проєкт", "Власник",
+                "Автор")
+                : List.of("Date", "Warehouse", "Movement", "Code", "Item", "Quantity", "Unit", "Document", "Comment", "Project", "Owner",
+                "Author");
         List<List<Object>> rows = new ArrayList<>();
-        for (MovementView m : stock.movements(warehouseId, projectId, itemId, from, to)) {
+        for (MovementView m : movements) {
             String name = m.itemName().getOrDefault(lang, m.itemName().values().stream().findFirst().orElse(m.itemCode()));
             rows.add(List.of(m.happenedOn().toString(), m.warehouseName(), kind(m, uk), m.itemCode(), name, m.quantity(), m.unit(),
                     document(m, uk), m.comment() == null ? "" : m.comment(),
-                    m.projectCode() == null ? "" : m.projectCode(), m.createdByName() == null ? "" : m.createdByName()));
+                    m.projectCode() == null ? "" : m.projectCode(),
+                    m.ownerName() == null ? (uk ? "Компанія" : "Company") : m.ownerName(),
+                    m.createdByName() == null ? "" : m.createdByName()));
         }
         TableExport.File file = TableExport.file(new TableExport.Table(header, rows), format, "safetics-stock-movements",
                 uk ? "Рухи" : "Movements");

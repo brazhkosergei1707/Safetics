@@ -7748,6 +7748,131 @@
         }
       }
     },
+    "/api/v1/portal/stock/movements": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "portalMovements",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovementView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/stock/movements/export": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "portalExport",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "xlsx"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portal/stock/balances": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "portalBalances",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BalanceView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/platform/templates": {
       "get": {
         "tags": [
@@ -12957,6 +13082,10 @@
               "$ref": "#/components/schemas/TransferLine"
             },
             "minItems": 1
+          },
+          "ownerCustomerId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -13078,6 +13207,13 @@
             "items": {
               "$ref": "#/components/schemas/TransferLineView"
             }
+          },
+          "ownerCustomerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerName": {
+            "type": "string"
           }
         },
         "required": [
@@ -13317,6 +13453,10 @@
           "requestId": {
             "type": "string",
             "format": "uuid"
+          },
+          "ownerCustomerId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -13428,6 +13568,13 @@
           "requestNumber": {
             "type": "integer",
             "format": "int32"
+          },
+          "ownerCustomerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerName": {
+            "type": "string"
           }
         },
         "required": [
@@ -13534,6 +13681,10 @@
           "reason": {
             "type": "string",
             "minLength": 1
+          },
+          "ownerCustomerId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -15403,6 +15554,13 @@
           },
           "inTransit": {
             "type": "number"
+          },
+          "ownerCustomerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerName": {
+            "type": "string"
           }
         },
         "required": [

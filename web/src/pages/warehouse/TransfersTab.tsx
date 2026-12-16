@@ -87,6 +87,7 @@ export function TransfersTab({ canManage, onNew }: { canManage: boolean; onNew: 
             render: (_, x) =>
               x.lines.map((l) => (
                 <div key={l.itemId}>
+                  {x.ownerName && <Tag color="purple">{x.ownerName}</Tag>}
                   {localized(l.itemName, lang)}: {num(l.quantity)} {l.unit}
                   {l.received != null && l.received !== l.quantity && (
                     <Typography.Text type="danger">
@@ -247,6 +248,7 @@ function ReceiveModal({ transfer, onClose }: { transfer?: Transfer; onClose: () 
 }
 
 interface TransferForm {
+  ownerCustomerId?: string
   fromWarehouseId: string
   toWarehouseId: string
   sentOn: Dayjs
@@ -256,8 +258,9 @@ interface TransferForm {
 }
 
 /** Нове переміщення (з заявки — отримувач і рядки підставлені): на складі-відправнику одразу мінус. */
-export function TransferModal({ preset, onClose, warehouses, itemOptions, label }: {
+export function TransferModal({ preset, onClose, warehouses, itemOptions, ownerOptions, label }: {
   preset: TransferPreset | null
+  ownerOptions: ItemOption[]
   onClose: () => void
   warehouses: Warehouse[]
   itemOptions: ItemOption[]
@@ -281,6 +284,7 @@ export function TransferModal({ preset, onClose, warehouses, itemOptions, label 
         expectedOn: v.expectedOn?.format(DATE),
         comment: v.comment,
         requestId: preset?.requestId,
+        ownerCustomerId: v.ownerCustomerId,
         lines: (v.lines ?? []).filter((x) => x.itemId && x.quantity != null).map((x) => ({ itemId: x.itemId!, quantity: x.quantity! })),
       },
       {
@@ -331,6 +335,9 @@ export function TransferModal({ preset, onClose, warehouses, itemOptions, label 
           </Form.Item>
           <Form.Item name="expectedOn" label={t('stock.expectedOn')}>
             <DatePicker format="DD.MM.YYYY" />
+          </Form.Item>
+          <Form.Item name="ownerCustomerId" label={t('stock.owner')} style={{ minWidth: 200 }}>
+            <Select allowClear showSearch={{ optionFilterProp: 'label' }} placeholder={t('stock.ownCompany')} options={ownerOptions} />
           </Form.Item>
           <Form.Item name="comment" label={t('reports.comment')} style={{ flex: 1, minWidth: 200 }}>
             <Input />

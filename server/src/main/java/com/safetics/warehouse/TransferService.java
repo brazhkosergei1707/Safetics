@@ -102,21 +102,22 @@ public class TransferService {
         if (request.requestId() != null) {
             openRequest(request.requestId());
         }
+        stock.checkOwner(request.ownerCustomerId());
         int number = next("stock_transfer");
         UUID id = db.sql("""
                         insert into stock_transfer (company_id, number, from_warehouse_id, to_warehouse_id, sent_on, expected_on,
-                                                    comment, request_id, created_by)
-                        values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning id
+                                                    comment, request_id, owner_customer_id, created_by)
+                        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id
                         """)
                 .params(TenantContext.requireCompanyId(), number, from.id(), to.id(), request.sentOn(), request.expectedOn(),
-                        blank(request.comment()), request.requestId(), userId())
+                        blank(request.comment()), request.requestId(), request.ownerCustomerId(), userId())
                 .query(UUID.class).single();
         for (int i = 0; i < request.lines().size(); i++) {
             TransferLine line = request.lines().get(i);
             db.sql("insert into stock_transfer_line (company_id, transfer_id, item_id, quantity, sort_order) values (?, ?, ?, ?, ?)")
                     .params(TenantContext.requireCompanyId(), id, line.itemId(), line.quantity(), i).update();
             stock.insert(from.id(), line.itemId(), line.quantity().negate(), "transfer_out", request.sentOn(), null, null, false,
-                    null, null, null, id, null);
+                    null, null, null, id, null, request.ownerCustomerId());
         }
         if (request.requestId() != null) {
             db.sql("update supply_request set status = 'in_progress', updated_at = now() where id = ? and status = 'created'")
@@ -160,7 +161,7 @@ public class TransferService {
                     .params(got.received(), blank(got.reason()), id, line.itemId()).update();
             if (got.received().signum() > 0) {
                 stock.insert(transfer.toWarehouseId(), line.itemId(), got.received(), "transfer_in", request.receivedOn(), null,
-                        null, false, null, null, null, id, null);
+                        null, false, null, null, null, id, null, transfer.ownerCustomerId());
                 received.merge(line.itemId(), got.received(), BigDecimal::add);
             }
             if (got.received().compareTo(line.quantity()) != 0) {
@@ -205,7 +206,7 @@ public class TransferService {
         }
         for (TransferLineView line : transfer.lines()) {
             stock.insert(transfer.fromWarehouseId(), line.itemId(), line.quantity(), "transfer_out", LocalDate.now(), null, null, true,
-                    null, null, null, id, null);
+                    null, null, null, id, null, transfer.ownerCustomerId());
         }
         db.sql("update stock_transfer set status = 'cancelled', updated_at = now() where id = ?").param(id).update();
         audit.record("stock_transfer", id, "cancel", Map.of("number", transfer.number()));
@@ -315,7 +316,8 @@ public class TransferService {
             select t.id, t.number, t.from_warehouse_id, fw.name as from_name, fw.central as from_central,
                    t.to_warehouse_id, tw.name as to_name, tw.central as to_central, t.status, t.sent_on, t.expected_on,
                    t.received_on, t.comment, t.request_id, r.number as request_number, t.discrepancy_task_id,
-                   dt.number as discrepancy_task_number, cu.full_name as created_by_name, ru.full_name as received_by_name
+                   dt.number as discrepancy_task_number, cu.full_name as created_by_name, ru.full_name as received_by_name,
+                   t.owner_customer_id, oc.name as owner_name
             from stock_transfer t
                      join warehouse fw on fw.id = t.from_warehouse_id
                      join warehouse tw on tw.id = t.to_warehouse_id
@@ -323,6 +325,7 @@ public class TransferService {
                      left join task dt on dt.id = t.discrepancy_task_id
                      left join app_user cu on cu.id = t.created_by
                      left join app_user ru on ru.id = t.received_by
+                     left join customer oc on oc.id = t.owner_customer_id
             """;
 
     private static final String REQUEST_SELECT = """
@@ -343,7 +346,8 @@ public class TransferService {
                 rs.getObject("received_on", LocalDate.class), rs.getString("comment"), rs.getObject("request_id", UUID.class),
                 rs.getObject("request_number", Integer.class), rs.getObject("discrepancy_task_id", UUID.class),
                 rs.getObject("discrepancy_task_number") == null ? null : rs.getLong("discrepancy_task_number"),
-                rs.getString("created_by_name"), rs.getString("received_by_name"), List.of());
+                rs.getString("created_by_name"), rs.getString("received_by_name"), List.of(),
+                rs.getObject("owner_customer_id", UUID.class), rs.getString("owner_name"));
     }
 
     private TransferView withLines(TransferView t) {
@@ -359,7 +363,8 @@ public class TransferService {
                 .list();
         return new TransferView(t.id(), t.number(), t.fromWarehouseId(), t.fromWarehouseName(), t.toWarehouseId(),
                 t.toWarehouseName(), t.status(), t.sentOn(), t.expectedOn(), t.receivedOn(), t.comment(), t.requestId(),
-                t.requestNumber(), t.discrepancyTaskId(), t.discrepancyTaskNumber(), t.createdByName(), t.receivedByName(), lines);
+                t.requestNumber(), t.discrepancyTaskId(), t.discrepancyTaskNumber(), t.createdByName(), t.receivedByName(), lines,
+                t.ownerCustomerId(), t.ownerName());
     }
 
     private SupplyRequestView requestRow(ResultSet rs, int n) throws SQLException {
