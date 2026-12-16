@@ -6746,6 +6746,37 @@
         }
       }
     },
+    "/api/v1/stock/serials/{id}/resource": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "resource",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SerialResourceRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/serials/{id}/history": {
       "get": {
         "tags": [
@@ -6773,6 +6804,126 @@
                   "items": {
                     "$ref": "#/components/schemas/SerialEventView"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/serials/resource": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "resourceReport",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SerialResourceRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/serials/resource/export": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "exportResource",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "xlsx"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
                 }
               }
             }
@@ -7122,6 +7273,37 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/shifts/{id}/report/serials": {
+      "get": {
+        "tags": [
+          "shifts"
+        ],
+        "operationId": "reportSerials",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSerialsView"
+                }
+              }
+            }
           }
         }
       }
@@ -10106,6 +10288,32 @@
           }
         }
       },
+      "SerialChangeRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "remove"
+            ]
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "writeOff": {
+            "type": "boolean"
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "unitId"
+        ]
+      },
       "ShiftReportRequest": {
         "type": "object",
         "properties": {
@@ -10144,6 +10352,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReportItemRequest"
+            }
+          },
+          "serials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SerialChangeRequest"
             }
           }
         },
@@ -16198,6 +16412,62 @@
           "id"
         ]
       },
+      "SerialResourceRow": {
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "serialNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "firstInstalledOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "writtenOffOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "shifts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "metres": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemCode",
+          "itemId",
+          "itemName",
+          "metres",
+          "serialNo",
+          "shifts",
+          "status",
+          "unitId"
+        ]
+      },
       "SerialEventView": {
         "type": "object",
         "properties": {
@@ -16397,6 +16667,112 @@
           "unit",
           "warehouseId",
           "warehouseName"
+        ]
+      },
+      "ReportSerialsView": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SerialChangeView"
+            }
+          },
+          "installed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SerialOption"
+            }
+          },
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SerialOption"
+            }
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applied",
+          "available",
+          "installed",
+          "rows"
+        ]
+      },
+      "SerialChangeView": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "install",
+              "remove"
+            ]
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serialNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "writeOff": {
+            "type": "boolean"
+          },
+          "comment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "itemId",
+          "itemName",
+          "serialNo",
+          "unitId",
+          "writeOff"
+        ]
+      },
+      "SerialOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serialNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "place": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "itemName",
+          "serialNo"
         ]
       },
       "ServiceProgress": {

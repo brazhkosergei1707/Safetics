@@ -144,13 +144,15 @@ public class ShiftReportService {
 
     private final StockService stock;
     private final com.safetics.warehouse.FuelService fuel;
+    private final com.safetics.warehouse.SerialService serials;
 
     public ShiftReportService(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
                               WorkShiftService shifts, TaskWorkflow tasks, AuditService audit, AlertService alerts,
                               MonthCloses months, VolumeService volumes, ItemService items, StockService stock,
-                              com.safetics.warehouse.FuelService fuel) {
+                              com.safetics.warehouse.FuelService fuel, com.safetics.warehouse.SerialService serials) {
         this.stock = stock;
         this.fuel = fuel;
+        this.serials = serials;
         this.volumes = volumes;
         this.items = items;
         this.db = db;
@@ -214,6 +216,14 @@ public class ShiftReportService {
                 reportId == null ? List.of() : items.reportItems(reportId, !hasAuthority("item.view")));
     }
 
+    /** «Заміна інструменту»: рядки рапорту, номери на буровій і на складах проєкту. */
+    @Transactional(readOnly = true)
+    public com.safetics.warehouse.WarehouseDtos.ReportSerialsView serials(UUID shiftId) {
+        WorkShiftView shift = shifts.get(shiftId);
+        UUID reportId = row(shiftId).map(ReportRow::id).orElse(null);
+        return serials.reportSerials(reportId, shift.projectId(), shift.assetId());
+    }
+
     // ---------------------------------------------------------------- зміни
 
     @Transactional
@@ -258,6 +268,9 @@ public class ShiftReportService {
             }
         }
         insertRows(companyId, reportId, request);
+        if (request.serials() != null) {
+            serials.saveReport(reportId, request.serials(), shift.projectId(), shift.assetId());
+        }
         if (request.items() != null) {
             items.applyReport(new ItemService.ReportContext(shift.projectId(), shiftId, shift.startsAt(), shift.assetId(),
                     reportId), request.items(), itemRows(request.times()));

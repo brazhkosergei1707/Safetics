@@ -4,8 +4,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAssets } from '../../api/assets'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
-import { type SerialUnit, type Warehouse, useSerialAction, useSerialHistory, useSerials } from '../../api/warehouse'
+import { type SerialUnit, type Warehouse, useSerialAction, useSerialHistory, useSerialResource, useSerials } from '../../api/warehouse'
 import { localized } from '../../i18n/localized'
+import { ResourceView } from './ResourceView'
 import type { SerialItemOption } from './serialItems'
 
 const DATE = 'YYYY-MM-DD'
@@ -37,10 +38,31 @@ export function SerialsTab({ canManage, warehouses, itemOptions, label }: {
   const [q, setQ] = useState('')
   const units = useSerials({ status: status === 'active' || status === 'all' ? undefined : status, itemId, warehouseId, q })
   const [dialog, setDialog] = useState<Dialog>()
+  const [view, setView] = useState<'units' | 'resource'>('units')
   const rows = (units.data ?? []).filter((u) => status !== 'active' || u.status !== 'written_off')
+
+  const switcher = (
+    <Segmented
+      value={view}
+      onChange={(v) => setView(v as 'units' | 'resource')}
+      options={[
+        { value: 'units', label: t('stock.serialUnits') },
+        { value: 'resource', label: t('stock.resource') },
+      ]}
+    />
+  )
+  if (view === 'resource') {
+    return (
+      <Flex vertical gap={12}>
+        {switcher}
+        <ResourceView itemOptions={itemOptions} />
+      </Flex>
+    )
+  }
 
   return (
     <Flex vertical gap={12}>
+      {switcher}
       <Card size="small">
         <Flex gap={12} wrap align="center">
           <Input.Search allowClear placeholder={t('stock.serialSearch')} style={{ width: 220 }} onSearch={setQ} data-testid="serial-search" />
@@ -146,8 +168,14 @@ export function SerialsTab({ canManage, warehouses, itemOptions, label }: {
 function HistoryModal({ unit, onClose }: { unit: SerialUnit; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const history = useSerialHistory(unit.id)
+  const resource = useSerialResource(unit.id).data
   return (
     <Modal open title={`${unit.serialNo} · ${localized(unit.itemName, i18n.language)}`} footer={null} onCancel={onClose}>
+      {resource && (
+        <Typography.Paragraph data-testid="serial-resource-line">
+          {t('stock.resourceLine', { shifts: resource.shifts, metres: Math.round(resource.metres * 10) / 10 })}
+        </Typography.Paragraph>
+      )}
       <Timeline
         data-testid="serial-history"
         items={(history.data ?? []).map((e) => ({

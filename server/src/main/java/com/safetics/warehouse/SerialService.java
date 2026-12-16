@@ -21,7 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.safetics.core.audit.AuditService;
 import com.safetics.core.tenancy.TenantContext;
 import com.safetics.core.web.ApiException;
+import com.safetics.warehouse.WarehouseDtos.ReportSerialsView;
+import com.safetics.warehouse.WarehouseDtos.SerialChangeRequest;
+import com.safetics.warehouse.WarehouseDtos.SerialChangeView;
 import com.safetics.warehouse.WarehouseDtos.SerialEventView;
+import com.safetics.warehouse.WarehouseDtos.SerialOption;
+import com.safetics.warehouse.WarehouseDtos.SerialResourceRow;
 import com.safetics.warehouse.WarehouseDtos.SerialInstallRequest;
 import com.safetics.warehouse.WarehouseDtos.SerialRef;
 import com.safetics.warehouse.WarehouseDtos.SerialRemoveRequest;
@@ -114,7 +119,7 @@ public class SerialService {
                                  left join stock_transfer st on st.id = e.transfer_id
                                  left join app_user usr on usr.id = e.created_by
                         where e.unit_id = ?
-                        order by e.created_at, e.id
+                        order by e.seq
                         """)
                 .param(id)
                 .query((rs, n) -> new SerialEventView(rs.getObject("id", UUID.class), rs.getString("kind"),
@@ -369,6 +374,327 @@ public class SerialService {
                 .params(itemId, transferId)
                 .query((rs, n) -> new SerialRef(rs.getObject("id", UUID.class), rs.getString("serial_no"), rs.getString("status")))
                 .list();
+    }
+
+    // ---------------------------------------------------------------- заміна інструменту в рапорті
+
+    /** Обладнання зміни: бурова і вкладене в неї. */
+    private List<UUID> rigAssets(UUID rigId) {
+        return db.sql("select id from asset where id = ? or parent_id = ?").params(rigId, rigId).query(UUID.class).list();
+    }
+
+    public ReportSerialsView reportSerials(UUID reportId, UUID projectId, UUID rigId) {
+        List<SerialChangeView> rows = reportId == null ? List.of() : reportRows(reportId);
+        List<SerialOption> installed = new ArrayList<>();
+        List<SerialOption> available = new ArrayList<>();
+        db.sql("""
+                        select u.id, u.serial_no, u.item_id, i.name, u.status, a.code as asset_code, w.name as warehouse_name
+                        from serial_unit u
+                                 join consumable_item i on i.id = u.item_id
+                                 left join asset a on a.id = u.asset_id
+                                 left join warehouse w on w.id = u.warehouse_id
+                        where (u.status = 'installed' and u.asset_id in (select x.id from asset x where x.id = ? or x.parent_id = ?))
+                           or (u.status = 'in_stock' and w.project_id = ? and w.archived_at is null)
+                        order by i.code, u.serial_no
+                        """)
+                .params(rigId, rigId, projectId)
+                .query((rs, n) -> {
+                    boolean on = "installed".equals(rs.getString("status"));
+                    SerialOption option = new SerialOption(rs.getObject("id", UUID.class), rs.getString("serial_no"),
+                            rs.getObject("item_id", UUID.class), json.readValue(rs.getString("name"), NAMES),
+                            on ? rs.getString("asset_code") : rs.getString("warehouse_name"));
+                    (on ? installed : available).add(option);
+                    return option;
+                })
+                .list();
+        boolean applied = reportId != null && Boolean.TRUE.equals(db.sql(
+                "select exists (select 1 from serial_unit_event where shift_report_id = ?)").param(reportId).query(Boolean.class).single());
+        return new ReportSerialsView(rows, installed, available, applied);
+    }
+
+    private List<SerialChangeView> reportRows(UUID reportId) {
+        return db.sql("""
+                        select r.action, r.unit_id, u.serial_no, u.item_id, i.name, r.write_off, r.comment
+                        from shift_report_serial r join serial_unit u on u.id = r.unit_id join consumable_item i on i.id = u.item_id
+                        where r.report_id = ? order by r.sort_order
+                        """)
+                .param(reportId)
+                .query((rs, n) -> new SerialChangeView(rs.getString("action"), rs.getObject("unit_id", UUID.class),
+                        rs.getString("serial_no"), rs.getObject("item_id", UUID.class), json.readValue(rs.getString("name"), NAMES),
+                        rs.getBoolean("write_off"), rs.getString("comment")))
+                .list();
+    }
+
+    /** Зберегти рядки «Заміни інструменту» чернетки: зняти — встановлену на буровій, встановити — зі складу проєкту. */
+    public void saveReport(UUID reportId, List<SerialChangeRequest> changes, UUID projectId, UUID rigId) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        Set<String> seen = new HashSet<>();
+        ReportSerialsView options = reportSerials(null, projectId, rigId);
+        Set<UUID> installed = new HashSet<>(options.installed().stream().map(SerialOption::id).toList());
+        Set<UUID> available = new HashSet<>(options.available().stream().map(SerialOption::id).toList());
+        for (int i = 0; i < changes.size(); i++) {
+            SerialChangeRequest change = changes.get(i);
+            String prefix = "serials[" + i + "].";
+            if (!"install".equals(change.action()) && !"remove".equals(change.action())) {
+                errors.put(prefix + "action", "invalid_option");
+            } else if (!seen.add(change.action() + change.unitId())) {
+                errors.put(prefix + "unitId", "duplicate");
+            } else if ("remove".equals(change.action()) && !installed.contains(change.unitId())) {
+                errors.put(prefix + "unitId", "serial_not_installed");
+            } else if ("install".equals(change.action()) && !available.contains(change.unitId())) {
+                errors.put(prefix + "unitId", "not_in_stock");
+            }
+            if (Boolean.TRUE.equals(change.writeOff()) && blank(change.comment()) == null) {
+                errors.put(prefix + "comment", "required");
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.validation(errors);
+        }
+        db.sql("delete from shift_report_serial where report_id = ?").param(reportId).update();
+        for (int i = 0; i < changes.size(); i++) {
+            SerialChangeRequest change = changes.get(i);
+            db.sql("""
+                            insert into shift_report_serial (company_id, report_id, action, unit_id, write_off, comment, sort_order)
+                            values (?, ?, ?, ?, ?, ?, ?)
+                            """)
+                    .params(TenantContext.requireCompanyId(), reportId, change.action(), change.unitId(),
+                            "remove".equals(change.action()) && Boolean.TRUE.equals(change.writeOff()), blank(change.comment()), i)
+                    .update();
+        }
+    }
+
+    /**
+     * Після зміни статусу рапорту: подано — застосувати рядки (спершу зняття, потім встановлення), інакше —
+     * відкотити застосоване. Відкат неможливий, якщо з номером після рапорту щось робили — serial_changed.
+     */
+    void syncReport(UUID reportId, boolean posted, UUID projectId, UUID rigId, LocalDate date) {
+        boolean applied = Boolean.TRUE.equals(db.sql("select exists (select 1 from serial_unit_event where shift_report_id = ?)")
+                .param(reportId).query(Boolean.class).single());
+        if (posted && !applied) {
+            apply(reportId, projectId, rigId, date);
+        } else if (!posted && applied) {
+            revert(reportId);
+        }
+    }
+
+    private void apply(UUID reportId, UUID projectId, UUID rigId, LocalDate date) {
+        List<UUID> assets = rigAssets(rigId);
+        List<SerialChangeView> rows = new ArrayList<>(reportRows(reportId));
+        rows.sort((a, b) -> Boolean.compare("install".equals(a.action()), "install".equals(b.action())));
+        // Знята на склад — на склад проєкту бурової → основний склад проєкту
+        UUID home = db.sql("""
+                        select id from warehouse where project_id = ? and archived_at is null
+                        order by (asset_id = ?) desc nulls last, is_default desc, created_at limit 1
+                        """)
+                .params(projectId, rigId).query(UUID.class).optional().orElse(null);
+        Map<String, String> errors = new LinkedHashMap<>();
+        List<SerialChangeView> ordered = reportRows(reportId);
+        for (SerialChangeView row : rows) {
+            SerialUnitView unit = get(row.unitId());
+            String key = "serials[" + ordered.indexOf(row) + "].unitId";
+            if ("remove".equals(row.action())) {
+                if (!"installed".equals(unit.status()) || !assets.contains(unit.assetId())) {
+                    errors.put(key, "serial_not_installed");
+                    continue;
+                }
+                if (row.writeOff()) {
+                    db.sql("update serial_unit set status = 'written_off', written_off_on = ?, updated_at = now() where id = ?")
+                            .params(date, unit.id()).update();
+                    reportEvent(unit.id(), "remove", date, null, unit.assetId(), reportId, null);
+                    reportEvent(unit.id(), "write_off", date, null, unit.assetId(), reportId, row.comment());
+                } else {
+                    UUID target = home != null ? home : unit.warehouseId();
+                    reportMovement(unit, target, BigDecimal.ONE, "uninstall", date, reportId, false);
+                    db.sql("""
+                                    update serial_unit set status = 'in_stock', warehouse_id = ?, asset_id = null, installed_on = null,
+                                                           updated_at = now()
+                                    where id = ?
+                                    """)
+                            .params(target, unit.id()).update();
+                    reportEvent(unit.id(), "remove", date, target, unit.assetId(), reportId, row.comment());
+                }
+            } else {
+                boolean inProject = "in_stock".equals(unit.status()) && Boolean.TRUE.equals(db.sql(
+                                "select exists (select 1 from warehouse where id = ? and project_id = ?)")
+                        .params(unit.warehouseId(), projectId).query(Boolean.class).single());
+                if (!inProject) {
+                    errors.put(key, "not_in_stock");
+                    continue;
+                }
+                reportMovement(unit, unit.warehouseId(), BigDecimal.ONE.negate(), "install", date, reportId, false);
+                db.sql("update serial_unit set status = 'installed', asset_id = ?, installed_on = ?, updated_at = now() where id = ?")
+                        .params(rigId, date, unit.id()).update();
+                reportEvent(unit.id(), "install", date, unit.warehouseId(), rigId, reportId, row.comment());
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.validation(errors);
+        }
+    }
+
+    private void revert(UUID reportId) {
+        record Applied(UUID id, UUID unitId, String kind, UUID warehouseId, UUID assetId, long seq) {
+        }
+        List<Applied> events = db.sql("""
+                        select id, unit_id, kind, warehouse_id, asset_id, seq from serial_unit_event
+                        where shift_report_id = ? order by seq desc
+                        """)
+                .param(reportId)
+                .query((rs, n) -> new Applied(rs.getObject("id", UUID.class), rs.getObject("unit_id", UUID.class), rs.getString("kind"),
+                        rs.getObject("warehouse_id", UUID.class), rs.getObject("asset_id", UUID.class),
+                        rs.getLong("seq")))
+                .list();
+        for (Applied event : events) {
+            boolean later = Boolean.TRUE.equals(db.sql("""
+                            select exists (select 1 from serial_unit_event
+                                           where unit_id = ? and seq > ? and shift_report_id is distinct from ?)
+                            """)
+                    .params(event.unitId(), event.seq(), reportId).query(Boolean.class).single());
+            if (later) {
+                throw ApiException.conflict("serial_changed");
+            }
+        }
+        for (Applied event : events) {
+            SerialUnitView unit = get(event.unitId());
+            switch (event.kind()) {
+                case "install" -> {
+                    reportMovement(unit, event.warehouseId(), BigDecimal.ONE, "install", null, reportId, true);
+                    db.sql("""
+                                    update serial_unit set status = 'in_stock', warehouse_id = ?, asset_id = null, installed_on = null,
+                                                           updated_at = now()
+                                    where id = ?
+                                    """)
+                            .params(event.warehouseId(), unit.id()).update();
+                }
+                case "write_off" -> db.sql("update serial_unit set status = 'installed', written_off_on = null, updated_at = now() where id = ?")
+                        .param(unit.id()).update();
+                case "remove" -> {
+                    if (event.warehouseId() != null) {
+                        reportMovement(unit, event.warehouseId(), BigDecimal.ONE.negate(), "uninstall", null, reportId, true);
+                    }
+                    LocalDate installedOn = db.sql("""
+                                    select happened_on from serial_unit_event
+                                    where unit_id = ? and kind = 'install' and seq < ? order by seq desc limit 1
+                                    """)
+                            .params(unit.id(), event.seq()).query(LocalDate.class).optional().orElse(null);
+                    db.sql("""
+                                    update serial_unit set status = 'installed', asset_id = ?, installed_on = ?, updated_at = now()
+                                    where id = ?
+                                    """)
+                            .params(event.assetId(), installedOn, unit.id()).update();
+                }
+                default -> {
+                }
+            }
+            db.sql("delete from serial_unit_event where id = ?").param(event.id()).update();
+        }
+    }
+
+    /** Рух рапорту (shift_report_id); date порожня — дата сторно = сьогодні. */
+    private void reportMovement(SerialUnitView unit, UUID warehouseId, BigDecimal quantity, String kind, LocalDate date, UUID reportId,
+                                boolean reversal) {
+        db.sql("""
+                        insert into stock_movement (company_id, warehouse_id, item_id, quantity, kind, happened_on, document, comment,
+                                                    reversal, owner_customer_id, serial_unit_id, shift_report_id, created_by)
+                        values (?, ?, ?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?)
+                        """)
+                .params(TenantContext.requireCompanyId(), warehouseId, unit.itemId(), quantity, kind, date == null ? LocalDate.now() : date,
+                        unit.serialNo(), reversal, unit.ownerCustomerId(), unit.id(), reportId,
+                        TenantContext.current().map(TenantContext.Tenant::userId).orElse(null))
+                .update();
+    }
+
+    private void reportEvent(UUID unitId, String kind, LocalDate date, UUID warehouseId, UUID assetId, UUID reportId, String comment) {
+        db.sql("""
+                        insert into serial_unit_event (company_id, unit_id, kind, happened_on, warehouse_id, asset_id, shift_report_id,
+                                                       comment, created_by)
+                        values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """)
+                .params(TenantContext.requireCompanyId(), unitId, kind, date, warehouseId, assetId, reportId, comment,
+                        TenantContext.current().map(TenantContext.Tenant::userId).orElse(null))
+                .update();
+    }
+
+    // ---------------------------------------------------------------- ресурс
+
+    private record Period(UUID assetId, LocalDate from, LocalDate to) {
+    }
+
+    /** Періоди встановлення з історії: install → наступне remove (або досі). */
+    private List<Period> periods(UUID unitId) {
+        List<Period> result = new ArrayList<>();
+        UUID asset = null;
+        LocalDate from = null;
+        for (Object[] e : db.sql("""
+                        select kind, asset_id, happened_on from serial_unit_event
+                        where unit_id = ? and kind in ('install', 'remove') order by seq
+                        """)
+                .param(unitId)
+                .query((rs, n) -> new Object[] {rs.getString("kind"), rs.getObject("asset_id", UUID.class),
+                        rs.getObject("happened_on", LocalDate.class)})
+                .list()) {
+            if ("install".equals(e[0])) {
+                asset = (UUID) e[1];
+                from = (LocalDate) e[2];
+            } else if (asset != null) {
+                result.add(new Period(asset, from, (LocalDate) e[2]));
+                asset = null;
+            }
+        }
+        if (asset != null) {
+            result.add(new Period(asset, from, null));
+        }
+        return result;
+    }
+
+    /**
+     * Ресурс одиниці: зміни й метри інтервалів буріння поданих рапортів обладнання (і його бурової), поки встановлена.
+     * День зняття належить новій одиниці (зняли й поставили в ту саму зміну), крім установлення й зняття в один день.
+     */
+    public SerialResourceRow resource(UUID unitId) {
+        SerialUnitView unit = get(unitId);
+        int shifts = 0;
+        BigDecimal metres = BigDecimal.ZERO;
+        LocalDate first = null;
+        String assetCode = unit.assetCode();
+        for (Period p : periods(unitId)) {
+            first = first == null ? p.from() : first;
+            boolean sameDay = p.to() != null && p.to().equals(p.from());
+            Object[] sums = db.sql("""
+                            select count(distinct s.id) as shifts, coalesce(sum(v.depth_to - v.depth_from), 0) as metres
+                            from work_shift s
+                                     join shift_report r on r.shift_id = s.id and r.status in ('submitted', 'corrected', 'accepted')
+                                     left join shift_report_volume v on v.report_id = r.id and v.kind = 'interval'
+                            where (s.asset_id = ? or s.asset_id = (select parent_id from asset where id = ?))
+                              and s.shift_date >= ? and (cast(? as date) is null or s.shift_date < ? or (? and s.shift_date = ?))
+                            """)
+                    .params(p.assetId(), p.assetId(), p.from(), p.to(), p.to(), sameDay, p.to())
+                    .query((rs, n) -> new Object[] {rs.getInt("shifts"), rs.getBigDecimal("metres")}).single();
+            shifts += (Integer) sums[0];
+            metres = metres.add((BigDecimal) sums[1]);
+            if (assetCode == null) {
+                assetCode = db.sql("select code from asset where id = ?").param(p.assetId()).query(String.class).optional().orElse(null);
+            }
+        }
+        return new SerialResourceRow(unit.id(), unit.itemId(), unit.itemCode(), unit.itemName(), unit.serialNo(), unit.status(),
+                assetCode, first, unit.writtenOffOn(), shifts, metres);
+    }
+
+    /** Звіт «Ресурс»: одиниці, що стоять зараз, і списані за період (дата списання); itemId — позиція. */
+    public List<SerialResourceRow> resourceReport(UUID itemId, LocalDate from, LocalDate to) {
+        StringBuilder sql = new StringBuilder("""
+                select u.id from serial_unit u
+                where exists (select 1 from serial_unit_event e where e.unit_id = u.id and e.kind = 'install')
+                  and (u.status = 'installed' or (u.status = 'written_off' and u.written_off_on between ? and ?))
+                """);
+        List<Object> params = new ArrayList<>(List.of(from, to));
+        if (itemId != null) {
+            sql.append(" and u.item_id = ?");
+            params.add(itemId);
+        }
+        sql.append(" order by u.written_off_on desc nulls first limit 1000");
+        return db.sql(sql.toString()).params(params).query(UUID.class).list().stream().map(this::resource).toList();
     }
 
     // ---------------------------------------------------------------- допоміжне

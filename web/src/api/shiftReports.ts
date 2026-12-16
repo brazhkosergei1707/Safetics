@@ -13,6 +13,17 @@ export function useShiftReport(shiftId?: string) {
   })
 }
 
+export type ReportSerials = Schemas['ReportSerialsView']
+
+/** «Заміна інструменту»: рядки рапорту й номери для вибору (на буровій / на складах проєкту). */
+export function useReportSerials(shiftId?: string) {
+  return useQuery({
+    queryKey: ['shifts', 'report-serials', shiftId],
+    queryFn: () => unwrap(api.GET('/api/v1/shifts/{id}/report/serials', { params: { path: { id: shiftId! } } })),
+    enabled: !!shiftId,
+  })
+}
+
 function useInvalidate() {
   const client = useQueryClient()
   return () => {

@@ -71,6 +71,11 @@ public class ShiftController {
         return reports.get(id);
     }
 
+    @GetMapping("/shifts/{id}/report/serials")
+    public com.safetics.warehouse.WarehouseDtos.ReportSerialsView reportSerials(@PathVariable("id") UUID id) {
+        return reports.serials(id);
+    }
+
     @PutMapping("/shifts/{id}/report")
     public ShiftReportView saveReport(@PathVariable("id") UUID id, @Valid @RequestBody ShiftReportRequest request) {
         return reports.save(id, request);

@@ -382,4 +382,56 @@ public final class WarehouseDtos {
             @NotNull UUID itemId,
             @NotNull Integer count) {
     }
+
+    // ---------------------------------------------------------------- заміна інструменту в рапорті, ресурс
+
+    /** action: remove — зняв (writeOff — знос, інакше на склад проєкту), install — встановив зі складу проєкту. */
+    public record SerialChangeRequest(
+            @NotNull @Schema(allowableValues = {"install", "remove"}) String action,
+            @NotNull UUID unitId,
+            Boolean writeOff,
+            String comment) {
+    }
+
+    public record SerialChangeView(
+            @NotNull @Schema(allowableValues = {"install", "remove"}) String action,
+            @NotNull UUID unitId,
+            @NotNull String serialNo,
+            @NotNull UUID itemId,
+            @NotNull Map<String, String> itemName,
+            @NotNull boolean writeOff,
+            String comment) {
+    }
+
+    /** Номер для вибору в рапорті; place — обладнання (встановлені) або склад (доступні). */
+    public record SerialOption(
+            @NotNull UUID id,
+            @NotNull String serialNo,
+            @NotNull UUID itemId,
+            @NotNull Map<String, String> itemName,
+            String place) {
+    }
+
+    /** Розділ рапорту «Заміна інструменту»: рядки, встановлені на буровій (зняти), доступні на складах проєкту (встановити). */
+    public record ReportSerialsView(
+            @NotNull List<SerialChangeView> rows,
+            @NotNull List<SerialOption> installed,
+            @NotNull List<SerialOption> available,
+            @NotNull boolean applied) {
+    }
+
+    /** Ресурс одиниці: зміни й метри (інтервали буріння поданих рапортів обладнання), поки вона була встановлена. */
+    public record SerialResourceRow(
+            @NotNull UUID unitId,
+            @NotNull UUID itemId,
+            @NotNull String itemCode,
+            @NotNull Map<String, String> itemName,
+            @NotNull String serialNo,
+            @NotNull String status,
+            String assetCode,
+            LocalDate firstInstalledOn,
+            LocalDate writtenOffOn,
+            @NotNull int shifts,
+            @NotNull BigDecimal metres) {
+    }
 }

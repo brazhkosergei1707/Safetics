@@ -301,7 +301,7 @@ public final class ShiftReportDtos {
 
     /**
      * version: 0 — новий рапорт. items — розділ «Елементи» (нові й змінені елементи); порожній (null) — елементи
-     * рапорту не змінюються.
+     * рапорту не змінюються. serials — «Заміна інструменту»; null — без змін.
      */
     public record ShiftReportRequest(
             String notes,
@@ -310,11 +310,18 @@ public final class ShiftReportDtos {
             @NotNull @Valid List<ConsumableRequest> consumables,
             @NotNull @Valid List<MeterRequest> meters,
             @NotNull Integer version,
-            @Valid List<ReportItemRequest> items) {
+            @Valid List<ReportItemRequest> items,
+            @Valid List<com.safetics.warehouse.WarehouseDtos.SerialChangeRequest> serials) {
 
         public ShiftReportRequest(String notes, List<TimeEntryRequest> times, List<QuantityRequest> quantities,
                                   List<ConsumableRequest> consumables, List<MeterRequest> meters, Integer version) {
-            this(notes, times, quantities, consumables, meters, version, null);
+            this(notes, times, quantities, consumables, meters, version, null, null);
+        }
+
+        public ShiftReportRequest(String notes, List<TimeEntryRequest> times, List<QuantityRequest> quantities,
+                                  List<ConsumableRequest> consumables, List<MeterRequest> meters, Integer version,
+                                  List<ReportItemRequest> items) {
+            this(notes, times, quantities, consumables, meters, version, items, null);
         }
     }
 

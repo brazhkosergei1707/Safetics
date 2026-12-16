@@ -2276,6 +2276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/serials/{id}/resource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/serials/{id}/history": {
         parameters: {
             query?: never;
@@ -2284,6 +2300,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["history_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/serials/resource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["resourceReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/serials/resource/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportResource"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2383,6 +2431,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["deleteShift"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/shifts/{id}/report/serials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["reportSerials"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3408,6 +3472,14 @@ export interface components {
             latitude?: number;
             longitude?: number;
         };
+        SerialChangeRequest: {
+            /** @enum {string} */
+            action: "install" | "remove";
+            /** Format: uuid */
+            unitId: string;
+            writeOff?: boolean;
+            comment?: string;
+        };
         ShiftReportRequest: {
             notes?: string;
             times: components["schemas"]["TimeEntryRequest"][];
@@ -3417,6 +3489,7 @@ export interface components {
             /** Format: int32 */
             version: number;
             items?: components["schemas"]["ReportItemRequest"][];
+            serials?: components["schemas"]["SerialChangeRequest"][];
         };
         TimeEntryRequest: {
             /** Format: int32 */
@@ -5318,6 +5391,26 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        SerialResourceRow: {
+            /** Format: uuid */
+            unitId: string;
+            /** Format: uuid */
+            itemId: string;
+            itemCode: string;
+            itemName: {
+                [key: string]: string;
+            };
+            serialNo: string;
+            status: string;
+            assetCode?: string;
+            /** Format: date */
+            firstInstalledOn?: string;
+            /** Format: date */
+            writtenOffOn?: string;
+            /** Format: int32 */
+            shifts: number;
+            metres: number;
+        };
         SerialEventView: {
             /** Format: uuid */
             id: string;
@@ -5381,6 +5474,37 @@ export interface components {
             /** Format: uuid */
             ownerCustomerId?: string;
             ownerName?: string;
+        };
+        ReportSerialsView: {
+            rows: components["schemas"]["SerialChangeView"][];
+            installed: components["schemas"]["SerialOption"][];
+            available: components["schemas"]["SerialOption"][];
+            applied: boolean;
+        };
+        SerialChangeView: {
+            /** @enum {string} */
+            action: "install" | "remove";
+            /** Format: uuid */
+            unitId: string;
+            serialNo: string;
+            /** Format: uuid */
+            itemId: string;
+            itemName: {
+                [key: string]: string;
+            };
+            writeOff: boolean;
+            comment?: string;
+        };
+        SerialOption: {
+            /** Format: uuid */
+            id: string;
+            serialNo: string;
+            /** Format: uuid */
+            itemId: string;
+            itemName: {
+                [key: string]: string;
+            };
+            place?: string;
         };
         ServiceProgress: {
             /** Format: uuid */
@@ -10393,6 +10517,28 @@ export interface operations {
             };
         };
     };
+    resource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SerialResourceRow"];
+                };
+            };
+        };
+    };
     history_1: {
         parameters: {
             query?: never;
@@ -10411,6 +10557,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SerialEventView"][];
+                };
+            };
+        };
+    };
+    resourceReport: {
+        parameters: {
+            query?: {
+                itemId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SerialResourceRow"][];
+                };
+            };
+        };
+    };
+    exportResource: {
+        parameters: {
+            query?: {
+                format?: string;
+                lang?: string;
+                itemId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
                 };
             };
         };
@@ -10578,6 +10774,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    reportSerials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportSerialsView"];
+                };
             };
         };
     };

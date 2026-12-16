@@ -69,7 +69,7 @@ public class ForecastService {
                     union all
                     select warehouse_id, item_id, 0, 0, -quantity
                     from stock_movement
-                    where kind in ('report', 'task', 'install', 'uninstall') and happened_on > ? and happened_on <= ?
+                    where kind in ('report', 'task', 'install', 'uninstall') and happened_on > ?
                 )
                 select w.id as warehouse_id, w.name as warehouse_name, w.central, p.code as project_code,
                        i.id as item_id, i.code as item_code, i.name as item_name, i.unit,
@@ -80,7 +80,9 @@ public class ForecastService {
                          join consumable_item i on i.id = b.item_id
                 where (w.project_id is null or p.id is not null)
                 """);
-        List<Object> params = new ArrayList<>(List.of(today.minusDays(days), today));
+        // Без верхньої межі: дата витрати задачі — за часовим поясом сесії БД, «сьогодні» тут — UTC; біля півночі
+        // витрата могла бути вже «завтра»
+        List<Object> params = new ArrayList<>(List.of(today.minusDays(days)));
         if (warehouseId != null) {
             sql.append(" and w.id = ?");
             params.add(warehouseId);

@@ -308,3 +308,42 @@ export function useSerialAction() {
 export function generateSerials(itemId: string, count: number) {
   return unwrap(api.POST('/api/v1/stock/serials/generate', { body: { itemId, count } }))
 }
+
+export type SerialResource = Schemas['SerialResourceRow']
+export interface ResourceFilter {
+  itemId?: string
+  from?: string
+  to?: string
+}
+
+export function useSerialResource(id: string | undefined) {
+  return useQuery({
+    queryKey: ['stock', 'serial-resource', id],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/serials/{id}/resource', { params: { path: { id: id! } } })),
+    enabled: !!id,
+  })
+}
+
+export function useResourceReport(filter: ResourceFilter) {
+  return useQuery({
+    queryKey: ['stock', 'serial-resource-report', filter],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/serials/resource', { params: { query: filter } })),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Звіт «Ресурс» у CSV / XLSX. */
+export async function downloadResource(filter: ResourceFilter, format: 'csv' | 'xlsx') {
+  const query = new URLSearchParams({ format, lang: i18n.language })
+  for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value)
+  const response = await fetch(`/api/v1/stock/serials/resource/export?${query.toString()}`, { credentials: 'include' })
+  if (!response.ok) throw new Error(`export ${response.status}`)
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? `safetics-serial-resource.${format}`
+  const url = URL.createObjectURL(await response.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}

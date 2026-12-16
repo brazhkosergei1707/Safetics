@@ -535,6 +535,8 @@ public class StockService {
             if (doc == null) {
                 return null;
             }
+            // Заміна інструменту: застосувати при поданні, відкотити при поверненні в чернетку
+            serials.syncReport(reportId, POSTED_REPORT.contains(doc.status()), doc.projectId(), doc.assetId(), doc.date());
             Map<UUID, BigDecimal> wanted = POSTED_REPORT.contains(doc.status())
                     ? sums("select item_id, sum(quantity) as quantity from shift_report_consumable where report_id = ? group by item_id",
                     reportId)
@@ -595,9 +597,10 @@ public class StockService {
         record Key(UUID warehouseId, UUID itemId, UUID owner) {
         }
         Map<Key, BigDecimal> posted = new HashMap<>();
+        // Лише рухи цього виду (у рапорті є ще встановлення / зняття серійних одиниць)
         db.sql("select warehouse_id, item_id, owner_customer_id, sum(quantity) as quantity from stock_movement where "
-                        + column + " = ? group by warehouse_id, item_id, owner_customer_id having sum(quantity) <> 0")
-                .param(documentId)
+                        + column + " = ? and kind = ? group by warehouse_id, item_id, owner_customer_id having sum(quantity) <> 0")
+                .params(documentId, kind)
                 .query((rs, n) -> Map.entry(new Key(rs.getObject("warehouse_id", UUID.class), rs.getObject("item_id", UUID.class),
                         rs.getObject("owner_customer_id", UUID.class)), rs.getBigDecimal("quantity")))
                 .list().forEach(e -> posted.put(e.getKey(), e.getValue()));

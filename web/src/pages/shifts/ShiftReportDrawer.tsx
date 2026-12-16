@@ -3,6 +3,7 @@ import {
   Alert,
   App,
   Button,
+  Checkbox,
   Descriptions,
   Divider,
   Drawer,
@@ -27,7 +28,15 @@ import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import type { Project } from '../../api/projects'
 import { useActivityCodes, useConsumableItems } from '../../api/reportCatalogs'
 import { useProjectServices, useServiceTypes } from '../../api/services'
-import { type ReportIssue, type ShiftReport, useSaveShiftReport, useShiftReport, useShiftReportAction } from '../../api/shiftReports'
+import {
+  type ReportIssue,
+  type ReportSerials,
+  type ShiftReport,
+  useReportSerials,
+  useSaveShiftReport,
+  useShiftReport,
+  useShiftReportAction,
+} from '../../api/shiftReports'
 import { localized } from '../../i18n/localized'
 import { ReportHistory } from '../review/ReportHistory'
 import { REPORT_STATUS_COLORS } from '../review/reportStatus'
@@ -68,6 +77,14 @@ interface FormValues {
   consumables: ConsumableRow[]
   meters: MeterRow[]
   notes?: string
+  serials?: SerialRow[]
+}
+
+interface SerialRow {
+  action: 'install' | 'remove'
+  unitId?: string
+  writeOff?: boolean
+  comment?: string
 }
 
 interface Props {
@@ -91,6 +108,7 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
   const { message } = App.useApp()
   const [form] = Form.useForm<FormValues>()
   const report = useShiftReport(shiftId)
+  const serialData = useReportSerials(shiftId).data
   const codes = useActivityCodes(false, !!shiftId)
   const items = useConsumableItems(false, !!shiftId)
   const services = useProjectServices(project.id)
@@ -119,6 +137,14 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
     // toForm залежить лише від data і часу початку
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, form])
+  // «Заміна інструменту» — окремий запит: рядки в форму, коли прийшли
+  useEffect(() => {
+    if (!serialData) return
+    form.setFieldValue(
+      'serials',
+      serialData.rows.map((x) => ({ action: x.action, unitId: x.unitId, writeOff: x.writeOff, comment: x.comment ?? undefined })),
+    )
+  }, [serialData, form])
 
   function toForm(r: ShiftReport): FormValues {
     const isNew = r.status === 'new'
@@ -197,6 +223,11 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
       .filter((m) => m.startValue != null && m.endValue != null)
       .map((m) => ({ assetId: m.assetId, startValue: m.startValue!, endValue: m.endValue! })),
     items: showItems ? entriesToRequest(reportItems) : undefined,
+    serials: serialData
+      ? (v.serials ?? [])
+          .filter((x) => x?.unitId)
+          .map((x) => ({ action: x.action, unitId: x.unitId!, writeOff: x.action === 'remove' && !!x.writeOff, comment: x.comment }))
+      : undefined,
   })
 
   /** Помилки витрат з сервера (consumables[k] — спершу під рядками, далі розділ) → поля форми. */
@@ -546,6 +577,10 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
             )}
           </Form.List>
 
+          {serialData && (serialData.rows.length > 0 || (editable && serialData.installed.length + serialData.available.length > 0)) && (
+            <ReportSerialsSection data={serialData} editable={editable} values={values?.serials} />
+          )}
+
           {data.meters.length > 0 && (
             <>
               <Divider titlePlacement="start">{t('reports.meterReadings')}</Divider>
@@ -624,5 +659,79 @@ export function ShiftReportDrawer({ project, shiftId, title, onClose }: Props) {
         </Form>
       </Modal>
     </Drawer>
+  )
+}
+
+/**
+ * «Заміна інструменту»: «Зняв № …» (на склад проєкту або знос) і «Встановив № …» зі складу проєкту. Діє, коли
+ * рапорт подано; повернення в чернетку — відкат.
+ */
+function ReportSerialsSection({ data, editable, values }: { data: ReportSerials; editable: boolean; values?: SerialRow[] }) {
+  const { t, i18n } = useTranslation()
+  const label = (o: { serialNo: string; itemName: Record<string, string>; place?: string | null }) =>
+    `${o.serialNo} · ${localized(o.itemName, i18n.language)}${o.place ? ` (${o.place})` : ''}`
+  // Уже збережені номери лишаються у виборі, навіть коли їх уже немає серед доступних
+  const saved = data.rows.map((x) => ({ value: x.unitId, label: label({ serialNo: x.serialNo, itemName: x.itemName }) }))
+  const options = (list: ReportSerials['installed']) => {
+    const ids = new Set(list.map((o) => o.id))
+    return [...list.map((o) => ({ value: o.id, label: label(o) })), ...saved.filter((o) => !ids.has(o.value))]
+  }
+  return (
+    <>
+      <Divider titlePlacement="start">{t('reports.serials')}</Divider>
+      <Typography.Paragraph type="secondary">{data.applied ? t('reports.serialsApplied') : t('reports.serialsHint')}</Typography.Paragraph>
+      <Form.List name="serials">
+        {(fields, { add, remove }) => (
+          <>
+            {fields.map((field) => {
+              const row = values?.[field.name]
+              const removing = row?.action !== 'install'
+              return (
+                <Flex key={field.key} gap={8} align="start" wrap data-testid="report-serial-row">
+                  <Form.Item name={[field.name, 'action']} style={{ marginBottom: 8 }}>
+                    <Select
+                      style={{ width: 140 }}
+                      options={[
+                        { value: 'remove', label: t('reports.serialRemove') },
+                        { value: 'install', label: t('reports.serialInstall') },
+                      ]}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name={[field.name, 'unitId']}
+                    rules={[{ required: true, message: t('validation.required') }]}
+                    style={{ marginBottom: 8, width: 300 }}
+                  >
+                    <Select
+                      showSearch={{ optionFilterProp: 'label' }}
+                      placeholder={t('stock.serialNo')}
+                      options={options(removing ? data.installed : data.available)}
+                    />
+                  </Form.Item>
+                  {removing && (
+                    <Form.Item name={[field.name, 'writeOff']} valuePropName="checked" style={{ marginBottom: 8 }}>
+                      <Checkbox>{t('reports.serialWornOut')}</Checkbox>
+                    </Form.Item>
+                  )}
+                  <Form.Item
+                    name={[field.name, 'comment']}
+                    rules={removing && row?.writeOff ? [{ required: true, message: t('validation.required') }] : undefined}
+                    style={{ marginBottom: 8, flex: 1, minWidth: 160 }}
+                  >
+                    <Input placeholder={removing && row?.writeOff ? t('stock.reason') : t('reports.comment')} />
+                  </Form.Item>
+                  {editable && <Button icon={<DeleteOutlined />} onClick={() => remove(field.name)} />}
+                </Flex>
+              )
+            })}
+            {editable && (
+              <Button type="dashed" icon={<PlusOutlined />} onClick={() => add({ action: 'remove' })}>
+                {t('reports.addSerial')}
+              </Button>
+            )}
+          </>
+        )}
+      </Form.List>
+    </>
   )
 }
