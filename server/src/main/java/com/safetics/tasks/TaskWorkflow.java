@@ -943,6 +943,29 @@ public class TaskWorkflow {
     }
 
     /**
+     * Задача менеджеру проєкту від системи (недостача при переміщенні): тип за кодом (general), без предмета,
+     * виконавець — відповідальний менеджер проєкту (немає — супервайзер). Порожньо, якщо типу немає.
+     */
+    @Transactional
+    public Optional<UUID> createManagerTask(ProjectView project, String typeCode, String title, String description) {
+        return asSystem(() -> {
+            Optional<TaskTypeView> found = types.findByCode(typeCode).filter(t -> !t.archived());
+            if (found.isEmpty()) {
+                return Optional.<UUID>empty();
+            }
+            TaskTypeView type = found.get();
+            String trimmed = title.length() > 300 ? title.substring(0, 300) : title;
+            UUID assignee = project.managerId() != null ? project.managerId() : roleHolder("supervisor", project);
+            UUID id = insertTask(project.id(), type, type.statuses().getFirst(), trimmed, description, assignee, currentUserId(),
+                    null, null, null, projects.today(project), null, new LinkedHashMap<>());
+            history(id, "create", Map.of("type", type.code(), "title", trimmed, "status", type.statuses().getFirst().code()));
+            audit.record("task", id, "create", Map.of("projectId", project.id(), "bySystem", typeCode));
+            runRules(get(id), type, project, "created", null, 0);
+            return Optional.of(id);
+        });
+    }
+
+    /**
      * Задача, створена документом (непройдений чек-лист → «Сервіс»): тип за кодом, предмет —
      * обладнання, зв'язок «пов'язана» з задачею документа. Від імені системи. Порожньо, якщо типу немає.
      */

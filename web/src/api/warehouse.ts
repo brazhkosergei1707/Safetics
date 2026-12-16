@@ -97,3 +97,65 @@ export async function downloadMovements(filter: StockFilter, format: 'csv' | 'xl
   a.click()
   URL.revokeObjectURL(url)
 }
+
+export type Transfer = Schemas['TransferView']
+export type SupplyRequest = Schemas['SupplyRequestView']
+
+export function useTransfers(status?: string) {
+  return useQuery({
+    queryKey: ['stock', 'transfers', status ?? ''],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/transfers', { params: { query: { status } } })),
+  })
+}
+
+export function useSupplyRequests(status?: string) {
+  return useQuery({
+    queryKey: ['stock', 'requests', status ?? ''],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/requests', { params: { query: { status } } })),
+  })
+}
+
+export function useSendTransfer() {
+  const invalidate = useInvalidateStock()
+  return useMutation({
+    mutationFn: (body: Schemas['TransferRequest']) => unwrap(api.POST('/api/v1/stock/transfers', { body })),
+    onSuccess: invalidate,
+  })
+}
+
+export function useReceiveTransfer() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Schemas['ReceiveRequest'] }) =>
+      unwrap(api.POST('/api/v1/stock/transfers/{id}/receive', { params: { path: { id } }, body })),
+    // Розбіжність створює задачу менеджеру
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['stock'] }), client.invalidateQueries({ queryKey: ['tasks'] })]),
+  })
+}
+
+export function useCancelTransfer() {
+  const invalidate = useInvalidateStock()
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST('/api/v1/stock/transfers/{id}/cancel', { params: { path: { id } } })),
+    onSuccess: invalidate,
+  })
+}
+
+export function useCreateSupplyRequest() {
+  const invalidate = useInvalidateStock()
+  return useMutation({
+    mutationFn: (body: Schemas['SupplyRequestCreate']) => unwrap(api.POST('/api/v1/stock/requests', { body })),
+    onSuccess: invalidate,
+  })
+}
+
+export function useSupplyRequestAction() {
+  const invalidate = useInvalidateStock()
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: 'start' | 'cancel' }) =>
+      action === 'start'
+        ? unwrap(api.POST('/api/v1/stock/requests/{id}/start', { params: { path: { id } } }))
+        : unwrap(api.POST('/api/v1/stock/requests/{id}/cancel', { params: { path: { id } } })),
+    onSuccess: invalidate,
+  })
+}

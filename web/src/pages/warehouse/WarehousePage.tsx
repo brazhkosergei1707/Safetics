@@ -44,6 +44,7 @@ import {
   useWarehouses,
 } from '../../api/warehouse'
 import { localized } from '../../i18n/localized'
+import { RequestsTab, type TransferPreset, TransferModal, TransfersTab } from './TransfersTab'
 
 const DATE = 'YYYY-MM-DD'
 const amount = (value: number, lang: string) => value.toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-GB', { maximumFractionDigits: 3 })
@@ -67,7 +68,8 @@ export function WarehousePage() {
   const movementFilter: StockFilter = { ...filter, from: range?.[0].format(DATE), to: range?.[1].format(DATE) }
   const balances = useBalances(filter)
   const movements = useMovements(movementFilter)
-  const [receipt, setReceipt] = useState(false)
+  const [receipt, setReceipt] = useState<{ preset?: ReceiptPreset } | null>(null)
+  const [transfer, setTransfer] = useState<TransferPreset | null>(null)
   const [inventory, setInventory] = useState<{ warehouseId?: string; itemId?: string; current?: number } | null>(null)
   const [editing, setEditing] = useState<{ warehouse?: Warehouse } | null>(null)
   const archive = useArchiveWarehouse()
@@ -156,6 +158,12 @@ export function WarehousePage() {
             </Typography.Text>
           ),
         },
+        {
+          title: t('stock.inTransit'),
+          key: 'transit',
+          align: 'right',
+          render: (_, r) => (r.inTransit ? `${amount(r.inTransit, lang)} ${r.unit}` : ''),
+        },
         ...(canManage
           ? [
               {
@@ -176,13 +184,17 @@ export function WarehousePage() {
   const kindText = (m: Movement) => {
     if (m.kind === 'receipt') return <Tag color="green">{t('stock.kinds.receipt')}</Tag>
     if (m.kind === 'inventory') return <Tag color="purple">{t('stock.kinds.inventory')}</Tag>
+    if (m.kind === 'transfer_out')
+      return <Tag color="blue">{t(m.reversal ? 'stock.kinds.transferCancelled' : 'stock.kinds.transferOut')}</Tag>
+    if (m.kind === 'transfer_in') return <Tag color="cyan">{t('stock.kinds.transferIn')}</Tag>
     if (m.reversal) return <Tag>{t(m.kind === 'report' ? 'stock.kinds.reportReversal' : 'stock.kinds.taskReversal')}</Tag>
     return <Tag color="orange">{t(m.kind === 'report' ? 'stock.kinds.report' : 'stock.kinds.task')}</Tag>
   }
   const documentText = (m: Movement) => {
     if (m.shiftId) return `${t('stock.reportOf')} ${m.assetCode ?? ''} · ${dayjs(m.shiftDate).format('DD.MM.YYYY')} ${m.shiftName ?? ''}`
     if (m.taskNumber != null) return `#${m.taskNumber} ${m.taskTitle ?? ''}`
-    return m.document ?? ''
+    if (m.transferNumber != null) return t('stock.transferN', { number: m.transferNumber })
+    return [m.document, m.requestNumber != null ? t('stock.requestN', { number: m.requestNumber }) : undefined].filter(Boolean).join(' · ')
   }
 
   const movementTable = (
@@ -278,7 +290,7 @@ export function WarehousePage() {
         </Typography.Title>
         {canManage && (
           <Flex gap={8}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setReceipt(true)}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setReceipt({})}>
               {t('stock.receipt')}
             </Button>
             <Button onClick={() => setInventory({})}>{t('stock.inventory')}</Button>
@@ -293,10 +305,43 @@ export function WarehousePage() {
         items={[
           { key: 'balances', label: t('stock.balances'), children: <Flex vertical gap={12}>{filters}{balanceTable}</Flex> },
           { key: 'movements', label: t('stock.movements'), children: <Flex vertical gap={12}>{filters}{movementTable}</Flex> },
+          {
+            key: 'transfers',
+            label: t('stock.transfers'),
+            children: <TransfersTab canManage={canManage} onNew={() => setTransfer({})} />,
+          },
+          {
+            key: 'requests',
+            label: t('stock.requests'),
+            children: (
+              <RequestsTab
+                canManage={canManage}
+                warehouses={activeWarehouses}
+                itemOptions={itemOptions}
+                label={warehouseLabel}
+                onTransfer={(preset) => setTransfer(preset)}
+                onReceipt={(preset) => setReceipt({ preset })}
+              />
+            ),
+          },
           { key: 'warehouses', label: t('stock.warehouses'), children: warehouseTable },
         ]}
       />
-      <ReceiptModal open={receipt} onClose={() => setReceipt(false)} warehouses={activeWarehouses} itemOptions={itemOptions} label={warehouseLabel} />
+      <ReceiptModal
+        open={!!receipt}
+        preset={receipt?.preset}
+        onClose={() => setReceipt(null)}
+        warehouses={activeWarehouses}
+        itemOptions={itemOptions}
+        label={warehouseLabel}
+      />
+      <TransferModal
+        preset={transfer}
+        onClose={() => setTransfer(null)}
+        warehouses={activeWarehouses}
+        itemOptions={itemOptions}
+        label={warehouseLabel}
+      />
       <InventoryModal
         target={inventory}
         onClose={() => setInventory(null)}
@@ -317,8 +362,17 @@ interface ReceiptForm {
   lines: { itemId?: string; quantity?: number; comment?: string }[]
 }
 
-function ReceiptModal({ open, onClose, warehouses, itemOptions, label }: {
+/** Надходження за заявкою: склад, рядки (залишок до виконання) і заявка. */
+export interface ReceiptPreset {
+  warehouseId: string
+  requestId: string
+  requestNumber: number
+  lines: { itemId: string; quantity: number }[]
+}
+
+function ReceiptModal({ open, preset, onClose, warehouses, itemOptions, label }: {
   open: boolean
+  preset?: ReceiptPreset
   onClose: () => void
   warehouses: Warehouse[]
   itemOptions: { value: string; label: string }[]
@@ -362,6 +416,7 @@ function ReceiptModal({ open, onClose, warehouses, itemOptions, label }: {
         document: v.document,
         comment: v.comment,
         lines: (v.lines ?? []).filter((x) => x.itemId && x.quantity != null).map((x) => ({ itemId: x.itemId!, quantity: x.quantity!, comment: x.comment })),
+        requestId: preset?.requestId,
       },
       {
         onSuccess: () => {
@@ -376,7 +431,7 @@ function ReceiptModal({ open, onClose, warehouses, itemOptions, label }: {
   return (
     <Modal
       open={open}
-      title={t('stock.receipt')}
+      title={preset ? t('stock.receiptForRequest', { number: preset.requestNumber }) : t('stock.receipt')}
       width={760}
       destroyOnHidden
       onCancel={close}
@@ -390,7 +445,11 @@ function ReceiptModal({ open, onClose, warehouses, itemOptions, label }: {
         layout="vertical"
         onFinish={onFinish}
         requiredMark="optional"
-        initialValues={{ date: dayjs(), lines: [{}], warehouseId: warehouses.find((w) => w.central)?.id }}
+        initialValues={{
+          date: dayjs(),
+          lines: preset ? preset.lines : [{}],
+          warehouseId: preset?.warehouseId ?? warehouses.find((w) => w.central)?.id,
+        }}
       >
         <Flex gap={12} wrap>
           <Form.Item name="warehouseId" label={t('stock.warehouse')} rules={required} style={{ minWidth: 260, flex: 1 }}>

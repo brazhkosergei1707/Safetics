@@ -54,7 +54,8 @@ public final class WarehouseDtos {
             @NotNull String itemCode,
             @NotNull Map<String, String> itemName,
             @NotNull String unit,
-            @NotNull BigDecimal quantity) {
+            @NotNull BigDecimal quantity,
+            @NotNull BigDecimal inTransit) {
     }
 
     /**
@@ -65,7 +66,7 @@ public final class WarehouseDtos {
     public record MovementView(
             @NotNull UUID id,
             @NotNull LocalDate happenedOn,
-            @NotNull @Schema(allowableValues = {"receipt", "report", "task", "inventory"}) String kind,
+            @NotNull @Schema(allowableValues = {"receipt", "report", "task", "inventory", "transfer_out", "transfer_in"}) String kind,
             @NotNull UUID warehouseId,
             @NotNull String warehouseName,
             @NotNull UUID itemId,
@@ -85,7 +86,10 @@ public final class WarehouseDtos {
             Long taskNumber,
             String taskTitle,
             String createdByName,
-            @NotNull OffsetDateTime createdAt) {
+            @NotNull OffsetDateTime createdAt,
+            UUID transferId,
+            Integer transferNumber,
+            Integer requestNumber) {
     }
 
     public record ReceiptLine(
@@ -94,13 +98,14 @@ public final class WarehouseDtos {
             String comment) {
     }
 
-    /** Надходження на склад: дата, номер документа (накладна), рядки «позиція — кількість». */
+    /** Надходження на склад: дата, номер документа (накладна), рядки «позиція — кількість»; requestId — за заявкою. */
     public record ReceiptRequest(
             @NotNull UUID warehouseId,
             @NotNull LocalDate date,
             String document,
             String comment,
-            @NotEmpty @Valid List<ReceiptLine> lines) {
+            @NotEmpty @Valid List<ReceiptLine> lines,
+            UUID requestId) {
     }
 
     /** Інвентаризація позиції: фактичний залишок → коригування на різницю з причиною. */
@@ -139,5 +144,104 @@ public final class WarehouseDtos {
     public record ReceiptFileResult(
             @NotNull List<ReceiptFileLine> lines,
             @NotNull List<ReceiptFileError> errors) {
+    }
+
+    // ---------------------------------------------------------------- переміщення
+
+    public record TransferLineView(
+            @NotNull UUID itemId,
+            @NotNull String itemCode,
+            @NotNull Map<String, String> itemName,
+            @NotNull String unit,
+            @NotNull BigDecimal quantity,
+            BigDecimal received,
+            String reason) {
+    }
+
+    /** status: sent — в дорозі, received — отримано, cancelled — скасовано. */
+    public record TransferView(
+            @NotNull UUID id,
+            @NotNull int number,
+            @NotNull UUID fromWarehouseId,
+            @NotNull String fromWarehouseName,
+            @NotNull UUID toWarehouseId,
+            @NotNull String toWarehouseName,
+            @NotNull @Schema(allowableValues = {"sent", "received", "cancelled"}) String status,
+            @NotNull LocalDate sentOn,
+            LocalDate expectedOn,
+            LocalDate receivedOn,
+            String comment,
+            UUID requestId,
+            Integer requestNumber,
+            UUID discrepancyTaskId,
+            Long discrepancyTaskNumber,
+            String createdByName,
+            String receivedByName,
+            @NotNull List<TransferLineView> lines) {
+    }
+
+    public record TransferLine(
+            @NotNull UUID itemId,
+            @NotNull BigDecimal quantity) {
+    }
+
+    public record TransferRequest(
+            @NotNull UUID fromWarehouseId,
+            @NotNull UUID toWarehouseId,
+            @NotNull LocalDate sentOn,
+            LocalDate expectedOn,
+            String comment,
+            UUID requestId,
+            @NotEmpty @Valid List<TransferLine> lines) {
+    }
+
+    /** Отримано по позиції; reason — обов'язкова, коли отримано не стільки, скільки відправлено. */
+    public record ReceiveLine(
+            @NotNull UUID itemId,
+            @NotNull BigDecimal received,
+            String reason) {
+    }
+
+    public record ReceiveRequest(
+            @NotNull LocalDate receivedOn,
+            @NotEmpty @Valid List<ReceiveLine> lines) {
+    }
+
+    // ---------------------------------------------------------------- заявки
+
+    public record SupplyLineView(
+            @NotNull UUID itemId,
+            @NotNull String itemCode,
+            @NotNull Map<String, String> itemName,
+            @NotNull String unit,
+            @NotNull BigDecimal quantity,
+            @NotNull BigDecimal received) {
+    }
+
+    /** status: created — створено, in_progress — в роботі, partial — частково виконано, done — виконано, cancelled. */
+    public record SupplyRequestView(
+            @NotNull UUID id,
+            @NotNull int number,
+            @NotNull UUID warehouseId,
+            @NotNull String warehouseName,
+            String projectCode,
+            LocalDate neededBy,
+            @NotNull @Schema(allowableValues = {"created", "in_progress", "partial", "done", "cancelled"}) String status,
+            String comment,
+            String createdByName,
+            @NotNull OffsetDateTime createdAt,
+            @NotNull List<SupplyLineView> lines) {
+    }
+
+    public record SupplyLine(
+            @NotNull UUID itemId,
+            @NotNull BigDecimal quantity) {
+    }
+
+    public record SupplyRequestCreate(
+            @NotNull UUID warehouseId,
+            LocalDate neededBy,
+            String comment,
+            @NotEmpty @Valid List<SupplyLine> lines) {
     }
 }

@@ -154,8 +154,13 @@ public class StockService {
         central();
         StringBuilder sql = new StringBuilder("""
                 select w.id as warehouse_id, w.name as warehouse_name, w.central, p.code as project_code,
-                       i.id as item_id, i.code as item_code, i.name as item_name, i.unit, sum(m.quantity) as quantity
-                from stock_movement m
+                       i.id as item_id, i.code as item_code, i.name as item_name, i.unit, sum(m.quantity) as quantity,
+                       sum(m.transit) as in_transit
+                from (select warehouse_id, item_id, quantity, 0 as transit from stock_movement
+                      union all
+                      select t.to_warehouse_id, l.item_id, 0, l.quantity
+                      from stock_transfer t join stock_transfer_line l on l.transfer_id = t.id
+                      where t.status = 'sent') m
                          join warehouse w on w.id = m.warehouse_id
                          left join project p on p.id = w.project_id
                          join consumable_item i on i.id = m.item_id
@@ -165,14 +170,14 @@ public class StockService {
         filters(sql, params, warehouseId, projectId, itemId);
         sql.append("""
                  group by w.id, w.name, w.central, p.code, i.id, i.code, i.name, i.unit
-                 having sum(m.quantity) <> 0
+                 having sum(m.quantity) <> 0 or sum(m.transit) <> 0
                  order by w.central desc, p.code nulls first, w.name, i.code
                 """);
         return db.sql(sql.toString()).params(params)
                 .query((rs, n) -> new BalanceView(rs.getObject("warehouse_id", UUID.class), rs.getString("warehouse_name"),
                         rs.getBoolean("central"), rs.getString("project_code"), rs.getObject("item_id", UUID.class),
                         rs.getString("item_code"), json.readValue(rs.getString("item_name"), NAMES), rs.getString("unit"),
-                        rs.getBigDecimal("quantity")))
+                        rs.getBigDecimal("quantity"), rs.getBigDecimal("in_transit")))
                 .list();
     }
 
@@ -182,7 +187,8 @@ public class StockService {
                 select m.id, m.happened_on, m.kind, w.id as warehouse_id, w.name as warehouse_name,
                        i.id as item_id, i.code as item_code, i.name as item_name, i.unit, m.quantity, m.document, m.comment, m.reversal,
                        s.id as shift_id, s.shift_date, s.shift_name, sa.code as asset_code, coalesce(sp.code, tp.code, p.code) as project_code,
-                       t.id as task_id, t.number as task_number, t.title as task_title, u.full_name as created_by_name, m.created_at
+                       t.id as task_id, t.number as task_number, t.title as task_title, u.full_name as created_by_name, m.created_at,
+                       m.transfer_id, st.number as transfer_number, sr.number as request_number
                 from stock_movement m
                          join warehouse w on w.id = m.warehouse_id
                          left join project p on p.id = w.project_id
@@ -194,6 +200,8 @@ public class StockService {
                          left join task t on t.id = m.task_id
                          left join project tp on tp.id = t.project_id
                          left join app_user u on u.id = m.created_by
+                         left join stock_transfer st on st.id = m.transfer_id
+                         left join supply_request sr on sr.id = m.request_id
                 where (w.project_id is null or p.id is not null)
                 """);
         List<Object> params = new ArrayList<>();
@@ -226,12 +234,24 @@ public class StockService {
         if (!errors.isEmpty()) {
             throw ApiException.validation(errors);
         }
+        if (request.requestId() != null) {
+            String status = db.sql("select status from supply_request where id = ?").param(request.requestId())
+                    .query(String.class).optional().orElseThrow(() -> ApiException.validation("requestId", "not_found"));
+            if ("done".equals(status) || "cancelled".equals(status)) {
+                throw ApiException.conflict("request_closed");
+            }
+        }
         UUID batch = UUID.randomUUID();
         List<UUID> ids = new ArrayList<>();
+        Map<UUID, BigDecimal> received = new LinkedHashMap<>();
         for (ReceiptLine line : request.lines()) {
             ids.add(insert(warehouse.id(), line.itemId(), line.quantity(), "receipt", request.date(), blankToNull(request.document()),
                     blankToNull(line.comment()) != null ? line.comment().trim() : blankToNull(request.comment()), false, batch,
-                    null, null));
+                    null, null, null, request.requestId()));
+            received.merge(line.itemId(), line.quantity(), BigDecimal::add);
+        }
+        if (request.requestId() != null) {
+            addReceived(request.requestId(), received);
         }
         audit.record("warehouse", warehouse.id(), "receipt", Map.of("batch", batch, "lines", request.lines().size(),
                 "document", request.document() == null ? "" : request.document()));
@@ -257,6 +277,43 @@ public class StockService {
                     "actual", request.actualQuantity()));
         }
         return new InventoryResult(before, request.actualQuantity(), difference);
+    }
+
+    // ---------------------------------------------------------------- заявки: виконання
+
+    /**
+     * Отримане за заявкою (надходження або отримане переміщення): у рядки заявки тих самих позицій, статус —
+     * «виконано», коли отримано все, інакше «частково виконано».
+     */
+    void addReceived(UUID requestId, Map<UUID, BigDecimal> received) {
+        received.forEach((item, quantity) -> db.sql("""
+                        update supply_request_line set received = received + ?
+                        where id = (select id from supply_request_line where request_id = ? and item_id = ?
+                                    order by sort_order limit 1)
+                        """)
+                .params(quantity, requestId, item).update());
+        Boolean done = db.sql("select bool_and(received >= quantity) from supply_request_line where request_id = ?")
+                .param(requestId).query(Boolean.class).single();
+        Boolean any = db.sql("select bool_or(received > 0) from supply_request_line where request_id = ?")
+                .param(requestId).query(Boolean.class).single();
+        String status = Boolean.TRUE.equals(done) ? "done" : Boolean.TRUE.equals(any) ? "partial" : null;
+        if (status != null) {
+            db.sql("update supply_request set status = ?, updated_at = now() where id = ? and status not in ('done', 'cancelled')")
+                    .params(status, requestId).update();
+        }
+    }
+
+    WarehouseView openWarehouseForUse(UUID id) {
+        return openWarehouse(id);
+    }
+
+    boolean itemExistsForUse(UUID id) {
+        return itemExists(id);
+    }
+
+    BigDecimal balance(UUID warehouseId, UUID itemId) {
+        return db.sql("select coalesce(sum(quantity), 0) from stock_movement where warehouse_id = ? and item_id = ?")
+                .params(warehouseId, itemId).query(BigDecimal.class).single();
     }
 
     // ---------------------------------------------------------------- надходження з Excel / CSV
@@ -497,14 +554,21 @@ public class StockService {
 
     private UUID insert(UUID warehouseId, UUID itemId, BigDecimal quantity, String kind, LocalDate date, String document,
                         String comment, boolean reversal, UUID batch, UUID reportId, UUID taskId) {
+        return insert(warehouseId, itemId, quantity, kind, date, document, comment, reversal, batch, reportId, taskId, null, null);
+    }
+
+    /** Рух; transferId — переміщення, requestId — заявка, яку виконує надходження. */
+    UUID insert(UUID warehouseId, UUID itemId, BigDecimal quantity, String kind, LocalDate date, String document,
+                String comment, boolean reversal, UUID batch, UUID reportId, UUID taskId, UUID transferId, UUID requestId) {
         return db.sql("""
                         insert into stock_movement (company_id, warehouse_id, item_id, quantity, kind, happened_on, document,
-                                                    comment, reversal, batch_id, shift_report_id, task_id, created_by)
-                        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id
+                                                    comment, reversal, batch_id, shift_report_id, task_id, transfer_id,
+                                                    request_id, created_by)
+                        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning id
                         """)
                 .params(TenantContext.requireCompanyId(), warehouseId, itemId, quantity, kind, date, document, comment, reversal,
-                        batch,
-                        reportId, taskId, TenantContext.current().map(TenantContext.Tenant::userId).orElse(null))
+                        batch, reportId, taskId, transferId, requestId,
+                        TenantContext.current().map(TenantContext.Tenant::userId).orElse(null))
                 .query(UUID.class).single();
     }
 
@@ -602,6 +666,8 @@ public class StockService {
                 rs.getObject("shift_id", UUID.class), rs.getObject("shift_date", LocalDate.class), rs.getString("shift_name"),
                 rs.getString("asset_code"), rs.getString("project_code"), rs.getObject("task_id", UUID.class),
                 rs.getObject("task_number") == null ? null : rs.getLong("task_number"), rs.getString("task_title"),
-                rs.getString("created_by_name"), rs.getObject("created_at", java.time.OffsetDateTime.class));
+                rs.getString("created_by_name"), rs.getObject("created_at", java.time.OffsetDateTime.class),
+                rs.getObject("transfer_id", UUID.class), rs.getObject("transfer_number", Integer.class),
+                rs.getObject("request_number", Integer.class));
     }
 }

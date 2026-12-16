@@ -70,3 +70,41 @@ test('13.1–13.3, 13.10 склад проєкту, надходження (і �
   await expect(driller.getByRole('menuitem', { name: t('nav.stock') })).toHaveCount(0)
   await driller.context().close()
 })
+
+test('13.12 переміщення зі складу проєкту на центральний з розбіжністю, заявка', async ({ browser }) => {
+  const s = state()
+  const warehouseName = `Склад ${s.run}`
+  const page = await as(browser, 'manager')
+  await page.goto('/stock')
+  await tab(page, t('stock.transfers'))
+  await page.getByTestId('transfer-new').click()
+  const form = dialog(page)
+  await choose(page, form.getByLabel(label(t('stock.from'))), warehouseName)
+  await choose(page, form.getByLabel(label(t('stock.to'))), t('stock.central'))
+  await choose(page, form.locator('.ant-select').filter({ hasText: t('reports.item') }).first(), 'Дизельне паливо')
+  await form.getByPlaceholder(t('stock.quantity')).fill('200')
+  await submitAndClose(form, button(t('stock.send')))
+  const transfer = row(page.getByTestId('stock-transfers'), warehouseName)
+  await expect(transfer).toContainText(t('stock.transferStatus.sent'))
+
+  // Отримано 190 з 200: причина обов'язкова, менеджеру — задача
+  await transfer.getByRole('button', { name: t('stock.receive') }).click()
+  const receive = dialog(page)
+  await receive.getByPlaceholder(t('stock.receivedQuantity')).fill('190')
+  await receive.getByPlaceholder(t('stock.discrepancyReason')).fill('Пролито')
+  await receive.getByRole('button', { name: button(t('stock.receive')) }).click()
+  await expectMessage(page, t('stock.receivedWithDiscrepancy'))
+  await tab(page, t('stock.balances'))
+  await expect(row(page.getByTestId('stock-balances'), warehouseName)).toContainText('380')
+
+  // Заявка на склад проєкту
+  await tab(page, t('stock.requests'))
+  await page.getByTestId('request-new').click()
+  const request = dialog(page)
+  await choose(page, request.getByLabel(label(t('stock.requestWarehouse'))), warehouseName)
+  await choose(page, request.locator('.ant-select').filter({ hasText: t('reports.item') }).first(), 'Дизельне паливо')
+  await request.getByPlaceholder(t('stock.quantity')).fill('50')
+  await submitAndClose(request, button(t('common.save')))
+  await expect(row(page.getByTestId('stock-requests'), warehouseName)).toContainText(t('stock.requestStatus.created'))
+  await page.context().close()
+})

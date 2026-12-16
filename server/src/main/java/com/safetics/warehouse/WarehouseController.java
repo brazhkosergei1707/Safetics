@@ -43,9 +43,65 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class WarehouseController {
 
     private final StockService stock;
+    private final TransferService transfers;
 
-    public WarehouseController(StockService stock) {
+    public WarehouseController(StockService stock, TransferService transfers) {
         this.stock = stock;
+        this.transfers = transfers;
+    }
+
+    // ---------------------------------------------------------------- переміщення й заявки
+
+    @GetMapping("/stock/transfers")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public List<WarehouseDtos.TransferView> transfers(@RequestParam(name = "status", required = false) String status) {
+        return transfers.transfers(status);
+    }
+
+    @PostMapping("/stock/transfers")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseDtos.TransferView send(@Valid @RequestBody WarehouseDtos.TransferRequest request) {
+        return transfers.send(request);
+    }
+
+    @PostMapping("/stock/transfers/{id}/receive")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseDtos.TransferView receive(@PathVariable("id") UUID id, @Valid @RequestBody WarehouseDtos.ReceiveRequest request) {
+        return transfers.receive(id, request);
+    }
+
+    @PostMapping("/stock/transfers/{id}/cancel")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseDtos.TransferView cancelTransfer(@PathVariable("id") UUID id) {
+        return transfers.cancel(id);
+    }
+
+    /** status: open — створені, в роботі й частково виконані; порожньо — усі. */
+    @GetMapping("/stock/requests")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public List<WarehouseDtos.SupplyRequestView> requests(@RequestParam(name = "status", required = false) String status) {
+        return transfers.requests(status);
+    }
+
+    /** Заявку створює кожен, хто бачить склад (супервайзеру — роль з «Склад: перегляд»). */
+    @PostMapping("/stock/requests")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public WarehouseDtos.SupplyRequestView createRequest(@Valid @RequestBody WarehouseDtos.SupplyRequestCreate request) {
+        return transfers.createRequest(request);
+    }
+
+    @PostMapping("/stock/requests/{id}/start")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseDtos.SupplyRequestView startRequest(@PathVariable("id") UUID id) {
+        return transfers.setRequestStatus(id, "in_progress");
+    }
+
+    @PostMapping("/stock/requests/{id}/cancel")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseDtos.SupplyRequestView cancelRequest(@PathVariable("id") UUID id) {
+        return transfers.setRequestStatus(id, "cancelled");
     }
 
     @GetMapping("/warehouses")
@@ -165,6 +221,8 @@ public class WarehouseController {
             case "receipt" -> uk ? "Надходження" : "Receipt";
             case "report" -> storno ? (uk ? "Сторно рапорту" : "Report reversal") : (uk ? "Витрата з рапорту" : "Report consumption");
             case "task" -> storno ? (uk ? "Сторно задачі" : "Task reversal") : (uk ? "Витрата задачі" : "Task consumption");
+            case "transfer_out" -> storno ? (uk ? "Скасоване переміщення" : "Cancelled transfer") : (uk ? "Переміщення: відправлено" : "Transfer sent");
+            case "transfer_in" -> uk ? "Переміщення: отримано" : "Transfer received";
             default -> uk ? "Інвентаризація" : "Inventory";
         };
     }
@@ -174,9 +232,14 @@ public class WarehouseController {
             return (uk ? "Рапорт " : "Report ") + (m.assetCode() == null ? "" : m.assetCode() + " · ") + m.shiftDate()
                     + (m.shiftName() == null ? "" : " " + m.shiftName());
         }
+        if (m.transferNumber() != null) {
+            return (uk ? "Переміщення №" : "Transfer #") + m.transferNumber();
+        }
         if (m.taskNumber() != null) {
             return (uk ? "Задача #" : "Task #") + m.taskNumber() + " " + m.taskTitle();
         }
-        return m.document() == null ? "" : m.document();
+        String document = m.document() == null ? "" : m.document();
+        return m.requestNumber() == null ? document : document + (document.isEmpty() ? "" : " · ") + (uk ? "заявка №" : "request #")
+                + m.requestNumber();
     }
 }

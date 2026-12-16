@@ -2077,12 +2077,268 @@
         }
       }
     },
-    "/api/v1/stock/receipts": {
+    "/api/v1/stock/transfers": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "transfers",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TransferView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "send",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/transfers/{id}/receive": {
       "post": {
         "tags": [
           "warehouse"
         ],
         "operationId": "receive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/transfers/{id}/cancel": {
+      "post": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "cancelTransfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/requests": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "requests",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplyRequestView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "createRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplyRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyRequestView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/requests/{id}/start": {
+      "post": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "startRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyRequestView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/requests/{id}/cancel": {
+      "post": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "cancelRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplyRequestView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stock/receipts": {
+      "post": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "receive_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4647,7 +4903,7 @@
         "tags": [
           "monthly-reports"
         ],
-        "operationId": "send",
+        "operationId": "send_1",
         "parameters": [
           {
             "name": "id",
@@ -12495,6 +12751,368 @@
           "title"
         ]
       },
+      "TransferLine": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemId",
+          "quantity"
+        ]
+      },
+      "TransferRequest": {
+        "type": "object",
+        "properties": {
+          "fromWarehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toWarehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sentOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferLine"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "fromWarehouseId",
+          "lines",
+          "sentOn",
+          "toWarehouseId"
+        ]
+      },
+      "TransferLineView": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "received": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemCode",
+          "itemId",
+          "itemName",
+          "quantity",
+          "unit"
+        ]
+      },
+      "TransferView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fromWarehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromWarehouseName": {
+            "type": "string"
+          },
+          "toWarehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toWarehouseName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "received",
+              "cancelled"
+            ]
+          },
+          "sentOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "discrepancyTaskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "discrepancyTaskNumber": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "receivedByName": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferLineView"
+            }
+          }
+        },
+        "required": [
+          "fromWarehouseId",
+          "fromWarehouseName",
+          "id",
+          "lines",
+          "number",
+          "sentOn",
+          "status",
+          "toWarehouseId",
+          "toWarehouseName"
+        ]
+      },
+      "ReceiveLine": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemId",
+          "received"
+        ]
+      },
+      "ReceiveRequest": {
+        "type": "object",
+        "properties": {
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiveLine"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "lines",
+          "receivedOn"
+        ]
+      },
+      "SupplyLine": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemId",
+          "quantity"
+        ]
+      },
+      "SupplyRequestCreate": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "neededBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplyLine"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "lines",
+          "warehouseId"
+        ]
+      },
+      "SupplyLineView": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "unit": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "received": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemCode",
+          "itemId",
+          "itemName",
+          "quantity",
+          "received",
+          "unit"
+        ]
+      },
+      "SupplyRequestView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "projectCode": {
+            "type": "string"
+          },
+          "neededBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "in_progress",
+              "partial",
+              "done",
+              "cancelled"
+            ]
+          },
+          "comment": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplyLineView"
+            }
+          }
+        },
+        "required": [
+          "createdAt",
+          "id",
+          "lines",
+          "number",
+          "status",
+          "warehouseId",
+          "warehouseName"
+        ]
+      },
       "ReceiptLine": {
         "type": "object",
         "properties": {
@@ -12537,6 +13155,10 @@
               "$ref": "#/components/schemas/ReceiptLine"
             },
             "minItems": 1
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -12562,7 +13184,9 @@
               "receipt",
               "report",
               "task",
-              "inventory"
+              "inventory",
+              "transfer_out",
+              "transfer_in"
             ]
           },
           "warehouseId": {
@@ -12634,6 +13258,18 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "transferId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transferNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requestNumber": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
@@ -14517,10 +15153,14 @@
           },
           "quantity": {
             "type": "number"
+          },
+          "inTransit": {
+            "type": "number"
           }
         },
         "required": [
           "central",
+          "inTransit",
           "itemCode",
           "itemId",
           "itemName",

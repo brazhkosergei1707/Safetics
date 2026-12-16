@@ -628,7 +628,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/stock/receipts": {
+    "/api/v1/stock/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["transfers"];
+        put?: never;
+        post: operations["send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/transfers/{id}/receive": {
         parameters: {
             query?: never;
             header?: never;
@@ -638,6 +654,86 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/transfers/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["requests"];
+        put?: never;
+        post: operations["createRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/requests/{id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receive_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1469,7 +1565,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["send"];
+        post: operations["send_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4114,6 +4210,123 @@ export interface components {
             status: string;
             statusCategory: string;
         };
+        TransferLine: {
+            /** Format: uuid */
+            itemId: string;
+            quantity: number;
+        };
+        TransferRequest: {
+            /** Format: uuid */
+            fromWarehouseId: string;
+            /** Format: uuid */
+            toWarehouseId: string;
+            /** Format: date */
+            sentOn: string;
+            /** Format: date */
+            expectedOn?: string;
+            comment?: string;
+            /** Format: uuid */
+            requestId?: string;
+            lines: components["schemas"]["TransferLine"][];
+        };
+        TransferLineView: {
+            /** Format: uuid */
+            itemId: string;
+            itemCode: string;
+            itemName: {
+                [key: string]: string;
+            };
+            unit: string;
+            quantity: number;
+            received?: number;
+            reason?: string;
+        };
+        TransferView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            /** Format: uuid */
+            fromWarehouseId: string;
+            fromWarehouseName: string;
+            /** Format: uuid */
+            toWarehouseId: string;
+            toWarehouseName: string;
+            /** @enum {string} */
+            status: "sent" | "received" | "cancelled";
+            /** Format: date */
+            sentOn: string;
+            /** Format: date */
+            expectedOn?: string;
+            /** Format: date */
+            receivedOn?: string;
+            comment?: string;
+            /** Format: uuid */
+            requestId?: string;
+            /** Format: int32 */
+            requestNumber?: number;
+            /** Format: uuid */
+            discrepancyTaskId?: string;
+            /** Format: int64 */
+            discrepancyTaskNumber?: number;
+            createdByName?: string;
+            receivedByName?: string;
+            lines: components["schemas"]["TransferLineView"][];
+        };
+        ReceiveLine: {
+            /** Format: uuid */
+            itemId: string;
+            received: number;
+            reason?: string;
+        };
+        ReceiveRequest: {
+            /** Format: date */
+            receivedOn: string;
+            lines: components["schemas"]["ReceiveLine"][];
+        };
+        SupplyLine: {
+            /** Format: uuid */
+            itemId: string;
+            quantity: number;
+        };
+        SupplyRequestCreate: {
+            /** Format: uuid */
+            warehouseId: string;
+            /** Format: date */
+            neededBy?: string;
+            comment?: string;
+            lines: components["schemas"]["SupplyLine"][];
+        };
+        SupplyLineView: {
+            /** Format: uuid */
+            itemId: string;
+            itemCode: string;
+            itemName: {
+                [key: string]: string;
+            };
+            unit: string;
+            quantity: number;
+            received: number;
+        };
+        SupplyRequestView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseName: string;
+            projectCode?: string;
+            /** Format: date */
+            neededBy?: string;
+            /** @enum {string} */
+            status: "created" | "in_progress" | "partial" | "done" | "cancelled";
+            comment?: string;
+            createdByName?: string;
+            /** Format: date-time */
+            createdAt: string;
+            lines: components["schemas"]["SupplyLineView"][];
+        };
         ReceiptLine: {
             /** Format: uuid */
             itemId: string;
@@ -4128,6 +4341,8 @@ export interface components {
             document?: string;
             comment?: string;
             lines: components["schemas"]["ReceiptLine"][];
+            /** Format: uuid */
+            requestId?: string;
         };
         MovementView: {
             /** Format: uuid */
@@ -4135,7 +4350,7 @@ export interface components {
             /** Format: date */
             happenedOn: string;
             /** @enum {string} */
-            kind: "receipt" | "report" | "task" | "inventory";
+            kind: "receipt" | "report" | "task" | "inventory" | "transfer_out" | "transfer_in";
             /** Format: uuid */
             warehouseId: string;
             warehouseName: string;
@@ -4165,6 +4380,12 @@ export interface components {
             createdByName?: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: uuid */
+            transferId?: string;
+            /** Format: int32 */
+            transferNumber?: number;
+            /** Format: int32 */
+            requestNumber?: number;
         };
         ReceiptFileError: {
             /** Format: int32 */
@@ -4742,6 +4963,7 @@ export interface components {
             };
             unit: string;
             quantity: number;
+            inTransit: number;
         };
         ServiceProgress: {
             /** Format: uuid */
@@ -6600,7 +6822,191 @@ export interface operations {
             };
         };
     };
+    transfers: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransferView"][];
+                };
+            };
+        };
+    };
+    send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransferView"];
+                };
+            };
+        };
+    };
     receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransferView"];
+                };
+            };
+        };
+    };
+    cancelTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TransferView"];
+                };
+            };
+        };
+    };
+    requests: {
+        parameters: {
+            query?: {
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupplyRequestView"][];
+                };
+            };
+        };
+    };
+    createRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplyRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupplyRequestView"];
+                };
+            };
+        };
+    };
+    startRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupplyRequestView"];
+                };
+            };
+        };
+    };
+    cancelRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupplyRequestView"];
+                };
+            };
+        };
+    };
+    receive_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -8258,7 +8664,7 @@ export interface operations {
             };
         };
     };
-    send: {
+    send_1: {
         parameters: {
             query?: never;
             header?: never;
