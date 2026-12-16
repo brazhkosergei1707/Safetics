@@ -58,11 +58,13 @@ public class StockService {
     private final JdbcClient db;
     private final JsonMapper json;
     private final AuditService audit;
+    private final ForecastService forecast;
 
-    public StockService(JdbcClient db, JsonMapper json, AuditService audit) {
+    public StockService(JdbcClient db, JsonMapper json, AuditService audit, ForecastService forecast) {
         this.db = db;
         this.json = json;
         this.audit = audit;
+        this.forecast = forecast;
     }
 
     // ---------------------------------------------------------------- склади
@@ -443,7 +445,10 @@ public class StockService {
                     ? sums("select item_id, sum(quantity) as quantity from shift_report_consumable where report_id = ? group by item_id",
                     reportId)
                     : Map.of();
-            post("shift_report_id", reportId, "report", wanted, doc.projectId(), doc.assetId(), doc.date());
+            UUID target = post("shift_report_id", reportId, "report", wanted, doc.projectId(), doc.assetId(), doc.date());
+            if (target != null) {
+                forecast.checkAlerts(List.of(target));
+            }
             return null;
         });
     }
@@ -474,7 +479,10 @@ public class StockService {
             Map<UUID, BigDecimal> wanted = posted
                     ? sums("select item_id, sum(quantity) as quantity from task_consumable where task_id = ? group by item_id", taskId)
                     : Map.of();
-            post("task_id", taskId, "task", wanted, doc.projectId(), doc.assetId(), doc.date());
+            UUID target = post("task_id", taskId, "task", wanted, doc.projectId(), doc.assetId(), doc.date());
+            if (target != null) {
+                forecast.checkAlerts(List.of(target));
+            }
             return null;
         });
     }
@@ -483,7 +491,7 @@ public class StockService {
      * Довести рухи документа до потрібних витрат: на складі списання — різниця, на інших складах (склад змінився)
      * — сторно всього. wanted — витрата (додатна), рухи — з мінусом.
      */
-    private void post(String column, UUID documentId, String kind, Map<UUID, BigDecimal> wanted, UUID projectId, UUID assetId,
+    private UUID post(String column, UUID documentId, String kind, Map<UUID, BigDecimal> wanted, UUID projectId, UUID assetId,
                       LocalDate date) {
         record Posted(UUID warehouseId, UUID itemId, BigDecimal quantity) {
         }
@@ -494,7 +502,7 @@ public class StockService {
                         rs.getBigDecimal("quantity")))
                 .list();
         if (posted.isEmpty() && wanted.isEmpty()) {
-            return;
+            return null;
         }
         UUID target = resolve(projectId, assetId);
         Map<UUID, BigDecimal> rest = new HashMap<>(wanted);
@@ -514,6 +522,7 @@ public class StockService {
                 insertFor(column, documentId, target, item, quantity.negate(), kind, date);
             }
         });
+        return target;
     }
 
     private void insertFor(String column, UUID documentId, UUID warehouseId, UUID itemId, BigDecimal quantity, String kind,

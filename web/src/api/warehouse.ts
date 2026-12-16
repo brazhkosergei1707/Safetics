@@ -159,3 +159,21 @@ export function useSupplyRequestAction() {
     onSuccess: invalidate,
   })
 }
+
+export type ForecastRow = Schemas['ForecastRow']
+
+export function useForecast(filter: { warehouseId?: string; projectId?: string; days?: number }) {
+  return useQuery({
+    queryKey: ['stock', 'forecast', filter],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/forecast', { params: { query: filter } })),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useSavePolicy() {
+  const invalidate = useInvalidateStock()
+  return useMutation({
+    mutationFn: (body: Schemas['StockPolicyRequest']) => unwrap(api.PUT('/api/v1/stock/policies', { body })),
+    onSuccess: invalidate,
+  })
+}

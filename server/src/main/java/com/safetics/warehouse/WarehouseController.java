@@ -44,10 +44,36 @@ public class WarehouseController {
 
     private final StockService stock;
     private final TransferService transfers;
+    private final ForecastService forecast;
 
-    public WarehouseController(StockService stock, TransferService transfers) {
+    public WarehouseController(StockService stock, TransferService transfers, ForecastService forecast) {
         this.stock = stock;
         this.transfers = transfers;
+        this.forecast = forecast;
+    }
+
+    // ---------------------------------------------------------------- прогноз
+
+    /** Прогноз днів запасу; days — за скільки днів рахувати середню витрату (за замовчуванням 14). */
+    @GetMapping("/stock/forecast")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public List<WarehouseDtos.ForecastRow> forecast(@RequestParam(name = "warehouseId", required = false) UUID warehouseId,
+                                                    @RequestParam(name = "projectId", required = false) UUID projectId,
+                                                    @RequestParam(name = "days", defaultValue = "14") int days) {
+        return forecast.forecast(warehouseId, projectId, days, null);
+    }
+
+    @GetMapping("/stock/policies")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public List<WarehouseDtos.StockPolicyView> policies() {
+        return forecast.policyList();
+    }
+
+    /** Термін поставки, страховий запас, мінімум: для компанії (без складу) або складу. */
+    @PutMapping("/stock/policies")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseDtos.StockPolicyView savePolicy(@Valid @RequestBody WarehouseDtos.StockPolicyRequest request) {
+        return forecast.savePolicy(request);
     }
 
     // ---------------------------------------------------------------- переміщення й заявки

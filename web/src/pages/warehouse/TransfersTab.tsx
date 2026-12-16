@@ -488,8 +488,10 @@ interface RequestForm {
   lines: { itemId?: string; quantity?: number }[]
 }
 
-function RequestModal({ open, onClose, warehouses, itemOptions, label }: {
+/** Нова заявка; preset — склад і рядок (з прогнозу — рекомендована кількість). */
+export function RequestModal({ open, preset, onClose, warehouses, itemOptions, label }: {
   open: boolean
+  preset?: { warehouseId: string; lines: { itemId: string; quantity?: number }[] }
   onClose: () => void
   warehouses: Warehouse[]
   itemOptions: ItemOption[]
@@ -531,7 +533,14 @@ function RequestModal({ open, onClose, warehouses, itemOptions, label }: {
       okText={t('common.save')}
       confirmLoading={create.isPending}
     >
-      <Form<RequestForm> form={form} name="stock-request" layout="vertical" onFinish={onFinish} requiredMark="optional" initialValues={{ lines: [{}] }}>
+      <Form<RequestForm>
+        form={form}
+        name="stock-request"
+        layout="vertical"
+        onFinish={onFinish}
+        requiredMark="optional"
+        initialValues={{ warehouseId: preset?.warehouseId, lines: preset?.lines ?? [{}] }}
+      >
         <Flex gap={12} wrap>
           <Form.Item
             name="warehouseId"

@@ -108,3 +108,26 @@ test('13.12 переміщення зі складу проєкту на цен�
   await expect(row(page.getByTestId('stock-requests'), warehouseName)).toContainText(t('stock.requestStatus.created'))
   await page.context().close()
 })
+
+test('13.15 прогноз: мінімальний залишок → «Увага» і заявка з рекомендованою кількістю', async ({ browser }) => {
+  const s = state()
+  const warehouseName = `Склад ${s.run}`
+  const page = await as(browser, 'manager')
+  await page.goto('/stock')
+  await tab(page, t('stock.forecast'))
+  const forecast = page.getByTestId('stock-forecast')
+  const line = row(forecast, warehouseName)
+  await expect(line).toContainText(t('stock.forecastStatus.ok'))
+  await line.getByRole('button', { name: t('stock.configure') }).click()
+  const policy = dialog(page)
+  await policy.getByLabel(label(t('stock.minQuantity'))).fill('1000')
+  await policy.getByRole('checkbox').check()
+  await submitAndClose(policy, button(t('common.save')))
+  await expect(row(forecast, warehouseName)).toContainText(t('stock.forecastStatus.warning'))
+  // 1000 − 380 = 620
+  await row(forecast, warehouseName).getByRole('button', { name: t('stock.requestN2', { quantity: 620, unit: 'l' }) }).click()
+  const request = dialog(page)
+  await expect(request.getByPlaceholder(t('stock.quantity'))).toHaveValue('620')
+  await submitAndClose(request, button(t('common.save')))
+  await page.context().close()
+})

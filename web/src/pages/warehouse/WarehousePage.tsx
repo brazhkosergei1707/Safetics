@@ -44,6 +44,7 @@ import {
   useWarehouses,
 } from '../../api/warehouse'
 import { localized } from '../../i18n/localized'
+import { ForecastTab } from './ForecastTab'
 import { RequestsTab, type TransferPreset, TransferModal, TransfersTab } from './TransfersTab'
 
 const DATE = 'YYYY-MM-DD'
@@ -305,6 +306,22 @@ export function WarehousePage() {
         items={[
           { key: 'balances', label: t('stock.balances'), children: <Flex vertical gap={12}>{filters}{balanceTable}</Flex> },
           { key: 'movements', label: t('stock.movements'), children: <Flex vertical gap={12}>{filters}{movementTable}</Flex> },
+          {
+            key: 'forecast',
+            label: t('stock.forecast'),
+            children: (
+              <Flex vertical gap={12}>
+                {filters}
+                <ForecastTab
+                  filter={{ warehouseId: filter.warehouseId, projectId: filter.projectId }}
+                  canManage={canManage}
+                  warehouses={activeWarehouses}
+                  itemOptions={itemOptions}
+                  label={warehouseLabel}
+                />
+              </Flex>
+            ),
+          },
           {
             key: 'transfers',
             label: t('stock.transfers'),

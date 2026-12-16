@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["policies"];
+        put: operations["savePolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shifts/{id}/report": {
         parameters: {
             query?: never;
@@ -2212,6 +2228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/balances": {
         parameters: {
             query?: never;
@@ -3097,6 +3129,28 @@ export interface components {
             /** Format: uuid */
             serviceTypeId?: string;
             hasCustomer: boolean;
+        };
+        StockPolicyRequest: {
+            /** Format: uuid */
+            warehouseId?: string;
+            /** Format: uuid */
+            itemId: string;
+            /** Format: int32 */
+            leadDays?: number;
+            /** Format: int32 */
+            safetyDays?: number;
+            minQuantity?: number;
+        };
+        StockPolicyView: {
+            /** Format: uuid */
+            warehouseId?: string;
+            /** Format: uuid */
+            itemId: string;
+            /** Format: int32 */
+            leadDays?: number;
+            /** Format: int32 */
+            safetyDays?: number;
+            minQuantity?: number;
         };
         ConsumableRequest: {
             /** Format: uuid */
@@ -4949,6 +5003,35 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        ForecastRow: {
+            /** Format: uuid */
+            warehouseId: string;
+            warehouseName: string;
+            central: boolean;
+            projectCode?: string;
+            /** Format: uuid */
+            itemId: string;
+            itemCode: string;
+            itemName: {
+                [key: string]: string;
+            };
+            unit: string;
+            onHand: number;
+            inTransit: number;
+            dailyUse: number;
+            daysLeft?: number;
+            /** Format: date */
+            runOutOn?: string;
+            /** Format: int32 */
+            leadDays?: number;
+            /** Format: int32 */
+            safetyDays?: number;
+            minQuantity?: number;
+            ownPolicy: boolean;
+            /** @enum {string} */
+            status: "ok" | "warning" | "critical";
+            recommended?: number;
+        };
         BalanceView: {
             /** Format: uuid */
             warehouseId: string;
@@ -5599,6 +5682,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TaskTypeView"];
+                };
+            };
+        };
+    };
+    policies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StockPolicyView"][];
+                };
+            };
+        };
+    };
+    savePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StockPolicyView"];
                 };
             };
         };
@@ -9809,6 +9936,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    forecast: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+                projectId?: string;
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ForecastRow"][];
                 };
             };
         };

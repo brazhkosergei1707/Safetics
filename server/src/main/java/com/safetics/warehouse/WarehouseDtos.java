@@ -244,4 +244,51 @@ public final class WarehouseDtos {
             String comment,
             @NotEmpty @Valid List<SupplyLine> lines) {
     }
+
+    // ---------------------------------------------------------------- прогноз
+
+    /**
+     * Прогноз пари склад × позиція: dailyUse — середня витрата за добу (рапорти й задачі за days днів), daysLeft —
+     * (залишок + в дорозі) / витрата (порожньо — витрати немає), runOutOn — дата, коли закінчиться. status: critical —
+     * днів менше за термін поставки; warning — менше, ніж термін + страховий запас, або нижче мінімального залишку;
+     * ok. recommended — скільки замовити: витрата × (термін + страховий запас) − наявне, не менше мінімуму.
+     */
+    public record ForecastRow(
+            @NotNull UUID warehouseId,
+            @NotNull String warehouseName,
+            @NotNull boolean central,
+            String projectCode,
+            @NotNull UUID itemId,
+            @NotNull String itemCode,
+            @NotNull Map<String, String> itemName,
+            @NotNull String unit,
+            @NotNull BigDecimal onHand,
+            @NotNull BigDecimal inTransit,
+            @NotNull BigDecimal dailyUse,
+            BigDecimal daysLeft,
+            LocalDate runOutOn,
+            Integer leadDays,
+            Integer safetyDays,
+            BigDecimal minQuantity,
+            @NotNull boolean ownPolicy,
+            @NotNull @Schema(allowableValues = {"ok", "warning", "critical"}) String status,
+            BigDecimal recommended) {
+    }
+
+    /** Налаштування позиції: warehouseId порожній — для всіх складів компанії; усі значення порожні — прибрати. */
+    public record StockPolicyRequest(
+            UUID warehouseId,
+            @NotNull UUID itemId,
+            Integer leadDays,
+            Integer safetyDays,
+            BigDecimal minQuantity) {
+    }
+
+    public record StockPolicyView(
+            UUID warehouseId,
+            @NotNull UUID itemId,
+            Integer leadDays,
+            Integer safetyDays,
+            BigDecimal minQuantity) {
+    }
 }

@@ -283,6 +283,57 @@
         }
       }
     },
+    "/api/v1/stock/policies": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "policies",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StockPolicyView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "savePolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockPolicyView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/shifts/{id}/report": {
       "get": {
         "tags": [
@@ -6608,6 +6659,59 @@
         }
       }
     },
+    "/api/v1/stock/forecast": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "forecast",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 14
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForecastRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/balances": {
       "get": {
         "tags": [
@@ -9222,6 +9326,60 @@
           "statuses",
           "subjectKind",
           "syncService"
+        ]
+      },
+      "StockPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "leadDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "safetyDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minQuantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemId"
+        ]
+      },
+      "StockPolicyView": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "leadDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "safetyDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minQuantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemId"
         ]
       },
       "ConsumableRequest": {
@@ -15117,6 +15275,95 @@
           "action",
           "createdAt",
           "id"
+        ]
+      },
+      "ForecastRow": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warehouseName": {
+            "type": "string"
+          },
+          "central": {
+            "type": "boolean"
+          },
+          "projectCode": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "itemCode": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "unit": {
+            "type": "string"
+          },
+          "onHand": {
+            "type": "number"
+          },
+          "inTransit": {
+            "type": "number"
+          },
+          "dailyUse": {
+            "type": "number"
+          },
+          "daysLeft": {
+            "type": "number"
+          },
+          "runOutOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "leadDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "safetyDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minQuantity": {
+            "type": "number"
+          },
+          "ownPolicy": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warning",
+              "critical"
+            ]
+          },
+          "recommended": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "central",
+          "dailyUse",
+          "inTransit",
+          "itemCode",
+          "itemId",
+          "itemName",
+          "onHand",
+          "ownPolicy",
+          "status",
+          "unit",
+          "warehouseId",
+          "warehouseName"
         ]
       },
       "BalanceView": {

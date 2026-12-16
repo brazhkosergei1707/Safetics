@@ -55,7 +55,8 @@ public class AlertService {
         try {
             return db.sql("""
                             insert into alert (company_id, user_id, project_id, kind, title, task_id)
-                            select distinct m.company_id, m.user_id, ?, ?, ?, ?
+                            select distinct m.company_id, m.user_id, cast(? as uuid), cast(? as text), cast(? as text),
+                                            cast(? as uuid)
                             from membership m
                                      join role_permission rp on rp.role_id = m.role_id and rp.permission_code = 'project.manage'
                             where m.company_id = ? and m.status = 'active'
