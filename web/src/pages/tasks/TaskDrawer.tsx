@@ -434,8 +434,18 @@ export function TaskDrawer({
         onFinish={onFinish}
         requiredMark="optional"
       >
-        <Form.Item name="title" label={t('tasks.title')} rules={[{ required: true, message: t('validation.required') }]}>
-          <Input maxLength={300} disabled={!!current && !fullEdit} />
+        {/* Нова задача: порожня назва — «назва типу + номер задачі» (присвоює сервер) */}
+        <Form.Item
+          name="title"
+          label={t('tasks.title')}
+          rules={current ? [{ required: true, message: t('validation.required') }] : undefined}
+          extra={current ? undefined : t('tasks.titleDefault')}
+        >
+          <Input
+            maxLength={300}
+            disabled={!!current && !fullEdit}
+            placeholder={current ? undefined : `${localized(type.name, lang)} №…`}
+          />
         </Form.Item>
         <Form.Item name="description" label={t('tasks.description')}>
           <Input.TextArea rows={3} disabled={!!current && !fullEdit} />

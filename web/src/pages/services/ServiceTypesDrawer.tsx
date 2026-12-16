@@ -17,6 +17,7 @@ interface FormValues {
   taskTypeId?: string
   unit?: ServiceType['unit']
   contractQuantity?: number
+  numberPrefix?: string
 }
 
 /**
@@ -57,7 +58,7 @@ export function ServiceTypesDrawer({
     form.resetFields()
     form.setFieldsValue(
       type
-        ? { code: type.code, name: localized(type.name, lang), fields: fieldsToForm(type.fields, lang), taskTypeId: type.taskTypeId, unit: type.unit, contractQuantity: type.contractQuantity ?? undefined }
+        ? { code: type.code, name: localized(type.name, lang), fields: fieldsToForm(type.fields, lang), taskTypeId: type.taskTypeId, unit: type.unit, contractQuantity: type.contractQuantity ?? undefined, numberPrefix: type.numberPrefix }
         : { fields: [] },
     )
     setEditing({ type })
@@ -74,6 +75,7 @@ export function ServiceTypesDrawer({
           taskTypeId: values.taskTypeId,
           unit: values.unit,
           contractQuantity: values.contractQuantity,
+          numberPrefix: values.numberPrefix,
         },
       },
       {
@@ -190,6 +192,9 @@ export function ServiceTypesDrawer({
             </Form.Item>
             <Form.Item name="contractQuantity" label={t('serviceTypes.contract')} extra={t('serviceTypes.contractHint')}>
               <InputNumber min={0} decimalSeparator="," style={{ width: 180 }} />
+            </Form.Item>
+            <Form.Item name="numberPrefix" label={t('serviceTypes.numberPrefix')} extra={t('serviceTypes.numberPrefixHint')}>
+              <Input maxLength={10} style={{ width: 140 }} placeholder="BH" />
             </Form.Item>
           </Flex>
           <Divider titlePlacement="start">{t('assetTypes.fields')}</Divider>

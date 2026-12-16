@@ -184,7 +184,7 @@ test('6.15 задачі: фільтр за типом, задачі свердл
 
   // Послуги → свердловина: першою головна задача, далі рапорти
   await tab(page, t('projects.tabs.services'))
-  await page.getByRole('tabpanel').filter({ visible: true }).getByText(state().hole1, { exact: true }).click()
+  await page.getByRole('tabpanel').filter({ visible: true }).locator('.ant-table-row').filter({ hasText: state().hole1 }).locator('a').first().click()
   const serviceTasks = dialog(page).getByTestId('service-tasks')
   await expect(serviceTasks.locator('.ant-table-row').first()).toContainText(state().hole1)
   await expect(serviceTasks).toContainText('Змінний рапорт')
@@ -258,8 +258,17 @@ test('6.18 календар: факт з рапортів, план свердл
   await expect(panel.getByTestId(`fact-${s.rig}-${iso(day(3))}`)).toContainText(s.hole1)
   await expect(panel.getByTestId(`unplanned-${s.hole2}`)).toBeVisible()
 
+  // «Не заплановані» → картка послуги поверх календаря
+  await panel.getByTestId(`open-service-${s.hole2}`).click()
+  await expect(dialog(page)).toContainText(s.hole2)
+  const open = page.getByRole('dialog').filter({ visible: true })
+  await expect(async () => {
+    if ((await open.count()) > 0) await open.last().locator('.ant-drawer-close').dispatchEvent('click')
+    await expect(open).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+
   // План: клітинка дня 9 → форма з буровою й датою; свердловина 2 на дні 9–10
-  await panel.getByTestId(`plan-cell-${s.rig}-${iso(day(9))}`).click()
+  await panel.getByTestId(`plan-cell-${s.rig}-${iso(day(9))}`).click({ position: { x: 6, y: 6 } })
   const form = dialog(page)
   await choose(page, form.getByLabel(label(t('plan.service'))), s.hole2)
   await typeDate(form.getByLabel(label(t('plan.endDate'))), day(10))
@@ -451,7 +460,7 @@ test('6.32 задача → «Додати зв’язок» → «+ Нова з
   const page = await as(browser, 'manager')
   await openProject(page, s.projectCode)
   await tab(page, t('projects.tabs.services'))
-  await page.getByRole('tabpanel').filter({ visible: true }).getByText(s.hole2, { exact: true }).click()
+  await page.getByRole('tabpanel').filter({ visible: true }).locator('.ant-table-row').filter({ hasText: s.hole2 }).locator('a').first().click()
   const serviceTasks = dialog(page).getByTestId('service-tasks')
   await serviceTasks.locator('.ant-table-row').first().getByText(s.hole2).first().click()
   const task = dialog(page)

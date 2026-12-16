@@ -173,7 +173,7 @@ class ServiceRuleTest extends AbstractIntegrationTest {
         assertThat(visit.str("customerName")).isEqualTo("Rules Customer");
         done(visit);
         Map<?, ?> drilling = admin.get(services()).list().stream().<Map<?, ?>>map(x -> (Map<?, ?>) x)
-                .filter(x -> String.valueOf(x.get("code")).startsWith("DRILL_HOLE-"))
+                .filter(x -> String.valueOf(x.get("code")).startsWith("DH-"))
                 .findFirst().orElseThrow();
         assertThat(((Map<?, ?>) drilling.get("attributes")).get("plannedDepth").toString()).as("поле з тим самим ключем").isEqualTo("120");
         assertThat(admin.get("/api/v1/tasks/" + visit.str("id") + "/links").toString())
@@ -197,7 +197,7 @@ class ServiceRuleTest extends AbstractIntegrationTest {
         done(trip);
         Map<?, ?> water = admin.get("/api/v1/projects/" + permanent + "/services").list().stream()
                 .<Map<?, ?>>map(x -> (Map<?, ?>) x).findFirst().orElseThrow();
-        assertThat(water.get("code")).isEqualTo("DRILL_HOLE-001");
+        assertThat(water.get("code")).isEqualTo("DH-001");
         assertThat(water.get("customerId")).as("замовник нової послуги — із задачі").isEqualTo(trip.str("customerId"));
         // Картка замовника: задача з ним
         assertThat(admin.get("/api/v1/customers/" + trip.str("customerId") + "/tasks").list().toString())
@@ -212,6 +212,41 @@ class ServiceRuleTest extends AbstractIntegrationTest {
         assertThat(plain.str("customerId")).isNull();
         done(plain);
         assertThat(admin.get("/api/v1/tasks/" + plain.str("id") + "/history").list().toString()).contains("no_customer");
+    }
+
+    @Test
+    void serviceNumberFromTypePrefixAndDefaultTitles() {
+        assertThat(admin.post("/api/v1/service-types", Map.of("code", "pump_bad", "name", Map.of("uk", "Насос"),
+                "fields", List.of(), "numberPrefix", "a b")).field("numberPrefix")).isEqualTo("invalid_format");
+        Response type = admin.post("/api/v1/service-types", Map.of("code", "pump_mount", "name", Map.of("uk", "Монтаж насоса"),
+                "fields", List.of(), "numberPrefix", "pmp"));
+        assertThat(type.str("numberPrefix")).isEqualTo("PMP");
+        // Без префікса — з коду: кілька слів — перші літери
+        assertThat(admin.post("/api/v1/service-types", Map.of("code", "well_pump_check", "name", Map.of("uk", "Перевірка"),
+                "fields", List.of())).str("numberPrefix")).isEqualTo("WPC");
+
+        Response first = admin.post(services(), Map.of("typeId", type.str("id"), "attributes", Map.of()));
+        assertThat(first.status()).as(first.toString()).isEqualTo(201);
+        assertThat(first.str("code")).isEqualTo("PMP-001");
+        assertThat(first.str("name")).as("назва за замовчуванням — номер").isEqualTo("PMP-001");
+        Response named = admin.post(services(), Map.of("typeId", type.str("id"), "name", "Насос на фермі", "attributes", Map.of()));
+        assertThat(named.str("code")).isEqualTo("PMP-002");
+        assertThat(named.str("name")).isEqualTo("Насос на фермі");
+        // Зайнятий номер пропускається
+        admin.post(services(), Map.of("typeId", type.str("id"), "code", "PMP-004", "attributes", Map.of()));
+        assertThat(admin.post(services(), Map.of("typeId", type.str("id"), "attributes", Map.of())).str("code")).isEqualTo("PMP-005");
+
+        // Задача без назви — «назва типу + номер задачі»
+        Map<String, Object> taskType = new HashMap<>();
+        taskType.put("code", "callback");
+        taskType.put("name", Map.of("uk", "Дзвінок клієнту"));
+        taskType.put("statuses", List.of(Map.of("code", "new", "label", Map.of("uk", "Нова"), "category", "new"),
+                Map.of("code", "done", "label", Map.of("uk", "Виконано"), "category", "done")));
+        String typeId = admin.post("/api/v1/task-types", taskType).str("id");
+        Response task = admin.post("/api/v1/projects/" + project + "/tasks", Map.of("typeId", typeId,
+                "plannedStart", LocalDate.now(ZoneOffset.UTC).toString()));
+        assertThat(task.status()).as(task.toString()).isEqualTo(201);
+        assertThat(task.str("title")).isEqualTo("Дзвінок клієнту " + task.at("number"));
     }
 
     private void done(Response task) {

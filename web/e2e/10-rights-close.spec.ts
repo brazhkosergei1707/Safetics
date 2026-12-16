@@ -73,7 +73,7 @@ test('10.7 послуга в проєкті без замовника: замо�
   await tab(page, t('projects.tabs.services'))
   await page.getByRole('button', { name: /Нова послуга/ }).click()
   const form = dialog(page)
-  await form.getByLabel(label(t('services.code'))).fill(`W-${s.run}`)
+  await form.getByLabel(label(t('assets.name'))).fill(`W-${s.run}`)
   await form.getByLabel(label('Проєктна глибина')).fill('120')
   await form.getByRole('button', { name: t('common.save') }).click()
   await expect(form.getByText(t('validation.required')).first()).toBeVisible()
@@ -89,7 +89,7 @@ test('10.7 послуга в проєкті без замовника: замо�
   const services = dialog(page).getByTestId('customer-services')
   await expect(services).toContainText(`W-${s.run}`)
   await services.getByText(`W-${s.run}`).click()
-  await expect(dialog(page).getByTestId('customer-service-tasks')).toContainText(`W-${s.run}`)
+  await expect(dialog(page).getByTestId('customer-service-tasks')).toContainText(/-00\d /)
   await page.context().close()
 })
 

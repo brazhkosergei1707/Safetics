@@ -3153,6 +3153,7 @@ export interface components {
             /** @enum {string} */
             unit?: "m" | "m2" | "ha" | "l" | "m3" | "gal" | "pcs" | "order" | "h";
             contractQuantity?: number;
+            numberPrefix?: string;
         };
         ServiceTypeView: {
             /** Format: uuid */
@@ -3169,6 +3170,7 @@ export interface components {
             contractQuantity?: number;
             templateKey?: string;
             archived: boolean;
+            numberPrefix: string;
         };
         RoleRequest: {
             name?: string;
@@ -4012,7 +4014,7 @@ export interface components {
         TaskCreateRequest: {
             /** Format: uuid */
             typeId: string;
-            title: string;
+            title?: string;
             description?: string;
             /** Format: uuid */
             assigneeId?: string;
@@ -4059,7 +4061,7 @@ export interface components {
         ServiceCreateRequest: {
             /** Format: uuid */
             typeId: string;
-            code: string;
+            code?: string;
             name?: string;
             /** Format: uuid */
             customerId?: string;

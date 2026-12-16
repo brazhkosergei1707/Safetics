@@ -187,6 +187,9 @@ public class ServiceWorkflow {
         if (unit != null) {
             tasks.checkUnit(project, unit, type.id(), request.plannedStart(), request.plannedEnd());
         }
+        // Номер — заданий (API, імпорт) або наступний за префіксом типу; назва за замовчуванням — номер
+        String code = request.code() == null || request.code().isBlank() ? nextCode(projectId, type) : request.code().trim();
+        String name = request.name() == null || request.name().isBlank() ? code : request.name().trim();
 
         UUID id = db.sql("""
                         insert into service (company_id, project_id, service_type_id, code, name, customer_id, attributes,
@@ -194,15 +197,15 @@ public class ServiceWorkflow {
                         values (?, ?, ?, ?, ?, ?, cast(? as jsonb), ?, ?, ?, ?)
                         returning id
                         """)
-                .params(TenantContext.requireCompanyId(), projectId, type.id(), request.code().trim(),
-                        blankToNull(request.name()), customerId, json.writeValueAsString(attributes),
+                .params(TenantContext.requireCompanyId(), projectId, type.id(), code,
+                        name, customerId, json.writeValueAsString(attributes),
                         request.plannedStart(), request.plannedEnd(),
                         Units.toBase(type.unit(), request.contractQuantity()), currentUserId())
                 .query(UUID.class).single();
-        audit.record("service", id, "create", Map.of("projectId", projectId, "type", type.code(), "code", request.code().trim()));
+        audit.record("service", id, "create", Map.of("projectId", projectId, "type", type.code(), "code", code));
         // Замовник відповідального не обирає — супервайзер проєкту
         UUID assignee = actor.worksOnSite() ? request.assigneeId() : null;
-        UUID mainTask = tasks.createMainTask(project, type.taskTypeId(), id, request.code().trim(), assignee,
+        UUID mainTask = tasks.createMainTask(project, type.taskTypeId(), id, code, assignee,
                 request.plannedStart(), request.plannedEnd());
         db.sql("update service set main_task_id = ? where id = ?").params(mainTask, id).update();
         if (unit != null) {
@@ -331,14 +334,7 @@ public class ServiceWorkflow {
                     code = base + n;
                 }
             } else {
-                String prefix = type.code().toUpperCase(java.util.Locale.ROOT) + "-";
-                long n = db.sql("select count(*) from service where project_id = ? and service_type_id = ?")
-                        .params(project.id(), type.id()).query(Long.class).single() + 1;
-                code = prefix + String.format("%03d", n);
-                while (exists(project.id(), code)) {
-                    n++;
-                    code = prefix + String.format("%03d", n);
-                }
+                code = nextCode(project.id(), type);
             }
             Map<String, Object> from = source != null ? source.attributes() : taskAttributes;
             Map<String, Object> attributes = new LinkedHashMap<>();
@@ -349,12 +345,12 @@ public class ServiceWorkflow {
                 }
             });
             UUID id = db.sql("""
-                            insert into service (company_id, project_id, service_type_id, code, customer_id, attributes,
+                            insert into service (company_id, project_id, service_type_id, code, name, customer_id, attributes,
                                                  created_by)
-                            values (?, ?, ?, ?, ?, cast(? as jsonb), ?)
+                            values (?, ?, ?, ?, ?, ?, cast(? as jsonb), ?)
                             returning id
                             """)
-                    .params(TenantContext.requireCompanyId(), project.id(), type.id(), code, customerId,
+                    .params(TenantContext.requireCompanyId(), project.id(), type.id(), code, code, customerId,
                             json.writeValueAsString(attributes), currentUserId())
                     .query(UUID.class).single();
             audit.record("service", id, "create", Map.of("projectId", project.id(), "type", type.code(), "code", code,
@@ -365,6 +361,19 @@ public class ServiceWorkflow {
         } finally {
             db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
         }
+    }
+
+    /** Наступний номер послуги: префікс типу + порядковий номер у проєкті й типі (BH-001); зайняті пропускаються. */
+    private String nextCode(UUID projectId, ServiceTypeView type) {
+        String prefix = type.numberPrefix() + "-";
+        long n = db.sql("select count(*) from service where project_id = ? and service_type_id = ?")
+                .params(projectId, type.id()).query(Long.class).single() + 1;
+        String code = prefix + String.format("%03d", n);
+        while (exists(projectId, code)) {
+            n++;
+            code = prefix + String.format("%03d", n);
+        }
+        return code;
     }
 
     private boolean exists(UUID projectId, String code) {

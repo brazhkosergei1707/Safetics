@@ -1,4 +1,4 @@
-import { PlusOutlined } from '@ant-design/icons'
+import { ExportOutlined, PlusOutlined } from '@ant-design/icons'
 import { App, Button, DatePicker, Dropdown, Form, Input, Modal, Popconfirm, Select } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useTranslation } from 'react-i18next'
@@ -42,6 +42,7 @@ export function PlanModal({
   target,
   onClose,
   onNewService,
+  onOpenService,
 }: {
   project: Project
   rigs: PlanRig[]
@@ -49,6 +50,8 @@ export function PlanModal({
   onClose: () => void
   /** «+ Нова послуга»: закрити форму плану й відкрити форму послуги */
   onNewService?: (target: NewServiceTarget) => void
+  /** «Відкрити послугу»: картка обраної послуги поверх календаря */
+  onOpenService?: (serviceId: string) => void
 }) {
   const { t, i18n } = useTranslation()
   const serviceTypes = useServiceTypes()
@@ -174,6 +177,17 @@ export function PlanModal({
         >
           <Select showSearch={{ optionFilterProp: 'label' }} loading={services.isPending} options={options} />
         </Form.Item>
+        {onOpenService && serviceId && (
+          <Button
+            type="link"
+            icon={<ExportOutlined />}
+            style={{ marginTop: -16, paddingLeft: 0 }}
+            data-testid="plan-open-service"
+            onClick={() => onOpenService(serviceId)}
+          >
+            {t('plan.openService')}
+          </Button>
+        )}
         {!item && onNewService && newTypes.length > 0 && (
           <Dropdown
             trigger={['click']}

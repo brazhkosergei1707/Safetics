@@ -73,16 +73,23 @@ test('4.5 свердловини з головними задачами', async 
   const page = await as(browser, 'manager')
   await openProject(page, s.projectCode)
   await tab(page, t('projects.tabs.services'))
-  const holes = [`BH-${s.run}-1`, `BH-${s.run}-2`]
-  for (const code of holes) {
+  // Номер присвоює система (префікс типу + порядковий номер); назва — своя
+  const names = [`Свердловина ${s.run}-1`, `Свердловина ${s.run}-2`]
+  for (const name of names) {
     await page.getByRole('button', { name: /Нова послуга/ }).click()
     const form = dialog(page)
-    await form.getByLabel(label(t('services.code'))).fill(code)
+    await expect(form.getByLabel(label(t('services.code')))).toBeDisabled()
+    await form.getByLabel(label(t('assets.name'))).fill(name)
     await form.getByLabel(label('Проєктна глибина')).fill('300')
     await submitAndClose(form, t('common.save'))
-    await expect(row(page, code)).toContainText(t('services.status.planned'))
+    await expect(row(page, name)).toContainText(t('services.status.planned'))
   }
-  save({ hole1: holes[0], hole2: holes[1] })
+  const projectId = /\/projects\/([0-9a-f-]{36})/.exec(page.url())![1]
+  const services = (await (await page.request.get(`/api/v1/projects/${projectId}/services`)).json()) as { code: string; name?: string }[]
+  const codes = names.map((name) => services.find((x) => x.name === name)!.code)
+  expect(codes[0]).toMatch(/^[A-ZА-ЯІЇЄҐ0-9]+-001$/)
+  expect(codes[1]).toMatch(/-002$/)
+  save({ hole1: codes[0], hole2: codes[1] })
   await page.context().close()
 })
 
@@ -132,10 +139,10 @@ test('4.15 робоча одиниця: основна послуга в тип�
   const page = await as(browser, 'manager')
   await openProject(page, s.projectCode)
   await tab(page, t('projects.tabs.services'))
-  const code = `BH-${s.run}-U`
+  const unitName = `Свердловина ${s.run}-U`
   await page.getByRole('button', { name: /Нова послуга/ }).click()
   const form = dialog(page)
-  await form.getByLabel(label(t('services.code'))).fill(code)
+  await form.getByLabel(label(t('assets.name'))).fill(unitName)
   await form.getByLabel(label('Проєктна глибина')).fill('300')
   await choose(page, form.getByTestId('service-unit'), s.rig)
   // З одиницею дати обов'язкові
@@ -148,13 +155,19 @@ test('4.15 робоча одиниця: основна послуга в тип�
   await pickDate(form.getByLabel(label(t('services.plannedStart'))), start)
   await pickDate(form.getByLabel(label(t('services.plannedEnd'))), end)
   await submitAndClose(form, t('common.save'))
-  await expect(row(page, code)).toContainText(s.rig)
+  await expect(row(page, unitName)).toContainText(s.rig)
 
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const projects = (await (await page.request.get('/api/v1/projects')).json()) as { id: string; code: string }[]
   const projectId = projects.find((p) => p.code === s.projectCode)!.id
-  const services = (await (await page.request.get(`/api/v1/projects/${projectId}/services`)).json()) as { id: string; code: string }[]
-  const serviceId = services.find((x) => x.code === code)!.id
+  const services = (await (await page.request.get(`/api/v1/projects/${projectId}/services`)).json()) as {
+    id: string
+    code: string
+    name?: string
+  }[]
+  const created = services.find((x) => x.name === unitName)!
+  const serviceId = created.id
+  const code = created.code
   try {
     const plan = await (await page.request.get(`/api/v1/projects/${projectId}/plan?from=${iso(start)}&to=${iso(end)}`)).json()
     expect((plan.items as { serviceCode: string; assetCode: string }[]).some((i) => i.serviceCode === code && i.assetCode === s.rig)).toBeTruthy()

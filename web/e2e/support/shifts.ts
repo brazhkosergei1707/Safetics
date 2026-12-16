@@ -24,11 +24,13 @@ export async function typeDate(input: Locator, d: Date) {
   await input.press('Enter')
 }
 
-/** Вкладка «Зміни» проєкту сценарію, тиждень, що закінчується датою end. */
+/** Зміни проєкту сценарію — у «Календарі» (робочі одиниці), місяць, що містить дату end. */
 export async function openBoard(page: Page, end: Date) {
   await openProject(page, state().projectCode)
-  await tab(page, t('projects.tabs.workShifts'))
-  await typeDate(page.getByTestId('shift-board-end').locator('input'), end)
+  await tab(page, t('projects.tabs.calendar'))
+  const panel = page.getByRole('tabpanel').filter({ visible: true })
+  await panel.getByText(t('plan.month'), { exact: true }).click()
+  await typeDate(panel.getByTestId('plan-goto').locator('input'), end)
 }
 
 /** Клітинка дошки: наявна денна зміна бурової на дату. */

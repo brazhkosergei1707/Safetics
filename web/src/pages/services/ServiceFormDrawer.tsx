@@ -141,7 +141,8 @@ export function ServiceFormDrawer({
       Object.entries(values.attributes ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''),
     )
     const common = {
-      code: values.code,
+      // Номер присвоює сервер (префікс типу + порядковий номер); у наявній — без змін
+      code: service?.code ?? '',
       name: values.name,
       customerId: ownCustomer && !values.customerId?.startsWith(NEW_CUSTOMER) ? values.customerId : undefined,
       newCustomerName:
@@ -255,11 +256,11 @@ export function ServiceFormDrawer({
         <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t('services.cancelReason')} description={service.cancelReason} />
       )}
       <Form<FormValues> form={form} layout="vertical" onFinish={onFinish} requiredMark="optional" disabled={!editable}>
-        <Form.Item name="code" label={t('services.code')} rules={[{ required: true, message: t('validation.required') }]}>
-          <Input maxLength={100} />
+        <Form.Item name="code" label={t('services.code')} extra={service ? undefined : t('services.codeAuto', { prefix: type.numberPrefix })}>
+          <Input maxLength={100} disabled placeholder={`${type.numberPrefix}-…`} />
         </Form.Item>
-        <Form.Item name="name" label={t('assets.name')}>
-          <Input maxLength={200} />
+        <Form.Item name="name" label={t('assets.name')} extra={service ? undefined : t('services.nameDefault')}>
+          <Input maxLength={200} data-testid="service-name" />
         </Form.Item>
         {ownCustomer ? (
           <Form.Item

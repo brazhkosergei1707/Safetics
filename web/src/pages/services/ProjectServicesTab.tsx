@@ -142,12 +142,20 @@ export function ProjectServicesTab({ project }: { project: Project }) {
         locale={{ emptyText: t('services.empty') }}
         columns={[
           {
-            title: t('services.code'),
+            // Назва першою; номер — дрібно під нею (якщо назва інша)
+            title: t('services.nameColumn'),
             dataIndex: 'code',
             render: (code: string, s) => (
-              <Typography.Link onClick={() => setEditing({ open: true, type: typeById.get(s.typeId), service: s })}>
-                {code}
-              </Typography.Link>
+              <Flex vertical gap={0}>
+                <Typography.Link onClick={() => setEditing({ open: true, type: typeById.get(s.typeId), service: s })}>
+                  {s.name || code}
+                </Typography.Link>
+                {s.name && s.name !== code && (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {code}
+                  </Typography.Text>
+                )}
+              </Flex>
             ),
           },
           ...(activeTypes.length > 1

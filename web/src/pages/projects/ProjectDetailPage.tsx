@@ -16,7 +16,6 @@ import { ProjectGeneralTab } from './ProjectGeneralTab'
 import { ProjectPeopleTab } from './ProjectPeopleTab'
 import { ProjectServicesTab } from '../services/ProjectServicesTab'
 import { ProjectMonthlyTab } from '../monthly/ProjectMonthlyTab'
-import { ProjectShiftsTab } from '../shifts/ProjectShiftsTab'
 import { ProjectTasksTab } from '../tasks/ProjectTasksTab'
 import { ShiftSchedulesTab } from './ShiftSchedulesTab'
 
@@ -78,7 +77,6 @@ export function ProjectDetailPage() {
           ...(hasPermission(session, 'task.view')
             ? [
                 { key: 'tasks', label: t('projects.tabs.tasks'), children: <ProjectTasksTab project={p} /> },
-                { key: 'workShifts', label: t('projects.tabs.workShifts'), children: <ProjectShiftsTab project={p} /> },
                 ...(hasPermission(session, 'plan.view')
                   ? [{ key: 'calendar', label: t('projects.tabs.calendar'), children: <ProjectCalendarTab project={p} /> }]
                   : []),

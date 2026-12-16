@@ -1,12 +1,17 @@
 import { LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
-import { Button, Card, Empty, Flex, List, Segmented, Spin, Tag, Tooltip, Typography } from 'antd'
+import { Button, Card, DatePicker, Empty, Flex, List, Segmented, Spin, Tag, Tooltip, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type PlanFact, type PlanItem, useProjectPlan } from '../../api/plans'
 import type { Project } from '../../api/projects'
 import { PeopleCalendar } from './PeopleCalendar'
+import { useProjectServices, useServiceTypes } from '../../api/services'
+import { useTaskTypes } from '../../api/tasks'
+import { ServiceLevelTag } from '../assets/ServiceLevelTag'
 import { ServiceFormDrawer } from '../services/ServiceFormDrawer'
+import { useShiftLayer } from '../shifts/shiftLayer'
+import { TaskDrawer } from '../tasks/TaskDrawer'
 import { type NewServiceTarget, type PlanTarget, PlanModal } from './PlanModal'
 
 const DATE = 'YYYY-MM-DD'
@@ -14,7 +19,7 @@ type Mode = 'week' | 'month'
 type View = 'units' | 'people'
 
 const STATUS_COLORS: Record<string, { background: string; border: string }> = {
-  planned: { background: '#e6f4ff', border: '#1677ff' },
+  planned: { background: '#fff7e6', border: '#fa8c16' },
   in_progress: { background: '#f6ffed', border: '#52c41a' },
   completed: { background: '#f0f5ff', border: '#2f54eb' },
   cancelled: { background: '#f5f5f5', border: '#bfbfbf' },
@@ -58,6 +63,16 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
   const plan = useProjectPlan(project.id, from.format(DATE), to.format(DATE), view === 'units')
   const [target, setTarget] = useState<PlanTarget>()
   const [newService, setNewService] = useState<NewServiceTarget>()
+  /** Картка послуги поверх календаря (з форми плану чи «Не заплановані») і задача з неї */
+  const [openServiceId, setOpenServiceId] = useState<string>()
+  const [openTaskId, setOpenTaskId] = useState<string>()
+  const projectServices = useProjectServices(project.id, !!openServiceId)
+  const serviceTypes = useServiceTypes(true)
+  const taskTypes = useTaskTypes(true, !!openServiceId)
+  const openService = (projectServices.data ?? []).find((x) => x.id === openServiceId)
+  const shifts = useShiftLayer(project, from, to, view === 'units', (date) =>
+    setAnchor(mode === 'week' ? monday(date) : date.startOf('month')),
+  )
 
   const days: Dayjs[] = []
   for (let d = from; !d.isAfter(to, 'day'); d = d.add(1, 'day')) days.push(d)
@@ -104,7 +119,8 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
     const rigLanes = lanes(items.filter((i) => i.assetId === rig.assetId))
     const laneCount = Math.max(1, rigLanes.length)
     const start = row
-    const span = laneCount + 1
+    // Смуги послуг, рядок факту, рядок змін
+    const span = laneCount + 2
     const assigned = (date: string) =>
       rig.assignments.some((a) => a.startDate <= date && (!a.endDate || a.endDate >= date))
     cells.push(
@@ -113,6 +129,11 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
         style={{ gridColumn: 1, gridRow: `${start} / span ${span}`, ...cellBorder, padding: '6px 8px', background: '#fafafa' }}
       >
         <Typography.Text strong>{rig.assetCode}</Typography.Text>
+        {shifts.serviceLevel(rig.assetId) && (
+          <div>
+            <ServiceLevelTag level={shifts.serviceLevel(rig.assetId)!} />
+          </div>
+        )}
         {rig.assetName && (
           <div>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -141,6 +162,15 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
             cursor: clickable ? 'pointer' : undefined,
           }}
         />,
+      )
+      // Зміни одиниці в цей день (колишня дошка змін)
+      cells.push(
+        <div
+          key={`shifts-${rig.assetId}-${key}`}
+          style={{ gridColumn: i + 2, gridRow: start + laneCount + 1, zIndex: 2, padding: mode === 'week' ? 4 : 1, minWidth: 0 }}
+        >
+          {shifts.cell({ assetId: rig.assetId, code: rig.assetCode }, d, mode === 'month')}
+        </div>,
       )
       const facts = factsByCell.get(`${rig.assetId}|${key}`) ?? []
       if (facts.length > 0) {
@@ -246,6 +276,17 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
             {t('plan.today')}
           </Button>
           <Button icon={<RightOutlined />} aria-label={t('plan.next')} onClick={() => move(1)} />
+          {/* Перейти до дати: тиждень / місяць, що її містить */}
+          <span data-testid="plan-goto">
+            <DatePicker
+              allowClear={false}
+              format="DD.MM.YYYY"
+              placeholder={t('plan.goTo')}
+              value={null as Dayjs | null}
+              onChange={(date: Dayjs | null) => date && setAnchor(mode === 'week' ? monday(date) : date.startOf('month'))}
+              style={{ width: 150 }}
+            />
+          </span>
           <Typography.Text strong data-testid="plan-range">
             {from.format('DD.MM.YYYY')} – {to.format('DD.MM.YYYY')}
           </Typography.Text>
@@ -253,11 +294,12 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
         </Flex>
         {view === 'units' && (
           <Flex gap={8} align="center" wrap>
-            <Tag color="blue">{t('plan.legendPlanned')}</Tag>
+            <Tag color="orange">{t('plan.legendPlanned')}</Tag>
             <Tag color="green">{t('plan.legendInProgress')}</Tag>
             <Tag color="geekblue">{t('plan.legendCompleted')}</Tag>
             <Tag>{t('plan.legendCancelled')}</Tag>
             <Typography.Text type="secondary">✓ {t('plan.legendFact')}</Typography.Text>
+            {shifts.generateButton}
             {canEdit && project.status === 'active' && (
               <Button type="primary" icon={<PlusOutlined />} onClick={() => setTarget({})}>
                 {t('plan.add')}
@@ -332,11 +374,15 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
                   }
                 >
                   <List.Item.Meta
-                    title={s.code}
+                    title={
+                      <Typography.Link onClick={() => setOpenServiceId(s.id)} data-testid={`open-service-${s.code}`}>
+                        {s.code}
+                      </Typography.Link>
+                    }
                     description={
                       <>
                         {s.name && <div>{s.name}</div>}
-                        <Tag color={s.status === 'in_progress' ? 'green' : 'blue'}>{t(`services.status.${s.status}`)}</Tag>
+                        <Tag color={s.status === 'in_progress' ? 'green' : 'orange'}>{t(`services.status.${s.status}`)}</Tag>
                       </>
                     }
                   />
@@ -352,6 +398,7 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
         rigs={rigs}
         target={target}
         onClose={() => setTarget(undefined)}
+        onOpenService={(id) => setOpenServiceId(id)}
         onNewService={(next) => {
           setTarget(undefined)
           setNewService(next)
@@ -366,6 +413,27 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
         defaults={newService}
         onClose={() => setNewService(undefined)}
       />
+      {/* Картка послуги з календаря: лише перегляд, зміни — на вкладці «Послуги» */}
+      <ServiceFormDrawer
+        open={!!openService}
+        project={project}
+        type={(serviceTypes.data ?? []).find((x) => x.id === openService?.typeId)}
+        service={openService}
+        editable={false}
+        canAssign={false}
+        onClose={() => setOpenServiceId(undefined)}
+        onOpenTask={setOpenTaskId}
+      />
+      <TaskDrawer
+        open={!!openTaskId}
+        project={project}
+        types={taskTypes.data ?? []}
+        taskId={openTaskId}
+        onClose={() => setOpenTaskId(undefined)}
+        onOpenTask={setOpenTaskId}
+        onAddChild={() => undefined}
+      />
+      {view === 'units' && shifts.modals}
     </>
   )
 }

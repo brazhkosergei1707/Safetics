@@ -30,7 +30,8 @@ public final class ServiceDtos {
             @Schema(allowableValues = {"m", "m2", "ha", "l", "m3", "gal", "pcs", "order", "h"}) String unit,
             BigDecimal contractQuantity,
             String templateKey,
-            @NotNull boolean archived) {
+            @NotNull boolean archived,
+            @NotNull String numberPrefix) {
     }
 
     /**
@@ -46,11 +47,12 @@ public final class ServiceDtos {
             @NotNull @Valid List<FieldDefinition> fields,
             UUID taskTypeId,
             @Schema(allowableValues = {"m", "m2", "ha", "l", "m3", "gal", "pcs", "order", "h"}) String unit,
-            BigDecimal contractQuantity) {
+            BigDecimal contractQuantity,
+            String numberPrefix) {
 
         public ServiceTypeRequest(String code, Map<String, String> name, List<FieldDefinition> fields, UUID taskTypeId,
                                   String unit) {
-            this(code, name, fields, taskTypeId, unit, null);
+            this(code, name, fields, taskTypeId, unit, null, null);
         }
     }
 
@@ -103,9 +105,10 @@ public final class ServiceDtos {
      * проєкту, тип якої виконує тип послуги: головна задача отримує її й дати (plannedStart обов'язковий) —
      * послуга з'являється в календарі одиниці; замовник одиницю не обирає.
      */
+    /** code порожній — номер присвоюється: префікс типу + порядковий номер у проєкті й типі (BH-001); name порожня — номер. */
     public record ServiceCreateRequest(
             @NotNull UUID typeId,
-            @NotBlank String code,
+            String code,
             String name,
             UUID customerId,
             String newCustomerName,

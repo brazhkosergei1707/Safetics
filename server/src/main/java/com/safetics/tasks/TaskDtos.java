@@ -177,7 +177,8 @@ public final class TaskDtos {
      */
     public record TaskCreateRequest(
             @NotNull UUID typeId,
-            @NotBlank String title,
+            /** Порожня — «назва типу + номер задачі» («Огляд скважини 181») */
+            String title,
             String description,
             UUID assigneeId,
             UUID serviceId,

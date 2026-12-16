@@ -318,13 +318,20 @@ public class TaskWorkflow {
             checkApprover(project, approverId);
         }
 
-        UUID id = insertTask(projectId, type, initial, request.title().trim(), blankToNull(request.description()),
+        // Назва за замовчуванням — назва типу + номер задачі (номер відомий після вставки)
+        boolean defaultTitle = request.title() == null || request.title().isBlank();
+        String title = defaultTitle ? localizedName(type.name()) : request.title().trim();
+        UUID id = insertTask(projectId, type, initial, title, blankToNull(request.description()),
                 request.assigneeId(), actor.userId(), request.serviceId(), request.assetId(), request.parentId(),
                 request.plannedStart(), request.plannedEnd(), attributes, null, new Approval(requiresApproval, approverId));
         if (customerId != null) {
             db.sql("update task set customer_id = ? where id = ?").params(customerId, id).update();
         }
-        history(id, "create", Map.of("type", type.code(), "title", request.title().trim(), "status", initial.code()));
+        if (defaultTitle) {
+            title = title + " " + db.sql("select number from task where id = ?").param(id).query(Long.class).single();
+            db.sql("update task set title = ? where id = ?").params(title, id).update();
+        }
+        history(id, "create", Map.of("type", type.code(), "title", title, "status", initial.code()));
         audit.record("task", id, "create", Map.of("projectId", projectId));
         runRules(get(id), type, project, "created", null, 0);
         if (planAsset != null) {

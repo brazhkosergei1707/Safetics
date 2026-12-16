@@ -39,7 +39,7 @@ public class ServiceTypeService {
     };
 
     private static final String SELECT =
-            "select id, code, name, fields, task_type_id, unit, contract_quantity, template_key, archived_at from service_type";
+            "select id, code, name, fields, task_type_id, unit, contract_quantity, template_key, archived_at, number_prefix from service_type";
 
     private final JdbcClient db;
     private final JsonMapper json;
@@ -82,13 +82,14 @@ public class ServiceTypeService {
                 : taskTypes.createPerformType(request.code(), request.name(), templateKey).id();
         UUID id = db.sql("""
                         insert into service_type (company_id, code, name, fields, task_type_id, unit, contract_quantity,
-                                                  template_key)
-                        values (?, ?, cast(? as jsonb), cast(? as jsonb), ?, ?, ?, ?)
+                                                  template_key, number_prefix)
+                        values (?, ?, cast(? as jsonb), cast(? as jsonb), ?, ?, ?, ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()),
                         json.writeValueAsString(request.fields()), taskTypeId, blankToNull(request.unit()),
-                        Units.toBase(blankToNull(request.unit()), request.contractQuantity()), templateKey)
+                        Units.toBase(blankToNull(request.unit()), request.contractQuantity()), templateKey,
+                        prefix(request.numberPrefix(), request.code()))
                 .query(UUID.class).single();
         audit.record("service_type", id, "create", Map.of("code", request.code()));
         return get(id);
@@ -108,11 +109,13 @@ public class ServiceTypeService {
         }
         db.sql("""
                         update service_type set name = cast(? as jsonb), fields = cast(? as jsonb), task_type_id = ?,
-                                                unit = ?, contract_quantity = ?, updated_at = now()
+                                                unit = ?, contract_quantity = ?, number_prefix = ?, updated_at = now()
                         where id = ?
                         """)
                 .params(json.writeValueAsString(request.name()), json.writeValueAsString(request.fields()), taskTypeId,
-                        blankToNull(request.unit()), Units.toBase(blankToNull(request.unit()), request.contractQuantity()), id)
+                        blankToNull(request.unit()), Units.toBase(blankToNull(request.unit()), request.contractQuantity()),
+                        request.numberPrefix() == null || request.numberPrefix().isBlank() ? existing.numberPrefix()
+                                : prefix(request.numberPrefix(), existing.code()), id)
                 .update();
         audit.record("service_type", id, "update", Map.of("code", request.code()));
         return get(id);
@@ -158,8 +161,34 @@ public class ServiceTypeService {
         return id;
     }
 
+    /**
+     * Префікс номера: заданий (великими, без пробілів) або з коду — кілька слів через «_» — перші літери
+     * (drill_hole → DH), одне слово — перші 4 літери (well → WELL).
+     */
+    public static String prefix(String requested, String code) {
+        if (requested != null && !requested.isBlank()) {
+            return requested.trim().toUpperCase(java.util.Locale.ROOT);
+        }
+        String[] parts = code.split("_");
+        StringBuilder out = new StringBuilder();
+        if (parts.length > 1) {
+            for (String part : parts) {
+                if (!part.isEmpty()) {
+                    out.append(part.charAt(0));
+                }
+            }
+        } else {
+            out.append(code, 0, Math.min(4, code.length()));
+        }
+        return out.toString().toUpperCase(java.util.Locale.ROOT);
+    }
+
     private static void validate(ServiceTypeRequest request) {
         Map<String, String> errors = new LinkedHashMap<>();
+        if (request.numberPrefix() != null && !request.numberPrefix().isBlank()
+                && !request.numberPrefix().trim().matches("[\\p{L}0-9]{1,10}")) {
+            errors.put("numberPrefix", "invalid_format");
+        }
         if (!request.code().matches("[a-z][a-z0-9_]{1,49}")) {
             errors.put("code", "invalid_format");
         }
@@ -195,6 +224,7 @@ public class ServiceTypeService {
                 rs.getBigDecimal("contract_quantity") == null ? null
                         : Units.plain(Units.fromBase(rs.getString("unit"), rs.getBigDecimal("contract_quantity"))),
                 rs.getString("template_key"),
-                rs.getObject("archived_at") != null);
+                rs.getObject("archived_at") != null,
+                rs.getString("number_prefix"));
     }
 }
