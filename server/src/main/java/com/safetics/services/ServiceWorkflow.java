@@ -270,6 +270,17 @@ public class ServiceWorkflow {
             throw ApiException.conflict("stale_version");
         }
         UUID mainTask = mainTaskId(id);
+        if (mainTask != null) {
+            // Замовник головної задачі йде за послугою (від імені системи: задачу може не бачити той, хто змінює)
+            String previous = db.sql("select coalesce(current_setting('app.system', true), '')").query(String.class).single();
+            db.sql("select set_config('app.system', 'on', true)").query(String.class).single();
+            try {
+                db.sql("update task set customer_id = ? where id = ? and customer_id is distinct from ?")
+                        .params(customerId, mainTask, customerId).update();
+            } finally {
+                db.sql("select set_config('app.system', ?, true)").param(previous).query(String.class).single();
+            }
+        }
         if (mainTask != null && actor.worksOnSite()) {
             if (unit != null && existing.assetId() == null) {
                 tasks.planService(project, id, unit, request.plannedStart(), unitEnd, null);

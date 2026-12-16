@@ -76,19 +76,18 @@ test('5.6–5.7 чек-лист: галочки «Так» / «Ні», некр�
   await page.context().close()
 })
 
-test('5.8 критичний пункт «Ні» → алерт менеджеру', async ({ browser }) => {
+test('5.8 критичний пункт «Ні», решта «Усі — Так» → алерт менеджеру', async ({ browser }) => {
   const driller = await as(browser, 'driller')
   const checklist = await openMyTask(driller, 'Чек-лист зміни', day(8))
   await expect(checklist).toContainText(t('checklists.progress', { answered: 0, total: 10 }))
-  const items = checklist.locator('.ant-list-item')
-  const count = await items.count()
-  for (let i = 0; i < count; i++) {
-    const item = items.nth(i)
-    const fail = (await item.innerText()).includes('Вогнегасники')
-    await item.getByRole('checkbox', { name: fail ? t('checklists.results.fail') : t('checklists.results.pass') }).check()
-    if (fail) await item.getByPlaceholder(t('checklists.comment')).fill('Вогнегасник розряджений')
-  }
+  // Спершу «Ні» критичному пункту, решта — «Усі — Так» (відмічений пункт кнопка не чіпає)
+  const extinguishers = checklist.locator('.ant-list-item').filter({ hasText: 'Вогнегасники' })
+  await extinguishers.getByRole('checkbox', { name: t('checklists.results.fail') }).check()
+  await extinguishers.getByPlaceholder(t('checklists.comment')).fill('Вогнегасник розряджений')
+  await checklist.getByTestId('checklist-all-pass').click()
   await expect(checklist).toContainText(t('checklists.progress', { answered: 10, total: 10 }))
+  await expect(checklist.getByTestId('checklist-all-pass')).toHaveCount(0)
+  await expect(extinguishers.getByRole('checkbox', { name: t('checklists.results.fail') })).toBeChecked()
   await clickAndConfirm(checklist, t('checklists.submit'))
   await expectMessage(driller, t('checklists.failedMessage'))
   await driller.context().close()

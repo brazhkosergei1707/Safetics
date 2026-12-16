@@ -66,6 +66,14 @@ export function ShiftChecklistDrawer({ shiftId, title, onClose, onOpenTask }: Pr
     )
   }
 
+  /** «Усі — Так» / «Усі — Ні»: лише пункти без відповіді, вже відмічені не чіпаються */
+  const fillRest = (result: Result) => {
+    if (!data) return
+    for (const item of data.items) {
+      if (!form.getFieldValue(['items', item.key, 'result'])) form.setFieldValue(['items', item.key, 'result'], result)
+    }
+  }
+
   const answered = data ? data.items.filter((i) => values?.items?.[i.key]?.result).length : 0
   const allAnswered = !!data && answered === data.items.length
   const statusColor = data?.status === 'passed' ? 'green' : data?.status === 'failed' ? 'red' : undefined
@@ -115,6 +123,17 @@ export function ShiftChecklistDrawer({ shiftId, title, onClose, onOpenTask }: Pr
             </Typography.Paragraph>
           )}
           {data.items.length === 0 && <Typography.Paragraph type="secondary">{t('checklists.noItems')}</Typography.Paragraph>}
+          {editable && data.items.length > 0 && !allAnswered && (
+            <Flex gap={8} align="center" wrap>
+              <Button size="small" data-testid="checklist-all-pass" onClick={() => fillRest('pass')}>
+                {t('checklists.allPass')}
+              </Button>
+              <Button size="small" data-testid="checklist-all-fail" onClick={() => fillRest('fail')}>
+                {t('checklists.allFail')}
+              </Button>
+              <Typography.Text type="secondary">{t('checklists.fillRestHint')}</Typography.Text>
+            </Flex>
+          )}
           <List
             dataSource={data.items}
             renderItem={(item) => {

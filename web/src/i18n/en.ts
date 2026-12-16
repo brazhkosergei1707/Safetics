@@ -81,6 +81,7 @@ const en = {
     parentId: 'Parent task',
   },
   validation: {
+    from_service: 'The main task customer comes from the service',
     already_planned: 'The service is already in the calendar — move its bar',
     not_in_crew: 'The person is not in the shift crew',
     inactive: 'The lookup value is deactivated',
@@ -756,6 +757,9 @@ const en = {
     consumables: 'Consumables',
   },
   checklists: {
+    allPass: 'All — Yes',
+    allFail: 'All — No',
+    fillRestHint: 'Only unanswered items',
     title: 'Shift checklist',
     open: 'Checklist',
     status: { new: 'Not filled', passed: 'Passed', failed: 'Failed' },
@@ -1069,6 +1073,7 @@ const en = {
     createdService: 'created service {{code}}',
     allProjectsShort: 'All projects',
     openStatuses: 'Open (new, in progress, in review)',
+    customerFromService: 'From the service: change it in the service card',
     titleDefault: 'Empty — the type name and task number',
     linkNewTask: 'New task',
     linkKind: 'Link',

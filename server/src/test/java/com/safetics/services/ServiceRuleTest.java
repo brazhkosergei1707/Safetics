@@ -249,6 +249,62 @@ class ServiceRuleTest extends AbstractIntegrationTest {
         assertThat(task.str("title")).isEqualTo("Дзвінок клієнту " + task.at("number"));
     }
 
+    @Test
+    void mainTaskCustomerFollowsService() {
+        // Тип послуги, тип головної задачі — із «Замовник у задачі»
+        Response serviceType = admin.post("/api/v1/service-types", Map.of("code", "pump_fix", "name", Map.of("uk", "Ремонт насоса"),
+                "fields", List.of()));
+        String taskTypeId = serviceType.str("taskTypeId");
+        Map<?, ?> view = admin.get("/api/v1/task-types").list().stream().<Map<?, ?>>map(x -> (Map<?, ?>) x)
+                .filter(x -> taskTypeId.equals(x.get("id"))).findFirst().orElseThrow();
+        Map<String, Object> request = new HashMap<>();
+        for (String key : List.of("code", "name", "statuses", "fields", "closingFields", "subjectKind", "syncService",
+                "childrenBlockClose", "rules", "autoCreate", "requiresApproval", "serviceTypeId")) {
+            request.put(key, view.get(key));
+        }
+        request.put("hasCustomer", true);
+        Response updatedType = admin.put("/api/v1/task-types/" + taskTypeId, request);
+        assertThat(updatedType.status()).as(updatedType.toString()).isEqualTo(200);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("code", "RU-M");
+        body.put("name", "Permanent main");
+        body.put("timeZone", "UTC");
+        body.put("startDate", LocalDate.now(ZoneOffset.UTC).minusDays(30).toString());
+        body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", 720)));
+        String permanent = admin.post("/api/v1/projects", body).str("id");
+        String first = admin.post("/api/v1/customers", Map.of("name", "Ферма Перша")).str("id");
+        String second = admin.post("/api/v1/customers", Map.of("name", "Ферма Друга")).str("id");
+
+        Response service = admin.post("/api/v1/projects/" + permanent + "/services",
+                Map.of("typeId", serviceType.str("id"), "customerId", first, "attributes", Map.of()));
+        assertThat(service.status()).as(service.toString()).isEqualTo(201);
+        String mainTask = service.str("mainTaskId");
+        assertThat(admin.get("/api/v1/tasks/" + mainTask).str("customerId")).as("замовник нової послуги").isEqualTo(first);
+
+        // Новий замовник послуги — і в головній задачі
+        Map<String, Object> update = new HashMap<>();
+        update.put("code", service.str("code"));
+        update.put("name", service.str("name"));
+        update.put("customerId", second);
+        update.put("attributes", Map.of());
+        update.put("version", service.at("version"));
+        Response changed = admin.put("/api/v1/services/" + service.str("id"), update);
+        assertThat(changed.status()).as(changed.toString()).isEqualTo(200);
+        Response task = admin.get("/api/v1/tasks/" + mainTask);
+        assertThat(task.str("customerId")).isEqualTo(second);
+        assertThat(task.str("customerName")).isEqualTo("Ферма Друга");
+
+        // Окремо в задачі не змінюється
+        Map<String, Object> taskUpdate = new HashMap<>();
+        taskUpdate.put("title", task.str("title"));
+        taskUpdate.put("serviceId", service.str("id"));
+        taskUpdate.put("plannedStart", task.str("plannedStart"));
+        taskUpdate.put("version", task.at("version"));
+        taskUpdate.put("customerId", first);
+        assertThat(admin.put("/api/v1/tasks/" + mainTask, taskUpdate).field("customerId")).isEqualTo("from_service");
+    }
+
     private void done(Response task) {
         int version = ((Number) admin.get("/api/v1/tasks/" + task.str("id")).at("version")).intValue();
         Response moved = admin.post("/api/v1/tasks/" + task.str("id") + "/status", Map.of("status", "done", "version", version));

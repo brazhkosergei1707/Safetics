@@ -450,7 +450,17 @@ export function TaskDrawer({
         <Form.Item name="description" label={t('tasks.description')}>
           <Input.TextArea rows={3} disabled={!!current && !fullEdit} />
         </Form.Item>
-        {type.hasCustomer && (
+        {type.hasCustomer && type.serviceTypeId && current ? (
+          // Головна задача послуги: замовник — з послуги
+          <>
+            <Form.Item label={t('projects.customer')} extra={t('tasks.customerFromService')}>
+              <Input value={current.customerName ?? ''} disabled data-testid="task-customer-from-service" />
+            </Form.Item>
+            <Form.Item name="customerId" hidden>
+              <Input />
+            </Form.Item>
+          </>
+        ) : type.hasCustomer && (
           <CustomerField
             project={project}
             current={current ? { id: current.customerId, name: current.customerName } : undefined}

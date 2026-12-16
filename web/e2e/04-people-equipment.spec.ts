@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
 import { PASSWORD, PEOPLE, type Person, phone, save, state } from './support/state.ts'
+import { openBoard } from './support/shifts.ts'
 import { as, button, choose, dialog, firstOfLastMonth, openProject, pickDate, row, tab, label, submitAndClose } from './support/ui.ts'
 
 // Розділ 4 регресійного плану: виконавці, призначення людей і обладнання, послуги.
@@ -174,6 +175,16 @@ test('4.15 робоча одиниця: основна послуга в тип�
   } finally {
     // Послуга не потрібна іншим розділам: скасувати (смуга лишається в календарі як «Скасована»)
     expect((await page.request.post(`/api/v1/services/${serviceId}/cancel`, { data: { reason: 'e2e 4.15' } })).ok()).toBeTruthy()
-    await page.context().close()
   }
+  // Скасовану смугу можна відкрити: картка послуги лише для перегляду
+  await openBoard(page, start)
+  const bar = page.getByTestId(`plan-${s.rig}-${code}`)
+  await expect(bar).toHaveAttribute('data-status', 'cancelled')
+  await bar.click()
+  // Назва — у полі (value), тож шукаємо за номером у заголовку
+  const card = page.getByRole('dialog').filter({ hasText: code })
+  await expect(card).toBeVisible()
+  await expect(card.getByTestId('service-name')).toHaveValue(unitName)
+  await expect(card.getByRole('button', { name: t('common.save') })).toHaveCount(0)
+  await page.context().close()
 })

@@ -380,10 +380,14 @@ public class TaskWorkflow {
                 .query((rs, n) -> Optional.ofNullable(rs.getObject("customer_id", UUID.class))).single().orElse(null);
         boolean customerChanged = type.hasCustomer()
                 && (blankToNull(request.newCustomerName()) != null || !Objects.equals(request.customerId(), existing.customerId()));
+        // Головна задача послуги: замовник — замовника послуги, окремо не змінюється
+        if (type.serviceTypeId() != null && customerChanged) {
+            throw ApiException.validation("customerId", "from_service");
+        }
         if (!actor.full() && customerChanged) {
             throw new ApiException(HttpStatus.FORBIDDEN, "assignee_dates_only", Map.of());
         }
-        UUID customerId = !type.hasCustomer() ? storedCustomer
+        UUID customerId = type.serviceTypeId() != null || !type.hasCustomer() ? storedCustomer
                 : customerChanged || (actor.full() && project.customerId() == null && storedCustomer == null)
                         ? services.getObject().resolveCustomer(project, request.customerId(), request.newCustomerName(),
                                 storedCustomer, "task")
@@ -695,6 +699,9 @@ public class TaskWorkflow {
             TaskStatusDefinition initial = type.statuses().getFirst();
             UUID id = insertTask(project.id(), type, initial, title.length() > 300 ? title.substring(0, 300) : title, null,
                     assignee, currentUserId(), serviceId, null, null, plannedStart, plannedEnd, new LinkedHashMap<>());
+            // Замовник головної задачі — замовник послуги (порожньо — замовник проєкту, як і в послузі)
+            db.sql("update task set customer_id = (select customer_id from service where id = ?) where id = ?")
+                    .params(serviceId, id).update();
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("type", type.code());
             details.put("title", title);

@@ -196,7 +196,7 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
       lane.forEach((item) => {
         const status = barStatus(item)
         const colors = STATUS_COLORS[status]
-        // Завершені й скасовані — лише для перегляду
+        // Завершені й скасовані (і все — без права планувати): клік відкриває картку послуги для перегляду
         const editable = canEdit && project.status === 'active' && status !== 'completed' && status !== 'cancelled'
         cells.push(
           <Tooltip
@@ -219,7 +219,7 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
             <div
               data-testid={`plan-${rig.assetCode}-${item.serviceCode}`}
               data-status={status}
-              onClick={editable ? () => setTarget({ item }) : undefined}
+              onClick={editable ? () => setTarget({ item }) : () => setOpenServiceId(item.serviceId)}
               style={{
                 gridColumn: `${column(item.startDate)} / ${column(item.endDate) + 1}`,
                 gridRow: start + laneIndex,
@@ -236,7 +236,7 @@ export function ProjectCalendarTab({ project }: { project: Project }) {
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
-                cursor: editable ? 'pointer' : 'default',
+                cursor: 'pointer',
               }}
             >
               {item.serviceCode}

@@ -84,6 +84,7 @@ const uk: typeof en = {
     parentId: 'Батьківська задача',
   },
   validation: {
+    from_service: 'Замовник головної задачі — з послуги',
     already_planned: 'Послуга вже в календарі — перенесіть її смугу',
     not_in_crew: 'Людини немає в бригаді зміни',
     inactive: 'Значення довідника деактивоване',
@@ -759,6 +760,9 @@ const uk: typeof en = {
     consumables: 'Витрати',
   },
   checklists: {
+    allPass: 'Усі — Так',
+    allFail: 'Усі — Ні',
+    fillRestHint: 'Лише пункти без відповіді',
     title: 'Чек-лист зміни',
     open: 'Чек-лист',
     status: { new: 'Не заповнено', passed: 'Пройдено', failed: 'Не пройдено' },
@@ -1072,6 +1076,7 @@ const uk: typeof en = {
     createdService: 'створено послугу {{code}}',
     allProjectsShort: 'Усі проєкти',
     openStatuses: 'Відкриті (нова, в роботі, на перевірці)',
+    customerFromService: 'З послуги: змінюється в картці послуги',
     titleDefault: 'Порожня — назва типу й номер задачі',
     linkNewTask: 'Нова задача',
     linkKind: 'Зв’язок',
