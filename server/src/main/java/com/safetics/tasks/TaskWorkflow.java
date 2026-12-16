@@ -127,10 +127,14 @@ public class TaskWorkflow {
     /** Послуги з правил (create_service): лінива залежність — ServiceWorkflow сам залежить від задач. */
     private final org.springframework.beans.factory.ObjectProvider<com.safetics.services.ServiceWorkflow> services;
 
+    private final com.safetics.warehouse.StockService stock;
+
     public TaskWorkflow(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
                         TaskTypeService types, AuditService audit,
-                        org.springframework.beans.factory.ObjectProvider<com.safetics.services.ServiceWorkflow> services) {
+                        org.springframework.beans.factory.ObjectProvider<com.safetics.services.ServiceWorkflow> services,
+                        com.safetics.warehouse.StockService stock) {
         this.services = services;
+        this.stock = stock;
         this.db = db;
         this.json = json;
         this.projects = projects;
@@ -691,6 +695,8 @@ public class TaskWorkflow {
             changes.put("comment", comment.trim());
         }
         history(id, "status", changes);
+        // Витрати задачі списуються зі складу, коли задача виконана; перевідкрита — сторно
+        stock.syncTask(id);
 
         if (type.syncService() && existing.serviceId() != null) {
             syncService(existing, to, closing);

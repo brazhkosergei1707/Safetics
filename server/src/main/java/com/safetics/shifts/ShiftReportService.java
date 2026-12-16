@@ -39,6 +39,7 @@ import com.safetics.services.ServiceDtos.ServiceProgress;
 import com.safetics.shifts.ShiftDtos.WorkShiftView;
 import com.safetics.shifts.ShiftReportDtos.CodeTotal;
 import com.safetics.shifts.ShiftReportDtos.ConsumableRequest;
+import com.safetics.warehouse.StockService;
 import com.safetics.shifts.ShiftReportDtos.ConsumableView;
 import com.safetics.shifts.ShiftReportDtos.CorrectionView;
 import com.safetics.shifts.ShiftReportDtos.DrillIntervalRequest;
@@ -141,9 +142,12 @@ public class ShiftReportService {
     private final VolumeService volumes;
     private final ItemService items;
 
+    private final StockService stock;
+
     public ShiftReportService(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
                               WorkShiftService shifts, TaskWorkflow tasks, AuditService audit, AlertService alerts,
-                              MonthCloses months, VolumeService volumes, ItemService items) {
+                              MonthCloses months, VolumeService volumes, ItemService items, StockService stock) {
+        this.stock = stock;
         this.volumes = volumes;
         this.items = items;
         this.db = db;
@@ -292,6 +296,7 @@ public class ShiftReportService {
                         where id = ?
                         """)
                 .params(currentUserId(), report.id()).update();
+        stock.syncReport(report.id());
         event(report.id(), "submitted", null, snapshot(report.id()));
         // Задача рапорту — «Подано» (на перевірці) і на погоджувача
         reportTask.ifPresent(task -> tasks.moveToStatus(task, "submitted", "review", true));
@@ -327,6 +332,7 @@ public class ShiftReportService {
                         where id = ?
                         """)
                 .param(report.id()).update();
+        stock.syncReport(report.id());
         event(report.id(), "reopened", null, null);
         reportTaskId(shiftId).ifPresent(task -> tasks.moveToStatus(task, "draft", "active", false, true));
         audit.record("shift_report", report.id(), "reopen", Map.of("shiftId", shiftId));
@@ -384,6 +390,7 @@ public class ShiftReportService {
                         where id = ?
                         """)
                 .params(currentUserId(), report.id()).update();
+        stock.syncReport(report.id());
         event(report.id(), "accepted", null, null);
         reportTaskId(shiftId).ifPresent(task -> tasks.moveToStatus(task, "reviewed", "done", false));
         audit.record("shift_report", report.id(), "accept", Map.of("shiftId", shiftId));
@@ -395,6 +402,7 @@ public class ShiftReportService {
         ReportRow report = forReview(shiftId, version);
         db.sql("update shift_report set status = 'returned', version = version + 1, updated_at = now() where id = ?")
                 .param(report.id()).update();
+        stock.syncReport(report.id());
         event(report.id(), "returned", comment.trim(), null);
         afterClientChange(shiftId, "report_returned", comment);
         audit.record("shift_report", report.id(), "return", Map.of("shiftId", shiftId));
@@ -421,6 +429,7 @@ public class ShiftReportService {
                         where id = ?
                         """)
                 .params(eventId, report.id()).update();
+        stock.syncReport(report.id());
         afterClientChange(shiftId, "report_corrected", request.comment());
         audit.record("shift_report", report.id(), "correct", Map.of("shiftId", shiftId));
     }
@@ -458,6 +467,7 @@ public class ShiftReportService {
                         where id = ?
                         """)
                 .params(clientId, report.id()).update();
+        stock.syncReport(report.id());
         event(report.id(), "agreed", null, null);
         reportTaskId(shiftId).ifPresent(task -> tasks.moveToStatus(task, "reviewed", "done", false));
         audit.record("shift_report", report.id(), "agree", Map.of("shiftId", shiftId));

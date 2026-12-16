@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test'
+import { t } from './support/i18n.ts'
+import { state } from './support/state.ts'
+import { as, button, choose, dialog, expectMessage, label, row, submitAndClose, tab } from './support/ui.ts'
+
+// Склад (крок 7, етап 2а): склад проєкту, надходження, інвентаризація, рухи. До закриття проєкту (розділ 11).
+test.describe.configure({ mode: 'serial' })
+
+test('13.1–13.3 склад проєкту, надходження, інвентаризація', async ({ browser }) => {
+  const s = state()
+  const page = await as(browser, 'manager')
+  await page.goto('/stock')
+  await expect(page.getByRole('heading', { name: t('stock.title') })).toBeVisible()
+
+  // Склад проєкту з буровою: перший склад проєкту — основний
+  const warehouseName = `Склад ${s.run}`
+  await page.getByRole('button', { name: t('stock.newWarehouse') }).click()
+  const form = dialog(page)
+  await form.getByLabel(label(t('projects.name'))).fill(warehouseName)
+  await choose(page, form.getByLabel(label(t('stock.project'))), s.projectCode)
+  await choose(page, form.getByLabel(label(t('stock.asset'))), s.rig)
+  await submitAndClose(form, button(t('common.save')))
+  await tab(page, t('stock.warehouses'))
+  const created = row(page.getByTestId('stock-warehouses'), warehouseName)
+  await expect(created).toContainText(t('stock.default'))
+  await expect(created).toContainText(s.rig)
+
+  // Надходження дизпалива на склад проєкту
+  await page.getByRole('button', { name: button(t('stock.receipt')) }).click()
+  const receipt = dialog(page)
+  await choose(page, receipt.getByLabel(label(t('stock.warehouse'))), warehouseName)
+  await choose(page, receipt.locator('.ant-select').filter({ hasText: t('reports.item') }).first(), 'Дизельне паливо')
+  await receipt.getByPlaceholder(t('stock.quantity')).fill('500')
+  await receipt.getByLabel(label(t('stock.documentNumber'))).fill(`ТТН-${s.run}`)
+  await submitAndClose(receipt, button(t('common.save')))
+  await tab(page, t('stock.balances'))
+  const balance = row(page.getByTestId('stock-balances'), warehouseName)
+  await expect(balance).toContainText('500')
+
+  // Інвентаризація з рядка залишку: факт 480
+  await balance.getByRole('button', { name: t('stock.inventory') }).click()
+  const inventory = dialog(page)
+  await inventory.getByLabel(label(t('stock.actual'))).fill('480')
+  await inventory.getByLabel(label(t('stock.reason'))).fill('Недолив')
+  await inventory.getByRole('button', { name: button(t('common.save')) }).click()
+  await expectMessage(page, t('stock.inventoryDone', { difference: -20 }))
+  await expect(row(page.getByTestId('stock-balances'), warehouseName)).toContainText('480')
+
+  // Рухи: надходження з документом і інвентаризація
+  await tab(page, t('stock.movements'))
+  const movements = page.getByTestId('stock-movements')
+  await expect(row(movements, `ТТН-${s.run}`)).toContainText(t('stock.kinds.receipt'))
+  await expect(row(movements, 'Недолив')).toContainText(t('stock.kinds.inventory'))
+  await page.context().close()
+
+  // Виконавець складу не бачить
+  const driller = await as(browser, 'driller')
+  await expect(driller.getByRole('menuitem', { name: t('nav.stock') })).toHaveCount(0)
+  await driller.context().close()
+})

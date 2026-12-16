@@ -386,6 +386,89 @@ class ShiftReportTest extends AbstractIntegrationTest {
                 .isEqualTo("shift_task_consumables");
     }
 
+    @Test
+    void stockFollowsReportAndTask() {
+        String diesel = items.get("diesel");
+        String rigType = admin.get("/api/v1/asset-types").list().stream().<Map<?, ?>>map(t -> (Map<?, ?>) t)
+                .filter(t -> "drill_rig".equals(t.get("code"))).findFirst().orElseThrow().get("id").toString();
+        String rig2 = admin.post("/api/v1/assets", Map.of("typeId", rigType, "code", "RIG-RP2", "attributes", Map.of("model", "LF90")))
+                .str("id");
+        admin.post("/api/v1/projects/" + project + "/equipment-assignments",
+                Map.of("assetId", rig2, "startDate", today().minusDays(30).toString()));
+        assertThat(driller.get("/api/v1/warehouses").status()).as("виконавець склад не бачить").isEqualTo(403);
+        assertThat(admin.get("/api/v1/warehouses").list().toString()).as("центральний — завжди").contains("central=true");
+
+        // Склад бурової RIG-RP2 (не основний — інші тести списують на центральний)
+        Response created = admin.post("/api/v1/warehouses", Map.of("name", "Бурова RP2", "projectId", project, "assetId", rig2));
+        assertThat(created.status()).as(created.toString()).isEqualTo(201);
+        assertThat(created.at("isDefault")).as("перший склад проєкту — основний").isEqualTo(true);
+        String warehouse = created.str("id");
+        assertThat(admin.put("/api/v1/warehouses/" + warehouse, Map.of("name", "Бурова RP2", "assetId", rig2, "isDefault", false))
+                .at("isDefault")).isEqualTo(false);
+        Response receipt = admin.post("/api/v1/stock/receipts", Map.of("warehouseId", warehouse, "date", today().toString(),
+                "document", "ТТН-1", "lines", List.of(Map.of("itemId", diesel, "quantity", 500))));
+        assertThat(receipt.status()).as(receipt.toString()).isEqualTo(201);
+        assertThat(balance(warehouse, diesel)).isEqualByComparingTo("500");
+
+        // Рапорт RIG-RP2: подано — списано зі складу бурової; повернуто в чернетку — сторно; подано знову — списано
+        Response shift = admin.post("/api/v1/projects/" + project + "/shifts",
+                Map.of("assetId", rig2, "date", today().minusDays(15).toString(), "shiftCode", "day"));
+        String shiftId = shift.str("id");
+        Map<String, Object> body = body(List.of(time(0, DURATION, "MAINT", null)), List.of(), 0);
+        body.put("meters", List.of());
+        Response draft = admin.put(report(shiftId), body);
+        assertThat(draft.status()).as(draft.toString()).isEqualTo(200);
+        assertThat(balance(warehouse, diesel)).as("чернетка не списує").isEqualByComparingTo("500");
+        closeChecklist(shiftId);
+        Response submitted = admin.post(report(shiftId) + "/submit", Map.of("version", draft.at("version")));
+        assertThat(submitted.str("status")).as(submitted.toString()).isEqualTo("submitted");
+        assertThat(balance(warehouse, diesel)).isEqualByComparingTo("380");
+        Response reopened = admin.post(report(shiftId) + "/reopen", Map.of("version", submitted.at("version")));
+        assertThat(balance(warehouse, diesel)).isEqualByComparingTo("500");
+        assertThat(admin.get("/api/v1/stock/movements?warehouseId=" + warehouse).list().toString()).contains("reversal=true");
+        admin.post(report(shiftId) + "/submit", Map.of("version", reopened.at("version")));
+        assertThat(balance(warehouse, diesel)).isEqualByComparingTo("380");
+
+        // Інвентаризація: факт 370 → коригування −10; склад із залишком в архів не йде
+        Response counted = admin.post("/api/v1/stock/inventory", Map.of("warehouseId", warehouse, "date", today().toString(),
+                "itemId", diesel, "actualQuantity", 370, "reason", "Недолив"));
+        assertThat(new java.math.BigDecimal(counted.at("difference").toString())).isEqualByComparingTo("-10");
+        assertThat(balance(warehouse, diesel)).isEqualByComparingTo("370");
+        assertThat(admin.post("/api/v1/warehouses/" + warehouse + "/archive", Map.of()).str("error")).isEqualTo("warehouse_not_empty");
+
+        // Задача: витрати списуються, коли задача виконана; знову відкрита — сторно
+        Map<String, Object> type = new HashMap<>();
+        type.put("code", "generator_fuel");
+        type.put("name", Map.of("uk", "Заправка генератора"));
+        type.put("statuses", List.of(Map.of("code", "new", "label", Map.of("uk", "Нова"), "category", "new"),
+                Map.of("code", "done", "label", Map.of("uk", "Виконано"), "category", "done")));
+        String typeId = admin.post("/api/v1/task-types", type).str("id");
+        Response task = admin.post("/api/v1/projects/" + project + "/tasks", Map.of("typeId", typeId,
+                "plannedStart", today().toString()));
+        String taskId = task.str("id");
+        admin.put("/api/v1/tasks/" + taskId + "/consumables", Map.of("items", List.of(Map.of("itemId", diesel, "quantity", 30))));
+        assertThat(taskMovements(taskId)).isEmpty();
+        Response done = admin.post("/api/v1/tasks/" + taskId + "/status", Map.of("status", "done", "version", task.at("version")));
+        assertThat(done.str("statusCategory")).isEqualTo("done");
+        List<Map<?, ?>> written = taskMovements(taskId);
+        assertThat(written).hasSize(1);
+        assertThat(new java.math.BigDecimal(written.getFirst().get("quantity").toString())).isEqualByComparingTo("-30");
+        admin.post("/api/v1/tasks/" + taskId + "/status", Map.of("status", "new", "version", done.at("version")));
+        assertThat(taskMovements(taskId).stream().map(m -> new java.math.BigDecimal(m.get("quantity").toString()))
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)).isEqualByComparingTo("0");
+    }
+
+    private java.math.BigDecimal balance(String warehouseId, String itemId) {
+        return admin.get("/api/v1/stock/balances?warehouseId=" + warehouseId + "&itemId=" + itemId).list().stream()
+                .<Map<?, ?>>map(b -> (Map<?, ?>) b).map(b -> new java.math.BigDecimal(b.get("quantity").toString()))
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+    }
+
+    private List<Map<?, ?>> taskMovements(String taskId) {
+        return admin.get("/api/v1/stock/movements").list().stream().<Map<?, ?>>map(m -> (Map<?, ?>) m)
+                .filter(m -> taskId.equals(m.get("taskId"))).toList();
+    }
+
     private void closeChecklist(String shiftId) {
         Map<?, ?> checklist = ((List<?>) admin.get("/api/v1/shifts/" + shiftId).at("tasks")).stream()
                 .<Map<?, ?>>map(t -> (Map<?, ?>) t).filter(t -> "shift_checklist".equals(t.get("typeCode")))

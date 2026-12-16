@@ -1,0 +1,168 @@
+package com.safetics.warehouse;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import jakarta.validation.Valid;
+
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.safetics.core.export.TableExport;
+import com.safetics.core.web.ApiException;
+import com.safetics.warehouse.WarehouseDtos.BalanceView;
+import com.safetics.warehouse.WarehouseDtos.InventoryRequest;
+import com.safetics.warehouse.WarehouseDtos.InventoryResult;
+import com.safetics.warehouse.WarehouseDtos.MovementView;
+import com.safetics.warehouse.WarehouseDtos.ReceiptRequest;
+import com.safetics.warehouse.WarehouseDtos.WarehouseRequest;
+import com.safetics.warehouse.WarehouseDtos.WarehouseView;
+
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+/** Склад: перегляд — warehouse.view; склади, надходження, інвентаризація — warehouse.manage. */
+@RestController
+@RequestMapping("/api/v1")
+@Tag(name = "warehouse")
+public class WarehouseController {
+
+    private final StockService stock;
+
+    public WarehouseController(StockService stock) {
+        this.stock = stock;
+    }
+
+    @GetMapping("/warehouses")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public List<WarehouseView> warehouses(@RequestParam(name = "includeArchived", defaultValue = "false") boolean includeArchived,
+                                          @RequestParam(name = "projectId", required = false) UUID projectId) {
+        return stock.warehouses(includeArchived, projectId);
+    }
+
+    @PostMapping("/warehouses")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseView create(@Valid @RequestBody WarehouseRequest request) {
+        return stock.create(request);
+    }
+
+    @PutMapping("/warehouses/{id}")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseView update(@PathVariable("id") UUID id, @Valid @RequestBody WarehouseRequest request) {
+        return stock.update(id, request);
+    }
+
+    @PostMapping("/warehouses/{id}/archive")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseView archive(@PathVariable("id") UUID id) {
+        return stock.setArchived(id, true);
+    }
+
+    @PostMapping("/warehouses/{id}/restore")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public WarehouseView restore(@PathVariable("id") UUID id) {
+        return stock.setArchived(id, false);
+    }
+
+    @GetMapping("/stock/balances")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public List<BalanceView> balances(@RequestParam(name = "warehouseId", required = false) UUID warehouseId,
+                                      @RequestParam(name = "projectId", required = false) UUID projectId,
+                                      @RequestParam(name = "itemId", required = false) UUID itemId) {
+        return stock.balances(warehouseId, projectId, itemId);
+    }
+
+    @GetMapping("/stock/movements")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public List<MovementView> movements(
+            @RequestParam(name = "warehouseId", required = false) UUID warehouseId,
+            @RequestParam(name = "projectId", required = false) UUID projectId,
+            @RequestParam(name = "itemId", required = false) UUID itemId,
+            @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return stock.movements(warehouseId, projectId, itemId, from, to);
+    }
+
+    /** Рухи в CSV / XLSX (ті самі фільтри); lang — мова назв позицій. */
+    @GetMapping("/stock/movements/export")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public ResponseEntity<byte[]> exportMovements(
+            @RequestParam(name = "format", defaultValue = "xlsx") String format,
+            @RequestParam(name = "lang", defaultValue = "uk") String lang,
+            @RequestParam(name = "warehouseId", required = false) UUID warehouseId,
+            @RequestParam(name = "projectId", required = false) UUID projectId,
+            @RequestParam(name = "itemId", required = false) UUID itemId,
+            @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        if (!"csv".equals(format) && !"xlsx".equals(format)) {
+            throw ApiException.validation("format", "invalid_option");
+        }
+        boolean uk = !"en".equals(lang);
+        List<String> header = uk
+                ? List.of("Дата", "Склад", "Рух", "Код", "Позиція", "Кількість", "Од.", "Документ", "Коментар", "Проєкт", "Автор")
+                : List.of("Date", "Warehouse", "Movement", "Code", "Item", "Quantity", "Unit", "Document", "Comment", "Project", "Author");
+        List<List<Object>> rows = new ArrayList<>();
+        for (MovementView m : stock.movements(warehouseId, projectId, itemId, from, to)) {
+            String name = m.itemName().getOrDefault(lang, m.itemName().values().stream().findFirst().orElse(m.itemCode()));
+            rows.add(List.of(m.happenedOn().toString(), m.warehouseName(), kind(m, uk), m.itemCode(), name, m.quantity(), m.unit(),
+                    document(m, uk), m.comment() == null ? "" : m.comment(),
+                    m.projectCode() == null ? "" : m.projectCode(), m.createdByName() == null ? "" : m.createdByName()));
+        }
+        TableExport.File file = TableExport.file(new TableExport.Table(header, rows), format, "safetics-stock-movements",
+                uk ? "Рухи" : "Movements");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(file.name()).build().toString())
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .body(file.content());
+    }
+
+    @PostMapping("/stock/receipts")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public List<MovementView> receive(@Valid @RequestBody ReceiptRequest request) {
+        return stock.receive(request);
+    }
+
+    @PostMapping("/stock/inventory")
+    @PreAuthorize("hasAuthority('warehouse.manage')")
+    public InventoryResult inventory(@Valid @RequestBody InventoryRequest request) {
+        return stock.inventory(request);
+    }
+
+    private static String kind(MovementView m, boolean uk) {
+        boolean storno = m.reversal();
+        return switch (m.kind()) {
+            case "receipt" -> uk ? "Надходження" : "Receipt";
+            case "report" -> storno ? (uk ? "Сторно рапорту" : "Report reversal") : (uk ? "Витрата з рапорту" : "Report consumption");
+            case "task" -> storno ? (uk ? "Сторно задачі" : "Task reversal") : (uk ? "Витрата задачі" : "Task consumption");
+            default -> uk ? "Інвентаризація" : "Inventory";
+        };
+    }
+
+    private static String document(MovementView m, boolean uk) {
+        if (m.shiftId() != null) {
+            return (uk ? "Рапорт " : "Report ") + (m.assetCode() == null ? "" : m.assetCode() + " · ") + m.shiftDate()
+                    + (m.shiftName() == null ? "" : " " + m.shiftName());
+        }
+        if (m.taskNumber() != null) {
+            return (uk ? "Задача #" : "Task #") + m.taskNumber() + " " + m.taskTitle();
+        }
+        return m.document() == null ? "" : m.document();
+    }
+}

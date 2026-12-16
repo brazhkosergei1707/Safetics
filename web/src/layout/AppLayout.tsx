@@ -64,7 +64,9 @@ export function AppLayout() {
     ...(hasPermission(session, 'item.view') || hasPermission(session, 'item.view_client')
       ? [{ key: '/items', icon: <TagsOutlined />, label: t('nav.items') }]
       : []),
-    { key: '/stock', icon: <InboxOutlined />, label: t('nav.stock') },
+    ...(hasPermission(session, 'warehouse.view')
+      ? [{ key: '/stock', icon: <InboxOutlined />, label: t('nav.stock') }]
+      : []),
     { key: '/hse', icon: <AlertOutlined />, label: t('nav.hse') },
     ...(hasPermission(session, 'staff.manage')
       ? [{ key: '/users', icon: <UserOutlined />, label: t('nav.users') }]
