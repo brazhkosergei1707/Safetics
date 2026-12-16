@@ -46,6 +46,7 @@ import {
 } from '../../api/warehouse'
 import { localized } from '../../i18n/localized'
 import { ForecastTab } from './ForecastTab'
+import { FuelTab } from './FuelTab'
 import { RequestsTab, type TransferPreset, TransferModal, TransfersTab } from './TransfersTab'
 
 const DATE = 'YYYY-MM-DD'
@@ -351,6 +352,7 @@ export function WarehousePage() {
               />
             ),
           },
+          { key: 'fuel', label: t('fuel.tab'), children: <FuelTab canManage={canManage} /> },
           { key: 'warehouses', label: t('stock.warehouses'), children: warehouseTable },
         ]}
       />

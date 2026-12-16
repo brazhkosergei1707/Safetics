@@ -60,7 +60,7 @@ class ImportTest extends AbstractIntegrationTest {
         assertThat(template.status()).isEqualTo(200);
         assertThat(entries(template.body())).contains("xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml");
         TableImport.Sheet sheet = TableImport.read(template.body(), "items.xlsx");
-        assertThat(sheet.header()).containsExactly("Код", "Назва", "Одиниця", "Коди операцій", "Серійний облік");
+        assertThat(sheet.header()).containsExactly("Код", "Назва", "Одиниця", "Коди операцій", "Серійний облік", "Паливо");
         assertThat(sheet.rows().stream().map(r -> r.getFirst()).toList()).contains("diesel");
 
         String csv = """

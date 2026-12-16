@@ -153,3 +153,24 @@ test('13.18 давальницькі матеріали: надходження 
   await expect(client.getByTestId('portal-movements')).toContainText(t('stock.kinds.receipt'))
   await client.context().close()
 })
+
+test('13.20 паливо: норма на буровій, звіт «норма / факт»', async ({ browser }) => {
+  const s = state()
+  const page = await as(browser, 'manager')
+  await page.goto('/stock')
+  await tab(page, t('fuel.tab'))
+  await expect(page.getByTestId('fuel-report')).toBeVisible()
+
+  // Норма на одиницю (бурова проєкту): 10 л/мотогод, допуск за замовчуванням 15 %
+  await page.getByRole('button', { name: button(t('fuel.newNorm')) }).click()
+  const form = dialog(page)
+  await form.getByText(t('fuel.targetAsset'), { exact: true }).click()
+  // Підпис поля збігається з перемикачем «Тип / одиниця» — у вікні один список
+  await choose(page, form.locator('.ant-select'), s.rig)
+  await form.getByLabel(label(t('fuel.litersPerHour'))).fill('10')
+  await submitAndClose(form, button(t('common.save')))
+  const norm = row(page.getByTestId('fuel-norms'), s.rig)
+  await expect(norm).toContainText('10')
+  await expect(norm).toContainText('15')
+  await page.context().close()
+})

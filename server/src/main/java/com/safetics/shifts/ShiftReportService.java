@@ -143,11 +143,14 @@ public class ShiftReportService {
     private final ItemService items;
 
     private final StockService stock;
+    private final com.safetics.warehouse.FuelService fuel;
 
     public ShiftReportService(JdbcClient db, JsonMapper json, ProjectService projects, ProjectRoles roles,
                               WorkShiftService shifts, TaskWorkflow tasks, AuditService audit, AlertService alerts,
-                              MonthCloses months, VolumeService volumes, ItemService items, StockService stock) {
+                              MonthCloses months, VolumeService volumes, ItemService items, StockService stock,
+                              com.safetics.warehouse.FuelService fuel) {
         this.stock = stock;
+        this.fuel = fuel;
         this.volumes = volumes;
         this.items = items;
         this.db = db;
@@ -297,6 +300,7 @@ public class ShiftReportService {
                         """)
                 .params(currentUserId(), report.id()).update();
         stock.syncReport(report.id());
+        fuel.checkReport(report.id());
         event(report.id(), "submitted", null, snapshot(report.id()));
         // Задача рапорту — «Подано» (на перевірці) і на погоджувача
         reportTask.ifPresent(task -> tasks.moveToStatus(task, "submitted", "review", true));

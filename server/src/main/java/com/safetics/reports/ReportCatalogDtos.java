@@ -65,13 +65,14 @@ public final class ReportCatalogDtos {
             String itemStatus) {
     }
 
-    /** serialTracked — облік за серійним номером (коронки, розширювачі). */
+    /** serialTracked — облік за серійним номером (коронки, розширювачі); fuel — паливо (контроль за нормою). */
     public record ConsumableItemView(
             @NotNull UUID id,
             @NotNull String code,
             @NotNull Map<String, String> name,
             @NotNull String unit,
             @NotNull boolean serialTracked,
+            @NotNull boolean fuel,
             String templateKey,
             @NotNull boolean archived,
             @NotNull List<UUID> activityCodeIds) {
@@ -80,16 +81,23 @@ public final class ReportCatalogDtos {
     /**
      * activityCodeIds — коди операцій, під рядками яких вноситься позиція (бентоніт → DRL); порожньо —
      * загальна позиція (паливо): розділ «Витрати» рапорту й задачі. null при зміні — без змін.
+     * fuel — паливо: факт для контролю витрати за нормою; null при зміні — без змін.
      */
     public record ConsumableItemRequest(
             @NotBlank String code,
             @NotNull Map<String, String> name,
             @NotBlank String unit,
             Boolean serialTracked,
-            List<UUID> activityCodeIds) {
+            List<UUID> activityCodeIds,
+            Boolean fuel) {
 
         public ConsumableItemRequest(String code, Map<String, String> name, String unit, Boolean serialTracked) {
-            this(code, name, unit, serialTracked, null);
+            this(code, name, unit, serialTracked, null, null);
+        }
+
+        public ConsumableItemRequest(String code, Map<String, String> name, String unit, Boolean serialTracked,
+                                     List<UUID> activityCodeIds) {
+            this(code, name, unit, serialTracked, activityCodeIds, null);
         }
     }
 

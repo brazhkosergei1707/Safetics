@@ -28,7 +28,7 @@ public class ConsumableItemService {
     };
     private static final String SELECT =
             """
-            select i.id, i.code, i.name, i.unit, i.serial_tracked, i.template_key, i.archived_at,
+            select i.id, i.code, i.name, i.unit, i.serial_tracked, i.fuel, i.template_key, i.archived_at,
                    coalesce((select array_agg(c.activity_code_id order by ac.code)
                              from consumable_item_code c join activity_code ac on ac.id = c.activity_code_id
                              where c.item_id = i.id), '{}') as activity_code_ids
@@ -64,12 +64,13 @@ public class ConsumableItemService {
             throw ApiException.validation("code", "duplicate");
         }
         UUID id = db.sql("""
-                        insert into consumable_item (company_id, code, name, unit, serial_tracked, template_key)
-                        values (?, ?, cast(? as jsonb), ?, ?, ?)
+                        insert into consumable_item (company_id, code, name, unit, serial_tracked, fuel, template_key)
+                        values (?, ?, cast(? as jsonb), ?, ?, ?, ?)
                         returning id
                         """)
                 .params(TenantContext.requireCompanyId(), request.code(), json.writeValueAsString(request.name()),
-                        request.unit().trim(), Boolean.TRUE.equals(request.serialTracked()), templateKey)
+                        request.unit().trim(), Boolean.TRUE.equals(request.serialTracked()), Boolean.TRUE.equals(request.fuel()),
+                        templateKey)
                 .query(UUID.class).single();
         if (request.activityCodeIds() != null) {
             saveCodes(id, request.activityCodeIds());
@@ -85,11 +86,12 @@ public class ConsumableItemService {
         }
         validate(request);
         db.sql("""
-                        update consumable_item set name = cast(? as jsonb), unit = ?, serial_tracked = ?, updated_at = now()
+                        update consumable_item set name = cast(? as jsonb), unit = ?, serial_tracked = ?,
+                                                   fuel = coalesce(?, fuel), updated_at = now()
                         where id = ?
                         """)
                 .params(json.writeValueAsString(request.name()), request.unit().trim(),
-                        Boolean.TRUE.equals(request.serialTracked()), id)
+                        Boolean.TRUE.equals(request.serialTracked()), request.fuel(), id)
                 .update();
         if (request.activityCodeIds() != null) {
             saveCodes(id, request.activityCodeIds());
@@ -118,15 +120,16 @@ public class ConsumableItemService {
     public com.safetics.core.export.TableExport.File template(String lang, String format) {
         boolean uk = !"en".equals(lang);
         List<String> header = uk
-                ? List.of("Код", "Назва", "Одиниця", "Коди операцій", "Серійний облік")
-                : List.of("Code", "Name", "Unit", "Activity codes", "Serial tracked");
+                ? List.of("Код", "Назва", "Одиниця", "Коди операцій", "Серійний облік", "Паливо")
+                : List.of("Code", "Name", "Unit", "Activity codes", "Serial tracked", "Fuel");
         Map<UUID, String> codeById = activityCodes().entrySet().stream()
                 .collect(java.util.stream.Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey, (a, b) -> a));
         List<List<Object>> rows = new java.util.ArrayList<>();
         for (ConsumableItemView item : list(false)) {
             rows.add(List.of(item.code(), localized(item.name(), lang), item.unit(),
                     String.join(", ", item.activityCodeIds().stream().map(id -> codeById.getOrDefault(id, "")).toList()),
-                    item.serialTracked() ? (uk ? "так" : "yes") : (uk ? "ні" : "no")));
+                    item.serialTracked() ? (uk ? "так" : "yes") : (uk ? "ні" : "no"),
+                    item.fuel() ? (uk ? "так" : "yes") : (uk ? "ні" : "no")));
         }
         com.safetics.core.export.TableExport.Table table = new com.safetics.core.export.TableExport.Table(header, rows);
         String name = "safetics-consumable-items";
@@ -135,7 +138,8 @@ public class ConsumableItemService {
         }
         return new com.safetics.core.export.TableExport.File(name + ".xlsx", com.safetics.core.export.TableExport.XLSX,
                 com.safetics.core.export.TableExport.xlsx(table, uk ? "Позиції" : "Items", List.of(
-                        new com.safetics.core.export.TableExport.Validation(4, uk ? List.of("так", "ні") : List.of("yes", "no")))));
+                        new com.safetics.core.export.TableExport.Validation(4, uk ? List.of("так", "ні") : List.of("yes", "no")),
+                        new com.safetics.core.export.TableExport.Validation(5, uk ? List.of("так", "ні") : List.of("yes", "no")))));
     }
 
     /**
@@ -150,6 +154,7 @@ public class ConsumableItemService {
         int unitCol = sheet.column("Одиниця", "Unit");
         int codesCol = sheet.column("Коди операцій", "Activity codes");
         int serialCol = sheet.column("Серійний облік", "Serial tracked");
+        int fuelCol = sheet.column("Паливо", "Fuel");
         if (codeCol < 0 || nameCol < 0 || unitCol < 0) {
             throw ApiException.validation("file", "missing_columns");
         }
@@ -206,6 +211,15 @@ public class ConsumableItemService {
             if (serial == null) {
                 errors.put("serialTracked", "invalid_option");
             }
+            // Без колонки «Паливо» (старий шаблон) — без змін
+            Boolean fuel = null;
+            if (fuelCol >= 0) {
+                String fuelText = com.safetics.core.export.TableImport.Sheet.cell(row, fuelCol).toLowerCase(java.util.Locale.ROOT);
+                fuel = YES.contains(fuelText) ? Boolean.TRUE : NO.contains(fuelText) ? Boolean.FALSE : null;
+                if (fuel == null) {
+                    errors.put("fuel", "invalid_option");
+                }
+            }
             if (!errors.isEmpty()) {
                 failed++;
                 result.add(new com.safetics.core.export.ImportDtos.ImportRow(rowNumber, code, "error", errors, detail));
@@ -217,11 +231,11 @@ public class ConsumableItemService {
                 action = "create";
                 created++;
                 if (!dryRun) {
-                    create(new ConsumableItemRequest(code, Map.of(lang, name), unit, serial, codeIds), null);
+                    create(new ConsumableItemRequest(code, Map.of(lang, name), unit, serial, codeIds, fuel), null);
                 }
             } else {
                 boolean same = name.equals(current.name().get(lang)) && unit.equals(current.unit())
-                        && serial == current.serialTracked()
+                        && serial == current.serialTracked() && (fuel == null || fuel == current.fuel())
                         && new java.util.HashSet<>(codeIds).equals(new java.util.HashSet<>(current.activityCodeIds()));
                 if (same) {
                     action = "unchanged";
@@ -232,7 +246,7 @@ public class ConsumableItemService {
                     if (!dryRun) {
                         Map<String, String> names = new LinkedHashMap<>(current.name());
                         names.put(lang, name);
-                        update(current.id(), new ConsumableItemRequest(code, names, unit, serial, codeIds));
+                        update(current.id(), new ConsumableItemRequest(code, names, unit, serial, codeIds, fuel));
                     }
                 }
             }
@@ -296,6 +310,7 @@ public class ConsumableItemService {
                 json.readValue(rs.getString("name"), NAME),
                 rs.getString("unit"),
                 rs.getBoolean("serial_tracked"),
+                rs.getBoolean("fuel"),
                 rs.getString("template_key"),
                 rs.getObject("archived_at") != null,
                 List.of((UUID[]) rs.getArray("activity_code_ids").getArray()));

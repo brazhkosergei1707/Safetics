@@ -1133,7 +1133,8 @@
         "pt": "Óleo diesel"
       },
       "unit": "l",
-      "serialTracked": false
+      "serialTracked": false,
+      "fuel": true
     },
     {
       "code": "bentonite",

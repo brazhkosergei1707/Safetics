@@ -193,3 +193,61 @@ export function usePortalMovements(from?: string, to?: string) {
     placeholderData: keepPreviousData,
   })
 }
+
+// ---------------------------------------------------------------- паливо
+
+export type FuelNorm = Schemas['FuelNormView']
+export type FuelRow = Schemas['FuelRow']
+export interface FuelFilter {
+  from?: string
+  to?: string
+  projectId?: string
+  assetId?: string
+}
+
+export function useFuelNorms() {
+  return useQuery({
+    queryKey: ['stock', 'fuel-norms'],
+    queryFn: () => unwrap(api.GET('/api/v1/fuel/norms')),
+  })
+}
+
+export function useFuelReport(filter: FuelFilter) {
+  return useQuery({
+    queryKey: ['stock', 'fuel', filter],
+    queryFn: () => unwrap(api.GET('/api/v1/fuel/report', { params: { query: filter } })),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useSaveFuelNorm() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Schemas['FuelNormRequest']) => unwrap(api.PUT('/api/v1/fuel/norms', { body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['stock'] }),
+  })
+}
+
+export function useDeleteFuelNorm() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.DELETE('/api/v1/fuel/norms/{id}', { params: { path: { id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['stock'] }),
+  })
+}
+
+/** Звіт «норма / факт» у CSV / XLSX з тими самими фільтрами. */
+export async function downloadFuel(filter: FuelFilter, format: 'csv' | 'xlsx') {
+  const query = new URLSearchParams({ format, lang: i18n.language })
+  for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value)
+  const response = await fetch(`/api/v1/fuel/report/export?${query.toString()}`, { credentials: 'include' })
+  if (!response.ok) throw new Error(`export ${response.status}`)
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? `safetics-fuel.${format}`
+  const url = URL.createObjectURL(await response.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}

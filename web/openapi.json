@@ -1218,6 +1218,57 @@
         }
       }
     },
+    "/api/v1/fuel/norms": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "norms",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FuelNormView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "saveNorm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FuelNormRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelNormView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/customers/{id}": {
       "get": {
         "tags": [
@@ -8269,6 +8320,144 @@
         }
       }
     },
+    "/api/v1/fuel/report": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "report_1",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assetId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FuelRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fuel/report/export": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "export_1",
+        "parameters": [
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "xlsx"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "assetId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/customers/{id}/tasks": {
       "get": {
         "tags": [
@@ -8689,6 +8878,30 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/fuel/norms/{id}": {
+      "delete": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "deleteNorm",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -12148,6 +12361,68 @@
           "statuses"
         ]
       },
+      "FuelNormRequest": {
+        "type": "object",
+        "properties": {
+          "assetTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "litersPerHour": {
+            "type": "number"
+          },
+          "tolerancePct": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "litersPerHour"
+        ]
+      },
+      "FuelNormView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetTypeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetTypeName": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "assetName": {
+            "type": "string"
+          },
+          "litersPerHour": {
+            "type": "number"
+          },
+          "tolerancePct": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "litersPerHour",
+          "tolerancePct"
+        ]
+      },
       "CustomerRequest": {
         "type": "object",
         "properties": {
@@ -12312,6 +12587,9 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "fuel": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12342,6 +12620,9 @@
           "serialTracked": {
             "type": "boolean"
           },
+          "fuel": {
+            "type": "boolean"
+          },
           "templateKey": {
             "type": "string"
           },
@@ -12360,6 +12641,7 @@
           "activityCodeIds",
           "archived",
           "code",
+          "fuel",
           "id",
           "name",
           "serialTracked",
@@ -16926,6 +17208,77 @@
           "date",
           "shiftId",
           "shiftName"
+        ]
+      },
+      "FuelRow": {
+        "type": "object",
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shiftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shiftDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "shiftName": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectCode": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetCode": {
+            "type": "string"
+          },
+          "assetName": {
+            "type": "string"
+          },
+          "engineHours": {
+            "type": "number"
+          },
+          "expected": {
+            "type": "number"
+          },
+          "fact": {
+            "type": "number"
+          },
+          "deviation": {
+            "type": "number"
+          },
+          "deviationPct": {
+            "type": "number"
+          },
+          "tolerancePct": {
+            "type": "number"
+          },
+          "exceeded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assetCode",
+          "assetId",
+          "exceeded",
+          "fact",
+          "projectCode",
+          "projectId",
+          "reportId",
+          "shiftDate",
+          "shiftId",
+          "shiftName",
+          "tolerancePct"
         ]
       },
       "AuditEntry": {

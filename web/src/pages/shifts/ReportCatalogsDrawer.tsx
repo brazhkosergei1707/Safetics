@@ -49,6 +49,7 @@ interface ItemForm {
   name: string
   unit: string
   serialTracked: boolean
+  fuel: boolean
   activityCodeIds?: string[]
 }
 
@@ -126,9 +127,10 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
             name: localized(item.name, lang),
             unit: item.unit,
             serialTracked: item.serialTracked,
+            fuel: item.fuel,
             activityCodeIds: item.activityCodeIds,
           }
-        : { serialTracked: false },
+        : { serialTracked: false, fuel: false },
     )
     setEditingItem({ item })
   }
@@ -179,6 +181,7 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
           name: { ...(editingItem?.item?.name ?? {}), [lang]: values.name },
           unit: values.unit,
           serialTracked: values.serialTracked,
+          fuel: values.fuel,
           activityCodeIds: values.activityCodeIds ?? [],
         },
       },
@@ -391,6 +394,7 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
           unit: t('reportCatalogs.unit'),
           activityCodes: t('reportCatalogs.itemCodes'),
           serialTracked: t('reportCatalogs.serialTracked'),
+          fuel: t('reportCatalogs.fuel'),
         }}
         onImport={() => importFile && runImport(importFile, false)}
         onClose={() => setPreview(undefined)}
@@ -434,6 +438,11 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
             render: (serial: boolean) => (serial ? t('common.yes') : ''),
           },
           {
+            title: t('reportCatalogs.fuel'),
+            dataIndex: 'fuel',
+            render: (fuel: boolean) => (fuel ? t('common.yes') : ''),
+          },
+          {
             key: 'actions',
             align: 'right',
             render: (_, item) => (
@@ -468,6 +477,9 @@ export function ReportCatalogsDrawer({ open, onClose }: { open: boolean; onClose
         </Form.Item>
         <Form.Item name="serialTracked" label={t('reportCatalogs.serialTracked')} valuePropName="checked"
           extra={t('reportCatalogs.serialHint')}>
+          <Switch />
+        </Form.Item>
+        <Form.Item name="fuel" label={t('reportCatalogs.fuel')} valuePropName="checked" extra={t('reportCatalogs.fuelHint')}>
           <Switch />
         </Form.Item>
       </Flex>

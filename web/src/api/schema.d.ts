@@ -340,6 +340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fuel/norms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["norms"];
+        put: operations["saveNorm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{id}": {
         parameters: {
             query?: never;
@@ -2740,6 +2756,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fuel/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["report_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fuel/report/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customers/{id}/tasks": {
         parameters: {
             query?: never;
@@ -2927,6 +2975,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revokeAccess"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fuel/norms/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteNorm"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4052,6 +4116,29 @@ export interface components {
             templateKey?: string;
             archived: boolean;
         };
+        FuelNormRequest: {
+            /** Format: uuid */
+            assetTypeId?: string;
+            /** Format: uuid */
+            assetId?: string;
+            litersPerHour: number;
+            tolerancePct?: number;
+        };
+        FuelNormView: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            assetTypeId?: string;
+            assetTypeName?: {
+                [key: string]: string;
+            };
+            /** Format: uuid */
+            assetId?: string;
+            assetCode?: string;
+            assetName?: string;
+            litersPerHour: number;
+            tolerancePct: number;
+        };
         CustomerRequest: {
             name: string;
             legalCode?: string;
@@ -4105,6 +4192,7 @@ export interface components {
             unit: string;
             serialTracked?: boolean;
             activityCodeIds?: string[];
+            fuel?: boolean;
         };
         ConsumableItemView: {
             /** Format: uuid */
@@ -4115,6 +4203,7 @@ export interface components {
             };
             unit: string;
             serialTracked: boolean;
+            fuel: boolean;
             templateKey?: string;
             archived: boolean;
             activityCodeIds: string[];
@@ -5514,6 +5603,29 @@ export interface components {
             action: "create" | "status";
             statusTo?: string;
         };
+        FuelRow: {
+            /** Format: uuid */
+            reportId: string;
+            /** Format: uuid */
+            shiftId: string;
+            /** Format: date */
+            shiftDate: string;
+            shiftName: string;
+            /** Format: uuid */
+            projectId: string;
+            projectCode: string;
+            /** Format: uuid */
+            assetId: string;
+            assetCode: string;
+            assetName?: string;
+            engineHours?: number;
+            expected?: number;
+            fact: number;
+            deviation?: number;
+            deviationPct?: number;
+            tolerancePct: number;
+            exceeded: boolean;
+        };
         AuditEntry: {
             /** Format: int64 */
             id: number;
@@ -6373,6 +6485,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ItemTypeView"];
+                };
+            };
+        };
+    };
+    norms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FuelNormView"][];
+                };
+            };
+        };
+    };
+    saveNorm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FuelNormRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FuelNormView"];
                 };
             };
         };
@@ -10791,6 +10947,58 @@ export interface operations {
             };
         };
     };
+    report_1: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                projectId?: string;
+                assetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FuelRow"][];
+                };
+            };
+        };
+    };
+    export_1: {
+        parameters: {
+            query?: {
+                format?: string;
+                lang?: string;
+                from?: string;
+                to?: string;
+                projectId?: string;
+                assetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     customerTasks: {
         parameters: {
             query?: never;
@@ -11053,6 +11261,26 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ProjectAccessView"][];
                 };
+            };
+        };
+    };
+    deleteNorm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
