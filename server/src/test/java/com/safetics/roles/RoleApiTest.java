@@ -78,15 +78,18 @@ class RoleApiTest extends AbstractIntegrationTest {
 
         Map<?, ?> managerRole = role(roles(), "manager");
         List<Object> permissions = new ArrayList<>((List<?>) managerRole.get("permissions"));
+        // Лише «Створення замовників», без «Усі замовники компанії» (як у 10.6)
         permissions.add("client.create");
-        permissions.add("client.view_all");
         Response updated = admin.put("/api/v1/roles/" + managerRole.get("id"), Map.of("permissions", permissions));
         assertThat(updated.status()).isEqualTo(200);
-        assertThat(List.<Object>copyOf((List<?>) updated.at("permissions"))).contains("client.create", "client.view_all");
+        assertThat(List.<Object>copyOf((List<?>) updated.at("permissions"))).contains("client.create");
 
-        // Нові дозволи — з новим токеном
+        // Нові дозволи — з новим токеном; новий замовник ще не на проєкті — автор його бачить
         TestApi after = TestApi.loggedIn(port, "+380679950002", PASSWORD);
-        assertThat(after.post("/api/v1/customers", Map.of("name", "After Co")).status()).isEqualTo(201);
+        Response created = after.post("/api/v1/customers", Map.of("name", "After Co"));
+        assertThat(created.status()).as(created.toString()).isEqualTo(201);
+        assertThat(after.get("/api/v1/customers/" + created.str("id")).str("name")).isEqualTo("After Co");
+        assertThat(after.get("/api/v1/customers").list().toString()).contains("After Co");
         // Менеджер іншої компанії — без змін
         assertThat(otherManager.post("/api/v1/customers", Map.of("name", "Other Co")).status()).isEqualTo(403);
     }
