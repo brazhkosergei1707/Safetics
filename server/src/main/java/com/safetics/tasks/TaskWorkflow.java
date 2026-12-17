@@ -210,7 +210,7 @@ public class TaskWorkflow {
                         from membership m
                                  join role r on r.id = m.role_id
                                  join app_user u on u.id = m.user_id
-                        where m.company_id = app_company_id() and m.status = 'active'
+                        where m.company_id = app_company_id() and m.status = 'active' and user_can_login(m.user_id)
                           and r.base_code not in ('client_rep', 'client_manager')
                           and (member_all_projects(m.company_id, m.user_id)
                                or exists (select 1 from project_access pa where pa.project_id = :project and pa.user_id = m.user_id))
@@ -1549,6 +1549,7 @@ public class TaskWorkflow {
                         where a.project_id = ?
                           and pos.project_role = ?
                           and p.user_id is not null
+                          and user_can_login(p.user_id)
                           and m.status = 'active'
                           and a.start_date <= ?
                           and (a.end_date is null or a.end_date >= ?)
@@ -1926,6 +1927,7 @@ public class TaskWorkflow {
                             where m.company_id = app_company_id()
                               and m.user_id = :user
                               and m.status = 'active'
+                              and user_can_login(m.user_id)
                               and r.base_code not in ('client_rep', 'client_manager')
                               and (member_all_projects(m.company_id, m.user_id)
                                    or exists (select 1 from project_access pa

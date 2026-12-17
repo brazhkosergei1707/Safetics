@@ -55,7 +55,8 @@ public class AssignmentService {
 
     private static final String PERSONNEL_SELECT = """
             select a.id, a.project_id, a.personnel_id, p.full_name, p.employment_type, p.organization, a.position_id,
-                   pos.name as position_name, pos.project_role, p.user_id is not null as has_login, p.user_id,
+                   pos.name as position_name, pos.project_role, coalesce(user_can_login(p.user_id), false) as has_login,
+                   case when user_can_login(p.user_id) then p.user_id end as user_id,
                    a.start_date, a.end_date
             from personnel_assignment a
                      join personnel p on p.id = a.personnel_id
@@ -374,8 +375,8 @@ public class AssignmentService {
                         """)
                 .params(companyId, project.id(), person.id(), positionId, start, end, currentUserId())
                 .query(UUID.class).single());
-        // Людина з входом бачить проєкт, на який її призначено
-        if (person.userId() != null && person.loginRole() != null) {
+        // Людина (користувач) бачить проєкт, на який її призначено
+        if (person.userId() != null) {
             db.sql("""
                             insert into project_access (company_id, project_id, user_id, granted_by)
                             values (?, ?, ?, ?)

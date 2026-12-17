@@ -4,7 +4,7 @@ import { PASSWORD, PEOPLE, type Person, phone, save, state } from './support/sta
 import { openBoard } from './support/shifts.ts'
 import { as, button, choose, dialog, expectMessage, firstOfLastMonth, openProject, pickDate, row, tab, label, submitAndClose } from './support/ui.ts'
 
-// Розділ 4 регресійного плану: виконавці, призначення людей і обладнання, послуги.
+// Розділ 4 регресійного плану: люди (користувачі), призначення людей і обладнання, послуги.
 test.describe.configure({ mode: 'serial' })
 
 const CREW: { person: Person; position: string; login: boolean }[] = [
@@ -13,28 +13,29 @@ const CREW: { person: Person; position: string; login: boolean }[] = [
   { person: 'helper', position: 'Помічник бурильника', login: false },
 ]
 
-test('4.1–4.2 менеджер додає виконавців і дає вхід (лише роль «Виконавець»)', async ({ browser }) => {
+test('4.1–4.2 менеджер додає людей у «Користувачах»: з входом і помічника без телефону', async ({ browser }) => {
   const page = await as(browser, 'manager')
-  await page.goto('/personnel')
+  await page.goto('/users')
   for (const { person, position, login } of CREW) {
     await page.getByRole('button', { name: t('personnel.add') }).click()
     const form = dialog(page)
     await form.getByLabel(label(t('customers.fullName'))).fill(PEOPLE[person].name)
     await choose(page, form.getByLabel(label(t('personnel.position'))), position)
-    if (login) await form.getByLabel(label(t('customers.phone'))).fill(phone(person))
+    // Роль за замовчуванням — «Виконавець»
+    await expect(form.getByTestId('add-person-role')).toContainText(t('roles.worker'))
+    if (login) {
+      await form.getByLabel(label(t('customers.phone'))).fill(phone(person))
+      await form.getByLabel(label(t('customers.initialPassword'))).fill(PASSWORD)
+    }
     await submitAndClose(form, t('common.save'))
     await expect(row(page, PEOPLE[person].name)).toContainText(position)
+    await expect(row(page, PEOPLE[person].name)).toContainText(t(login ? 'users.loginStates.ok' : 'users.loginStates.no_phone'))
   }
-  for (const { person } of CREW.filter((c) => c.login)) {
-    await row(page, PEOPLE[person].name).getByText(PEOPLE[person].name).click()
-    await dialog(page).getByRole('button', { name: t('personnel.grantLogin') }).click()
-    const modal = dialog(page)
-    await expect(modal).toContainText(t('roles.worker'))
-    await expect(modal.getByLabel(label(t('session.role')))).toHaveCount(0)
-    await modal.getByLabel(label(t('customers.initialPassword'))).fill(PASSWORD)
-    await submitAndClose(modal, t('customers.grantPortal'))
-    await page.keyboard.press('Escape')
-  }
+  // Картка помічника: профіль і кнопка «Додати телефон»
+  await row(page, PEOPLE.helper.name).getByText(PEOPLE.helper.name).click()
+  const card = dialog(page)
+  await expect(card.getByTestId('user-open-login')).toContainText(t('users.addPhone'))
+  await expect(card.getByRole('tab', { name: t('personnel.assignments') })).toBeVisible()
   await page.context().close()
 })
 

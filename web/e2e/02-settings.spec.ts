@@ -6,20 +6,21 @@ import { as, choose, confirmPopover, dialog, expectMessage, options, row, label,
 // Розділ 2 регресійного плану: налаштування компанії адміном.
 test.describe.configure({ mode: 'serial' })
 
-test('2.1–2.2 адмін додає головного менеджера й менеджера; ролі «Виконавець» немає', async ({ browser }) => {
+test('2.1–2.2 адмін додає головного менеджера й менеджера (ролі порталу тут немає)', async ({ browser }) => {
   const page = await as(browser, 'admin')
   await page.goto('/users')
   for (const [person, role] of [
     ['head', 'roles.head_manager'],
     ['manager', 'roles.manager'],
   ] as const) {
-    await page.getByRole('button', { name: t('users.add') }).click()
+    await page.getByRole('button', { name: t('personnel.add') }).click()
     const form = dialog(page)
     await form.getByLabel(label(t('customers.fullName'))).fill(PEOPLE[person].name)
     await form.getByLabel(label(t('customers.phone'))).fill(phone(person))
     const roles = await options(page, form.getByLabel(label(t('session.role'))))
-    expect(roles).not.toContain(t('roles.worker'))
+    expect(roles).toContain(t('roles.worker'))
     expect(roles).toContain(t('roles.head_manager'))
+    expect(roles).not.toContain(t('roles.client_rep'))
     await choose(page, form.getByLabel(label(t('session.role'))), t(role))
     await form.getByLabel(label(t('customers.initialPassword'))).fill(PASSWORD)
     await form.getByRole('button', { name: t('common.save') }).click()
@@ -28,11 +29,12 @@ test('2.1–2.2 адмін додає головного менеджера й �
   await page.context().close()
 })
 
-test('2.3 адмін не керує виконавцями: у «Виконавцях» лише «Посади»', async ({ browser }) => {
+test('2.3 «Користувачі»: вкладки «Люди» й «Посади»; старий «Виконавці» веде сюди', async ({ browser }) => {
   const page = await as(browser, 'admin')
   await page.goto('/personnel')
+  await expect(page).toHaveURL(/\/users$/)
+  await expect(page.getByRole('tab', { name: t('personnel.tabs.people') })).toBeVisible()
   await expect(page.getByRole('tab', { name: t('personnel.tabs.positions') })).toBeVisible()
-  await expect(page.getByRole('tab', { name: t('personnel.tabs.people') })).toHaveCount(0)
   await page.context().close()
 })
 

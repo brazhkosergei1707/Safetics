@@ -17,7 +17,7 @@ import com.safetics.AbstractIntegrationTest;
 import com.safetics.TestApi;
 import com.safetics.TestApi.Response;
 
-/** Користувачі компанії: додати, змінити роль, вимкнути й відновити — лише адмін (staff.manage). */
+/** Люди компанії (крок Г1: кожна людина — користувач): додати, вхід, роль, вимкнути — staff.manage або personnel.manage. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class UsersApiTest extends AbstractIntegrationTest {
 
@@ -34,6 +34,7 @@ class UsersApiTest extends AbstractIntegrationTest {
     UUID portalId;
     TestApi admin;
     TestApi manager;
+    TestApi helper;
 
     @BeforeAll
     void setUp() {
@@ -45,27 +46,68 @@ class UsersApiTest extends AbstractIntegrationTest {
         portalId = addMember(company, "+380679200004", hash, "client_rep");
         admin = TestApi.loggedIn(port, "+380679200001", PASSWORD);
         manager = TestApi.loggedIn(port, "+380679200002", PASSWORD);
+        addMember(company, "+380679200005", hash, "worker");
+        helper = TestApi.loggedIn(port, "+380679200005", PASSWORD);
     }
 
     @Test
     void addUserWithRole() {
-        assertThat(admin.post("/api/v1/users", Map.of("phone", "+380679200010", "fullName", "Director", "role", "director"))
-                .field("password")).isEqualTo("required");
         assertThat(admin.post("/api/v1/users", Map.of("phone", "+380679200010", "fullName", "Director",
                 "role", "client_rep", "password", "director-pass")).field("role")).isEqualTo("invalid_option");
+        assertThat(admin.post("/api/v1/users", Map.of("phone", "+380679200010", "fullName", "Director",
+                "role", "director", "password", "short")).field("password")).isEqualTo("too_short");
         Response added = admin.post("/api/v1/users", Map.of("phone", "+380679200010", "fullName", "Director",
                 "role", "director", "password", "director-pass"));
         assertThat(added.status()).isEqualTo(201);
         assertThat(added.str("role")).isEqualTo("director");
+        assertThat(added.str("login")).isEqualTo("ok");
+        assertThat(added.str("personnelId")).as("профіль людини — завжди").isNotNull();
         assertThat(TestApi.loggedIn(port, "+380679200010", "director-pass").get("/api/v1/auth/me").str("company.role"))
                 .isEqualTo("director");
         assertThat(admin.post("/api/v1/users", Map.of("phone", "+380679200010", "fullName", "Again", "role", "manager"))
                 .status()).isEqualTo(409);
-        assertThat(admin.post("/api/v1/users", Map.of("phone", "+380679200011", "fullName", "Worker",
-                "role", "worker", "password", "worker-pass")).field("role")).as("виконавців додають менеджери").isEqualTo("invalid_option");
+        // Виконавець — така сама людина: роль «Виконавець», пароль необов'язковий
+        Response worker = admin.post("/api/v1/users", Map.of("phone", "+380679200011", "fullName", "Worker", "role", "worker",
+                "employmentType", "subcontractor", "organization", "Geo Drill"));
+        assertThat(worker.status()).isEqualTo(201);
+        assertThat(worker.str("login")).isEqualTo("no_password");
+        assertThat(worker.str("employmentType")).isEqualTo("subcontractor");
+        assertThat(worker.str("organization")).isEqualTo("Geo Drill");
         Response head = admin.post("/api/v1/users", Map.of("phone", "+380679200012", "fullName", "Head",
                 "role", "head_manager", "password", "head-pass"));
         assertThat(head.str("role")).isEqualTo("head_manager");
+    }
+
+    @Test
+    void personWithoutPhoneGetsLoginLater() {
+        // Помічник без телефону: людина є (бригади, табель), увійти не може
+        Response added = manager.post("/api/v1/users", Map.of("fullName", "Помічник Без Телефону", "role", "worker"));
+        assertThat(added.status()).isEqualTo(201);
+        assertThat(added.str("login")).isEqualTo("no_phone");
+        assertThat(added.str("phone")).isNull();
+        String path = "/api/v1/users/" + added.str("userId");
+        assertThat(manager.get("/api/v1/personnel/" + added.str("personnelId")).str("fullName")).isEqualTo("Помічник Без Телефону");
+
+        assertThat(manager.put(path + "/login", Map.of("phone", "+380679200001")).field("phone"))
+                .as("телефон уже має інша людина").isEqualTo("phone_taken");
+        Response opened = manager.put(path + "/login", Map.of("phone", "+38 (067) 920-00-20", "password", "helper-pass"));
+        assertThat(opened.str("login")).isEqualTo("ok");
+        assertThat(opened.str("phone")).isEqualTo("+380679200020");
+        assertThat(TestApi.loggedIn(port, "+380679200020", "helper-pass").get("/api/v1/auth/me").str("company.role"))
+                .isEqualTo("worker");
+        assertThat(manager.put(path + "/login", Map.of("password", "another-pass")).str("error"))
+                .as("пароль змінює сама людина").isEqualTo("password_set");
+        assertThat(manager.put(path + "/login", Map.of("phone", "+380679200021")).field("phone")).isEqualTo("immutable");
+
+        // Профіль у картці користувача
+        Map<String, Object> profile = new java.util.HashMap<>();
+        profile.put("fullName", "Помічник");
+        profile.put("employmentType", "hired");
+        profile.put("notes", "нічні зміни");
+        Response saved = manager.put(path, profile);
+        assertThat(saved.str("fullName")).isEqualTo("Помічник");
+        assertThat(saved.str("employmentType")).isEqualTo("hired");
+        assertThat(saved.str("notes")).isEqualTo("нічні зміни");
     }
 
     @Test
@@ -83,7 +125,12 @@ class UsersApiTest extends AbstractIntegrationTest {
 
     @Test
     void guards() {
-        assertThat(manager.get("/api/v1/users").status()).as("staff.manage — лише адмін").isEqualTo(403);
+        assertThat(helper.get("/api/v1/users").status()).as("staff.manage або personnel.manage").isEqualTo(403);
+        assertThat(manager.get("/api/v1/users").status()).as("менеджер (personnel.manage) бачить людей").isEqualTo(200);
+        assertThat(manager.post("/api/v1/users", Map.of("fullName", "Big Boss", "role", "director")).str("error"))
+                .as("роль — не ширша за власні права").isEqualTo("role_exceeds_own");
+        assertThat(manager.put("/api/v1/users/" + adminId + "/login", Map.of("password", "hacked-pass")).status())
+                .isEqualTo(403);
         assertThat(admin.put("/api/v1/users/" + adminId + "/role", Map.of("role", "manager")).str("error"))
                 .isEqualTo("cannot_change_self");
         assertThat(admin.post("/api/v1/users/" + portalId + "/disable", Map.of()).str("error")).isEqualTo("portal_member");
@@ -124,6 +171,9 @@ class UsersApiTest extends AbstractIntegrationTest {
                 .filter(u -> workerId.toString().equals(u.get("userId"))).findFirst().orElseThrow();
         assertThat(row.get("extraRoles").toString()).contains("head_manager");
         assertThat(row.get("allProjects")).isEqualTo(true);
-        assertThat(manager.get("/api/v1/users/" + workerId).status()).isEqualTo(403);
+        // Менеджер (personnel.manage) бачить картку, але роль, ширшу за свою, не видасть
+        assertThat(manager.get("/api/v1/users/" + workerId).status()).isEqualTo(200);
+        assertThat(manager.put("/api/v1/members/" + workerId + "/access",
+                Map.of("extraRoles", List.of("head_manager", "director"), "allProjects", true)).status()).isEqualTo(403);
     }
 }

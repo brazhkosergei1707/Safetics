@@ -172,6 +172,47 @@
         }
       }
     },
+    "/api/v1/users/{userId}/login": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "setLogin",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyUserView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{id}": {
       "get": {
         "tags": [
@@ -9740,6 +9781,19 @@
           "fullName": {
             "type": "string",
             "minLength": 1
+          },
+          "positionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employmentType": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
           }
         },
         "required": [
@@ -9806,6 +9860,32 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "login": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "no_phone",
+              "no_password",
+              "disabled"
+            ]
+          },
+          "personnelId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "positionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employmentType": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
           }
         },
         "required": [
@@ -9814,7 +9894,7 @@
           "extraRoles",
           "fullName",
           "kind",
-          "phone",
+          "login",
           "portal",
           "projects",
           "role",
@@ -9833,6 +9913,17 @@
         "required": [
           "role"
         ]
+      },
+      "UserLoginRequest": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
       },
       "TaskUpdateRequest": {
         "type": "object",
@@ -14032,8 +14123,7 @@
         "type": "object",
         "properties": {
           "phone": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "fullName": {
             "type": "string",
@@ -14045,11 +14135,23 @@
           },
           "password": {
             "type": "string"
+          },
+          "positionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employmentType": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
           }
         },
         "required": [
           "fullName",
-          "phone",
           "role"
         ]
       },
@@ -18488,7 +18590,6 @@
           "allProjects",
           "baseRole",
           "fullName",
-          "phone",
           "portal",
           "role",
           "status",

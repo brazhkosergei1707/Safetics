@@ -10,7 +10,6 @@ import {
   CalendarOutlined,
   CheckSquareOutlined,
   FileDoneOutlined,
-  SolutionOutlined,
   TeamOutlined,
   SafetyCertificateOutlined,
   UserOutlined,
@@ -49,9 +48,6 @@ export function AppLayout() {
     ...(hasPermission(session, 'client.view')
       ? [{ key: '/customers', icon: <TeamOutlined />, label: t('nav.customers') }]
       : []),
-    ...(hasPermission(session, 'personnel.manage') || hasPermission(session, 'catalog.manage')
-      ? [{ key: '/personnel', icon: <SolutionOutlined />, label: t('nav.personnel') }]
-      : []),
     ...(hasPermission(session, 'asset.view')
       ? [{ key: '/assets', icon: <AppstoreOutlined />, label: t('nav.assets') }]
       : []),
@@ -72,7 +68,9 @@ export function AppLayout() {
       ? [{ key: '/materials', icon: <InboxOutlined />, label: t('nav.materials') }]
       : []),
     { key: '/hse', icon: <AlertOutlined />, label: t('nav.hse') },
-    ...(hasPermission(session, 'staff.manage')
+    ...(hasPermission(session, 'staff.manage') ||
+    hasPermission(session, 'personnel.manage') ||
+    hasPermission(session, 'catalog.manage')
       ? [{ key: '/users', icon: <UserOutlined />, label: t('nav.users') }]
       : []),
     ...(hasPermission(session, 'staff.manage')

@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{userId}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setLogin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}": {
         parameters: {
             query?: never;
@@ -3264,12 +3280,17 @@ export interface components {
         };
         UserUpdateRequest: {
             fullName: string;
+            /** Format: uuid */
+            positionId?: string;
+            employmentType?: string;
+            organization?: string;
+            notes?: string;
         };
         CompanyUserView: {
             /** Format: uuid */
             userId: string;
             fullName: string;
-            phone: string;
+            phone?: string;
             role: string;
             /** @enum {string} */
             status: "active" | "invited" | "disabled";
@@ -3286,9 +3307,22 @@ export interface components {
             customerName?: string;
             /** Format: date-time */
             createdAt: string;
+            /** @enum {string} */
+            login: "ok" | "no_phone" | "no_password" | "disabled";
+            /** Format: uuid */
+            personnelId?: string;
+            /** Format: uuid */
+            positionId?: string;
+            employmentType?: string;
+            organization?: string;
+            notes?: string;
         };
         ChangeRoleRequest: {
             role: string;
+        };
+        UserLoginRequest: {
+            phone?: string;
+            password?: string;
         };
         TaskUpdateRequest: {
             title: string;
@@ -4623,10 +4657,15 @@ export interface components {
             archived: boolean;
         };
         AddUserRequest: {
-            phone: string;
+            phone?: string;
             fullName: string;
             role: string;
             password?: string;
+            /** Format: uuid */
+            positionId?: string;
+            employmentType?: string;
+            organization?: string;
+            notes?: string;
         };
         UserProjectRequest: {
             /** Format: uuid */
@@ -5995,7 +6034,7 @@ export interface components {
             /** Format: uuid */
             userId: string;
             fullName: string;
-            phone: string;
+            phone?: string;
             role: string;
             baseRole: string;
             status: string;
@@ -6214,6 +6253,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChangeRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CompanyUserView"];
+                };
+            };
+        };
+    };
+    setLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserLoginRequest"];
             };
         };
         responses: {

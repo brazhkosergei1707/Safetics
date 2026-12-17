@@ -341,7 +341,7 @@ public class TransferService {
                         select distinct u.id, u.full_name
                         from membership m
                                  join app_user u on u.id = m.user_id
-                        where m.company_id = ? and m.status = 'active'
+                        where m.company_id = ? and m.status = 'active' and user_can_login(m.user_id)
                           and member_has_permission(m.company_id, m.user_id, 'warehouse.request')
                         order by u.full_name
                         """)

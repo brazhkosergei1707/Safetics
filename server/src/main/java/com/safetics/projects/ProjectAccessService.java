@@ -42,7 +42,7 @@ public class ProjectAccessService {
                                  join membership m on m.company_id = pa.company_id and m.user_id = pa.user_id
                                  join role r on r.id = m.role_id
                                  left join app_user g on g.id = pa.granted_by
-                        where pa.project_id = ?
+                        where pa.project_id = ? and user_can_login(pa.user_id)
                         order by u.full_name
                         """)
                 .param(projectId)

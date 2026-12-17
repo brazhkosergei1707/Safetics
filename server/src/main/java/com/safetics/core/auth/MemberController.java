@@ -40,7 +40,7 @@ public class MemberController {
     public record MemberView(
             @NotNull UUID userId,
             @NotNull String fullName,
-            @NotNull String phone,
+            String phone,
             @NotNull String role,
             @NotNull String baseRole,
             @NotNull String status,
@@ -72,7 +72,7 @@ public class MemberController {
     }
 
     @GetMapping("/{userId}/access")
-    @PreAuthorize("hasAuthority('staff.manage')")
+    @PreAuthorize("hasAnyAuthority('staff.manage', 'personnel.manage')")
     public MemberAccessView access(@PathVariable("userId") UUID userId) {
         String role = db.sql("""
                         select r.code from membership m join role r on r.id = m.role_id
@@ -91,7 +91,7 @@ public class MemberController {
 
     /** Додаткові ролі й «Усі проєкти»: кожну роль — не більше прав, ніж має той, хто видає. */
     @PutMapping("/{userId}/access")
-    @PreAuthorize("hasAuthority('staff.manage')")
+    @PreAuthorize("hasAnyAuthority('staff.manage', 'personnel.manage')")
     @Transactional
     public MemberAccessView saveAccess(@PathVariable("userId") UUID userId, @Valid @RequestBody MemberAccessRequest request) {
         MemberAccessView current = access(userId);

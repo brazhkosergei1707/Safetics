@@ -1,18 +1,37 @@
-import { DeleteOutlined } from '@ant-design/icons'
-import { App, Button, Descriptions, Flex, Form, Input, Modal, Popconfirm, Select, Switch, Table, Tabs, Tag, Typography } from 'antd'
-import dayjs from 'dayjs'
+import { DeleteOutlined, KeyOutlined } from '@ant-design/icons'
+import {
+  App,
+  Button,
+  DatePicker,
+  Descriptions,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { useSession } from '../../api/auth'
-import { errorMessage } from '../../api/formErrors'
-import { useProjects } from '../../api/projects'
-import { OFFICE_BASES, useRoleLabel, useRoles } from '../../api/roles'
+import { applyFieldErrors, errorMessage } from '../../api/formErrors'
+import { EMPLOYMENT_TYPES, usePersonnelHistory, usePositions } from '../../api/personnel'
+import { formatPeriod, useAssignPersonnel, useProjects } from '../../api/projects'
+import { PORTAL_BASES, useRoleLabel, useRoleNames } from '../../api/roles'
 import {
   type UserProject,
   useChangeRole,
   useMemberAccess,
-  useRenameUser,
   useSaveMemberAccess,
+  useSaveUser,
+  useSetLogin,
   useSetUserEnabled,
   useUser,
   useUserProjectAction,
@@ -21,8 +40,9 @@ import {
 import { localized } from '../../i18n/localized'
 
 /**
- * Картка людини: «Головна» (ім'я, логін-телефон, статус, посада, замовник), «Проєкти» («Усі проєкти» або
- * список з доступом — додати з наявних, прибрати), «Ролі» (основна й додаткові). Себе не змінюють.
+ * Картка людини: «Головна» (ім'я, профіль — посада, зайнятість, організація, примітки; вхід — телефон і пароль,
+ * якщо їх ще немає; статус), «Призначення» (на проєкти з датами й посадою), «Проєкти» («Усі проєкти» або
+ * список з доступом), «Ролі» (основна й додаткові). Себе не змінюють.
  */
 export function UserModal({ userId, onClose }: { userId?: string; onClose: () => void }) {
   const { t } = useTranslation()
@@ -34,6 +54,9 @@ export function UserModal({ userId, onClose }: { userId?: string; onClose: () =>
         <Tabs
           items={[
             { key: 'main', label: t('users.tabMain'), children: <MainTab userId={u.userId} /> },
+            ...(u.personnelId
+              ? [{ key: 'assignments', label: t('personnel.assignments'), children: <AssignmentsTab personnelId={u.personnelId} /> }]
+              : []),
             { key: 'projects', label: t('users.tabProjects'), children: <ProjectsTab userId={u.userId} /> },
             { key: 'roles', label: t('users.tabRoles'), children: <RolesTab userId={u.userId} /> },
           ]}
@@ -48,35 +71,92 @@ function useIsSelf(userId: string) {
   return session?.user.id === userId
 }
 
+interface ProfileValues {
+  fullName: string
+  positionId?: string
+  employmentType?: string
+  organization?: string
+  notes?: string
+}
+
 function MainTab({ userId }: { userId: string }) {
   const { t, i18n } = useTranslation()
   const { message } = App.useApp()
   const u = useUser(userId).data!
   const self = useIsSelf(userId)
-  const rename = useRenameUser()
+  const saveUser = useSaveUser()
   const setEnabled = useSetUserEnabled()
-  const [form] = Form.useForm<{ fullName: string }>()
+  const positions = usePositions()
+  const [form] = Form.useForm<ProfileValues>()
+  const [loginOpen, setLoginOpen] = useState(false)
   const onError = (e: Error) => message.error(errorMessage(e, t))
 
   return (
     <Flex vertical gap={16}>
-      <Form
+      <Form<ProfileValues>
         form={form}
-        layout="inline"
-        initialValues={{ fullName: u.fullName }}
-        onFinish={(v) => rename.mutate({ userId, fullName: v.fullName }, { onSuccess: () => message.success(t('common.saved')), onError })}
+        name="user-profile"
+        layout="vertical"
+        initialValues={{
+          fullName: u.fullName,
+          positionId: u.positionId,
+          employmentType: u.employmentType ?? 'staff',
+          organization: u.organization,
+          notes: u.notes,
+        }}
+        onFinish={(v) =>
+          saveUser.mutate(
+            { userId, body: v },
+            {
+              onSuccess: () => message.success(t('common.saved')),
+              onError: (error) => {
+                if (!applyFieldErrors(form, error, t)) onError(error)
+              },
+            },
+          )
+        }
       >
         <Form.Item name="fullName" label={t('customers.fullName')} rules={[{ required: true, message: t('validation.required') }]}>
-          <Input style={{ width: 320 }} maxLength={200} />
+          <Input maxLength={200} />
         </Form.Item>
-        <Form.Item>
-          <Button htmlType="submit" loading={rename.isPending}>
-            {t('common.save')}
-          </Button>
-        </Form.Item>
+        {!u.portal && (
+          <>
+            <Form.Item name="positionId" label={t('personnel.position')}>
+              <Select
+                allowClear
+                showSearch={{ optionFilterProp: 'label' }}
+                options={(positions.data ?? []).map((p) => ({ value: p.id, label: localized(p.name, i18n.language) }))}
+              />
+            </Form.Item>
+            <Flex gap={12}>
+              <Form.Item name="employmentType" label={t('personnel.employmentType')} style={{ flex: 1 }}>
+                <Select options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: t(`personnel.employment.${v}`) }))} />
+              </Form.Item>
+              <Form.Item name="organization" label={t('personnel.organization')} style={{ flex: 1 }}>
+                <Input />
+              </Form.Item>
+            </Flex>
+            <Form.Item name="notes" label={t('customers.notes')}>
+              <Input.TextArea rows={2} />
+            </Form.Item>
+          </>
+        )}
+        <Button htmlType="submit" loading={saveUser.isPending}>
+          {t('common.save')}
+        </Button>
       </Form>
       <Descriptions column={1} size="small" bordered>
-        <Descriptions.Item label={t('users.login')}>{u.phone}</Descriptions.Item>
+        <Descriptions.Item label={t('users.login')}>
+          <Flex gap={8} align="center" wrap>
+            {u.phone ?? '—'}
+            {u.login !== 'ok' && <Tag>{t(`users.loginStates.${u.login}`)}</Tag>}
+            {!self && !u.portal && (u.login === 'no_phone' || u.login === 'no_password') && (
+              <Button size="small" icon={<KeyOutlined />} onClick={() => setLoginOpen(true)} data-testid="user-open-login">
+                {u.login === 'no_phone' ? t('users.addPhone') : t('users.setPassword')}
+              </Button>
+            )}
+          </Flex>
+        </Descriptions.Item>
         <Descriptions.Item label={t('users.status')}>
           <Flex gap={8} align="center">
             <Tag color={u.status === 'disabled' ? 'red' : 'green'}>{u.status === 'disabled' ? t('users.disabled') : t('users.active')}</Tag>
@@ -94,10 +174,151 @@ function MainTab({ userId }: { userId: string }) {
           </Flex>
         </Descriptions.Item>
         <Descriptions.Item label={t('users.kind')}>{t(`rolesAdmin.kinds.${u.kind}`)}</Descriptions.Item>
-        {u.position && <Descriptions.Item label={t('users.position')}>{localized(u.position, i18n.language)}</Descriptions.Item>}
         {u.customerName && <Descriptions.Item label={t('users.customer')}>{u.customerName}</Descriptions.Item>}
         <Descriptions.Item label={t('users.added')}>{dayjs(u.createdAt).format('DD.MM.YYYY')}</Descriptions.Item>
       </Descriptions>
+      <LoginModal open={loginOpen} userId={userId} onClose={() => setLoginOpen(false)} />
+    </Flex>
+  )
+}
+
+function LoginModal({ open, userId, onClose }: { open: boolean; userId: string; onClose: () => void }) {
+  const { t } = useTranslation()
+  const { message } = App.useApp()
+  const u = useUser(userId).data!
+  const setLogin = useSetLogin()
+  const [form] = Form.useForm<{ phone?: string; password?: string }>()
+  return (
+    <Modal
+      open={open}
+      title={t('users.openLogin', { name: u.fullName })}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText={t('common.save')}
+      cancelText={t('common.cancel')}
+      confirmLoading={setLogin.isPending}
+      destroyOnHidden
+    >
+      <Form
+        form={form}
+        name="user-login"
+        layout="vertical"
+        onFinish={(v) =>
+          setLogin.mutate(
+            { userId, phone: v.phone?.trim() || undefined, password: v.password || undefined },
+            {
+              onSuccess: () => {
+                message.success(t('common.saved'))
+                onClose()
+              },
+              onError: (error) => {
+                if (!applyFieldErrors(form, error, t)) message.error(errorMessage(error, t))
+              },
+            },
+          )
+        }
+      >
+        {!u.phone && (
+          <Form.Item name="phone" label={t('customers.phone')} extra={t('personnel.phoneHint')} rules={[{ required: true, message: t('validation.required') }]}>
+            <Input />
+          </Form.Item>
+        )}
+        <Form.Item name="password" label={t('customers.initialPassword')} extra={t('users.passwordHint')}>
+          <Input.Password autoComplete="new-password" />
+        </Form.Item>
+      </Form>
+    </Modal>
+  )
+}
+
+interface AssignValues {
+  projectId: string
+  positionId?: string
+  start: Dayjs
+  end?: Dayjs | null
+}
+
+function AssignmentsTab({ personnelId }: { personnelId: string }) {
+  const { t, i18n } = useTranslation()
+  const { message } = App.useApp()
+  const history = usePersonnelHistory(personnelId)
+  const projects = useProjects()
+  const positions = usePositions()
+  const [form] = Form.useForm<AssignValues>()
+  const projectId = Form.useWatch('projectId', form)
+  const assign = useAssignPersonnel(projectId ?? '')
+  const projectCode = (id: string) => projects.data?.find((p) => p.id === id)?.code ?? '…'
+  return (
+    <Flex vertical gap={12}>
+      <Table
+        rowKey="id"
+        size="small"
+        pagination={false}
+        data-testid="user-assignments"
+        loading={history.isPending}
+        dataSource={history.data ?? []}
+        locale={{ emptyText: t('personnel.noAssignments') }}
+        columns={[
+          { title: t('projects.code'), key: 'project', render: (_, a) => <Link to={`/projects/${a.projectId}`}>{projectCode(a.projectId)}</Link> },
+          { title: t('personnel.position'), key: 'position', render: (_, a) => localized(a.positionName, i18n.language) },
+          { title: t('users.period'), key: 'period', render: (_, a) => formatPeriod(a.startDate, a.endDate) },
+          { key: 'active', width: 90, render: (_, a) => a.active && <Tag color="green">{t('projects.current')}</Tag> },
+        ]}
+      />
+      <Form<AssignValues>
+        form={form}
+        name="user-assign"
+        layout="inline"
+        initialValues={{ start: dayjs() }}
+        onFinish={(v) =>
+          assign.mutate(
+            {
+              personnelId,
+              positionId: v.positionId,
+              startDate: v.start.format('YYYY-MM-DD'),
+              endDate: v.end ? v.end.format('YYYY-MM-DD') : undefined,
+            },
+            {
+              onSuccess: () => {
+                message.success(t('common.saved'))
+                form.resetFields()
+              },
+              onError: (error) => {
+                if (!applyFieldErrors(form, error, t)) message.error(errorMessage(error, t))
+              },
+            },
+          )
+        }
+      >
+        <Form.Item name="projectId" rules={[{ required: true, message: t('validation.required') }]}>
+          <Select
+            style={{ width: 220 }}
+            showSearch={{ optionFilterProp: 'label' }}
+            placeholder={t('users.project')}
+            options={(projects.data ?? []).map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))}
+          />
+        </Form.Item>
+        <Form.Item name="positionId">
+          <Select
+            allowClear
+            style={{ width: 180 }}
+            showSearch={{ optionFilterProp: 'label' }}
+            placeholder={t('assignments.positionOnProject')}
+            options={(positions.data ?? []).map((p) => ({ value: p.id, label: localized(p.name, i18n.language) }))}
+          />
+        </Form.Item>
+        <Form.Item name="start" rules={[{ required: true, message: t('validation.required') }]}>
+          <DatePicker format="DD.MM.YYYY" placeholder={t('assignments.from')} />
+        </Form.Item>
+        <Form.Item name="end">
+          <DatePicker format="DD.MM.YYYY" placeholder={t('assignments.to')} />
+        </Form.Item>
+        <Form.Item>
+          <Button htmlType="submit" loading={assign.isPending}>
+            {t('users.assign')}
+          </Button>
+        </Form.Item>
+      </Form>
     </Flex>
   )
 }
@@ -179,7 +400,7 @@ function RolesTab({ userId }: { userId: string }) {
   const { message } = App.useApp()
   const self = useIsSelf(userId)
   const u = useUser(userId).data!
-  const roles = useRoles()
+  const roles = useRoleNames()
   const label = useRoleLabel()
   const access = useMemberAccess(userId)
   const save = useSaveMemberAccess()
@@ -191,8 +412,8 @@ function RolesTab({ userId }: { userId: string }) {
   }
   const extra = access.data?.extraRoles ?? []
   const free = (roles.data ?? []).filter((r) => r.code !== u.role && !extra.includes(r.code))
-  const officeOptions = (roles.data ?? [])
-    .filter((r) => OFFICE_BASES.includes(r.baseCode))
+  const staffOptions = (roles.data ?? [])
+    .filter((r) => !PORTAL_BASES.includes(r.baseCode))
     .map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
   const setExtra = (codes: string[]) => save.mutate({ userId, extraRoles: codes, allProjects: !!access.data?.allProjects }, { onError })
 
@@ -201,11 +422,11 @@ function RolesTab({ userId }: { userId: string }) {
       {self && <Typography.Text type="secondary">{t('users.selfHint')}</Typography.Text>}
       <Flex gap={8} align="center" wrap>
         <Typography.Text strong>{t('users.mainRole')}:</Typography.Text>
-        {u.kind === 'office' && !self ? (
+        {!u.portal && !self ? (
           <Select
             style={{ minWidth: 220 }}
             value={u.role}
-            options={officeOptions}
+            options={staffOptions}
             loading={changeRole.isPending}
             onChange={(role) => changeRole.mutate({ userId, role }, { onError })}
             data-testid="user-main-role"

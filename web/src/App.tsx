@@ -3,7 +3,7 @@ import { App as AntApp, ConfigProvider } from 'antd'
 import enUS from 'antd/locale/en_US'
 import ukUA from 'antd/locale/uk_UA'
 import { useTranslation } from 'react-i18next'
-import { createBrowserRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppLayout } from './layout/AppLayout'
 import { RequireAuth } from './layout/RequireAuth'
 import { AssetsPage } from './pages/assets/AssetsPage'
@@ -11,7 +11,6 @@ import { AuditLogPage } from './pages/AuditLogPage'
 import { CustomersPage } from './pages/customers/CustomersPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
-import { PersonnelPage } from './pages/personnel/PersonnelPage'
 import { PlatformCompaniesPage } from './pages/platform/PlatformCompaniesPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { SummaryReportPage } from './pages/reports/SummaryReportPage'
@@ -40,7 +39,7 @@ const router = createBrowserRouter([
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:id', element: <ProjectDetailPage /> },
       { path: 'customers', element: <CustomersPage /> },
-      { path: 'personnel', element: <PersonnelPage /> },
+      { path: 'personnel', element: <Navigate to="/users" replace /> },
       { path: 'users', element: <UsersPage /> },
       { path: 'roles', element: <RolesPage /> },
       { path: 'platform', element: <PlatformCompaniesPage /> },

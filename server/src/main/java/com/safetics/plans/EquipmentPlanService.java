@@ -143,7 +143,8 @@ public class EquipmentPlanService {
             Map<UUID, Object[]> people = new LinkedHashMap<>();
             Map<UUID, List<PlanPeriod>> periods = new LinkedHashMap<>();
             db.sql("""
-                            select p.id, p.full_name, p.user_id, pos.id as position_id, pos.name as position_name,
+                            select p.id, p.full_name, case when user_can_login(p.user_id) then p.user_id end as user_id,
+                                   pos.id as position_id, pos.name as position_name,
                                    pa.start_date, pa.end_date
                             from personnel_assignment pa
                                      join personnel p on p.id = pa.personnel_id

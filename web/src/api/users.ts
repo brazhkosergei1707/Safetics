@@ -58,11 +58,21 @@ export function useUser(userId: string | undefined) {
   })
 }
 
-export function useRenameUser() {
+export function useSaveUser() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: ({ userId, fullName }: { userId: string; fullName: string }) =>
-      unwrap(api.PUT('/api/v1/users/{userId}', { params: { path: { userId } }, body: { fullName } })),
+    mutationFn: ({ userId, body }: { userId: string; body: Schemas['UserUpdateRequest'] }) =>
+      unwrap(api.PUT('/api/v1/users/{userId}', { params: { path: { userId } }, body })),
+    onSuccess: invalidate,
+  })
+}
+
+/** Відкрити вхід: телефон (якщо його ще немає) і / або пароль. */
+export function useSetLogin() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: ({ userId, phone, password }: { userId: string; phone?: string; password?: string }) =>
+      unwrap(api.PUT('/api/v1/users/{userId}/login', { params: { path: { userId } }, body: { phone, password } })),
     onSuccess: invalidate,
   })
 }

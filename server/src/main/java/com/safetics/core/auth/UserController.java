@@ -37,7 +37,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RestController
 @RequestMapping("/api/v1/users")
 @Tag(name = "users")
-@PreAuthorize("hasAuthority('staff.manage')")
+@PreAuthorize("hasAnyAuthority('staff.manage', 'personnel.manage')")
 public class UserController {
 
     /**
@@ -48,7 +48,7 @@ public class UserController {
     public record CompanyUserView(
             @NotNull UUID userId,
             @NotNull String fullName,
-            @NotNull String phone,
+            String phone,
             @NotNull String role,
             @NotNull @Schema(allowableValues = {"active", "invited", "disabled"}) String status,
             @NotNull boolean portal,
@@ -58,10 +58,18 @@ public class UserController {
             @NotNull long projects,
             Map<String, String> position,
             String customerName,
-            @NotNull java.time.OffsetDateTime createdAt) {
+            @NotNull java.time.OffsetDateTime createdAt,
+            @NotNull @Schema(allowableValues = {"ok", "no_phone", "no_password", "disabled"}) String login,
+            UUID personnelId,
+            UUID positionId,
+            String employmentType,
+            String organization,
+            String notes) {
     }
 
-    public record UserUpdateRequest(@NotBlank String fullName) {
+    /** Ім'я й профіль (посада, тип зайнятості, організація, примітки). */
+    public record UserUpdateRequest(@NotBlank String fullName, UUID positionId, String employmentType, String organization,
+                                    String notes) {
     }
 
     public record UserProjectView(
@@ -76,8 +84,16 @@ public class UserController {
     public record UserProjectRequest(@NotNull UUID projectId) {
     }
 
-    /** password — лише для нового облікового запису. */
-    public record AddUserRequest(@NotBlank String phone, @NotBlank String fullName, @NotBlank String role, String password) {
+    /**
+     * Нова людина: телефон і пароль необов'язкові (без них людина не входить), роль — будь-яка, крім порталу
+     * (не ширша за власні права), профіль — посада, тип зайнятості, організація, примітки.
+     */
+    public record AddUserRequest(String phone, @NotBlank String fullName, @NotBlank String role, String password,
+                                 UUID positionId, String employmentType, String organization, String notes) {
+    }
+
+    /** Відкрити вхід: телефон (якщо його ще немає) і / або пароль. */
+    public record UserLoginRequest(String phone, String password) {
     }
 
     public record ChangeRoleRequest(@NotBlank String role) {
@@ -88,14 +104,16 @@ public class UserController {
     private final AuditService audit;
     private final tools.jackson.databind.json.JsonMapper json;
     private final com.safetics.projects.ProjectAccessService access;
+    private final com.safetics.personnel.PersonnelService people;
 
     public UserController(JdbcClient db, AccountService accounts, AuditService audit, tools.jackson.databind.json.JsonMapper json,
-                          com.safetics.projects.ProjectAccessService access) {
+                          com.safetics.projects.ProjectAccessService access, com.safetics.personnel.PersonnelService people) {
         this.db = db;
         this.accounts = accounts;
         this.audit = audit;
         this.json = json;
         this.access = access;
+        this.people = people;
     }
 
     /** Усі люди з входом: офіс, виконавці, представники замовника. */
@@ -109,19 +127,36 @@ public class UserController {
         return get(userId);
     }
 
-    /** Ім'я людини (обліковий запис спільний для компаній, у яких вона є). */
+    /** Ім'я (обліковий запис спільний для компаній) і профіль людини; чужу картку — не ширшу за власні права. */
     @PutMapping("/{userId}")
     @Transactional
     public CompanyUserView update(@PathVariable("userId") UUID userId, @Valid @RequestBody UserUpdateRequest request) {
         CompanyUserView user = get(userId);
+        if (!userId.equals(TenantContext.current().map(TenantContext.Tenant::userId).orElse(null))) {
+            accounts.requireNotMoreThanOwn(user.role());
+        }
         String name = request.fullName().trim();
         if (name.length() > 200) {
             throw ApiException.validation("fullName", "too_long");
         }
         db.sql("update app_user set full_name = ? where id = ?").params(name, userId).update();
-        db.sql("update personnel set full_name = ?, updated_at = now() where company_id = ? and user_id = ?")
-                .params(name, TenantContext.requireCompanyId(), userId).update();
-        audit.record("user", userId, "rename", Map.of("before", user.fullName(), "after", name));
+        if (!user.portal()) {
+            people.saveProfile(userId, name, new com.safetics.personnel.PersonnelService.Profile(request.positionId(),
+                    request.employmentType(), request.organization(), request.notes()));
+        }
+        if (!name.equals(user.fullName())) {
+            audit.record("user", userId, "rename", Map.of("before", user.fullName(), "after", name));
+        }
+        return get(userId);
+    }
+
+    /** Телефон (якщо його ще немає) і пароль: людина зможе входити. Себе — ні; права — не більші за власні. */
+    @PutMapping("/{userId}/login")
+    @Transactional
+    public CompanyUserView setLogin(@PathVariable("userId") UUID userId, @Valid @RequestBody UserLoginRequest request) {
+        CompanyUserView user = editable(userId);
+        accounts.requireNotMoreThanOwn(user.role());
+        people.setLogin(userId, request.phone(), request.password());
         return get(userId);
     }
 
@@ -165,18 +200,17 @@ public class UserController {
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public CompanyUserView add(@Valid @RequestBody AddUserRequest request) {
-        requireStaffRole(request.role());
-        accounts.requireNotMoreThanOwn(request.role());
-        AccountService.Granted granted = accounts.grant(request.phone(), request.fullName(), request.password(), request.role());
-        audit.record("user", granted.userId(), "add", Map.of("role", request.role(), "newAccount", granted.newAccount()));
-        return get(granted.userId());
+        UUID userId = people.createPerson(request.fullName(), request.phone(), request.password(), request.role(),
+                new com.safetics.personnel.PersonnelService.Profile(request.positionId(), request.employmentType(),
+                        request.organization(), request.notes()));
+        return get(userId);
     }
 
     @PutMapping("/{userId}/role")
     @Transactional
     public CompanyUserView changeRole(@PathVariable("userId") UUID userId, @Valid @RequestBody ChangeRoleRequest request) {
         CompanyUserView user = editable(userId);
-        requireStaffRole(request.role());
+        requireNotPortal(request.role());
         accounts.requireNotMoreThanOwn(user.role());
         accounts.requireNotMoreThanOwn(request.role());
         withLastAdminCheck(() -> db.sql("""
@@ -217,6 +251,8 @@ public class UserController {
 
     private static final String SELECT = """
             select u.id, u.full_name, u.phone, r.code as role, r.base_code, m.status, m.created_at,
+                   u.password_hash is not null as has_password, pe.id as personnel_id, pe.position_id, pe.employment_type,
+                   pe.organization, pe.notes,
                    member_all_projects(m.company_id, m.user_id) as all_projects,
                    coalesce((select array_agg(r2.code order by r2.code)
                              from membership_role mr join role r2 on r2.id = mr.role_id
@@ -229,6 +265,7 @@ public class UserController {
             from membership m
                      join app_user u on u.id = m.user_id
                      join role r on r.id = m.role_id
+                     left join personnel pe on pe.company_id = m.company_id and pe.user_id = m.user_id
             where m.company_id = app_company_id()
             """;
 
@@ -249,11 +286,11 @@ public class UserController {
         return user;
     }
 
-    /** Лише офісні ролі компанії (зокрема власні ролі на основі офісних). */
-    private void requireStaffRole(String role) {
-        boolean office = accounts.companyRole(role).map(r -> AccountService.OFFICE_ROLES.contains(r.baseCode()))
+    /** Будь-яка роль компанії, крім ролей порталу (представників замовника — у картці замовника до кроку В). */
+    private void requireNotPortal(String role) {
+        boolean staff = accounts.companyRole(role).map(r -> !AccountService.PORTAL_ROLES.contains(r.baseCode()))
                 .orElse(false);
-        if (!office) {
+        if (!staff) {
             throw ApiException.validation("role", "invalid_option");
         }
     }
@@ -278,6 +315,10 @@ public class UserController {
                 rs.getString("status"), portal, portal ? "portal" : "worker".equals(base) ? "worker" : "office",
                 List.of((String[]) rs.getArray("extra_roles").getArray()), rs.getBoolean("all_projects"), rs.getLong("projects"),
                 position == null ? null : json.readValue(position, new tools.jackson.core.type.TypeReference<Map<String, String>>() {
-                }), rs.getString("customer_name"), rs.getObject("created_at", java.time.OffsetDateTime.class));
+                }), rs.getString("customer_name"), rs.getObject("created_at", java.time.OffsetDateTime.class),
+                "disabled".equals(rs.getString("status")) ? "disabled" : rs.getString("phone") == null ? "no_phone"
+                        : rs.getBoolean("has_password") ? "ok" : "no_password",
+                rs.getObject("personnel_id", UUID.class), rs.getObject("position_id", UUID.class), rs.getString("employment_type"),
+                rs.getString("organization"), rs.getString("notes"));
     }
 }

@@ -516,7 +516,7 @@ public class ShiftReportService {
                                  join personnel p on p.id = a.personnel_id
                                  join position pos on pos.id = a.position_id
                                  join membership m on m.company_id = p.company_id and m.user_id = p.user_id and m.status = 'active'
-                        where a.project_id = ? and pos.project_role = 'supervisor' and p.user_id is not null
+                        where a.project_id = ? and pos.project_role = 'supervisor' and p.user_id is not null and user_can_login(p.user_id)
                           and a.start_date <= ? and (a.end_date is null or a.end_date >= ?)
                         """)
                 .params(shift.projectId(), shift.date(), shift.date()).query(UUID.class).list());

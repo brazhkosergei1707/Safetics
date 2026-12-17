@@ -75,6 +75,12 @@ class PersonnelApiTest extends AbstractIntegrationTest {
         assertThat(created.status()).isEqualTo(201);
         assertThat(created.str("employmentType")).isEqualTo("subcontractor");
         assertThat(created.str("loginRole")).isNull();
+        // Крок Г1: кожна людина — користувач (без телефону — без входу)
+        assertThat(created.str("userId")).isNotNull();
+        Response user = manager.get("/api/v1/users/" + created.str("userId"));
+        assertThat(user.str("login")).isEqualTo("no_phone");
+        assertThat(user.str("role")).isEqualTo("worker");
+        assertThat(user.str("personnelId")).isEqualTo(created.str("id"));
 
         assertThat(manager.post("/api/v1/personnel", person("Bad", null, "freelance", null, null)).field("employmentType"))
                 .isEqualTo("invalid_option");
@@ -103,7 +109,7 @@ class PersonnelApiTest extends AbstractIntegrationTest {
         assertThat(granted.status()).isEqualTo(200);
         assertThat(granted.at("newAccount")).isEqualTo(true);
         assertThat(granted.str("personnel.loginRole")).isEqualTo("worker");
-        assertThat(manager.post(path, Map.of()).status()).isEqualTo(409);
+        assertThat(manager.post(path, Map.of()).at("newAccount")).as("повторно — без змін").isEqualTo(false);
         assertThat(TestApi.loggedIn(port, "+380677000010", "login-password")).isNotNull();
 
         assertThat(manager.delete(path).str("loginRole")).isNull();

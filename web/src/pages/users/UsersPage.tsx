@@ -1,71 +1,116 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Flex, Form, Input, Modal, Select, Table, Tag, Typography } from 'antd'
+import { App, Button, Flex, Form, Input, Modal, Select, Table, Tabs, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSession } from '../../api/auth'
+import { hasPermission, useSession } from '../../api/auth'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
-import { OFFICE_BASES, useRoleLabel, useRoles } from '../../api/roles'
+import { EMPLOYMENT_TYPES, usePositions } from '../../api/personnel'
+import { PORTAL_BASES, useRoleLabel, useRoleNames } from '../../api/roles'
 import { type CompanyUser, useAddUser, useUsers } from '../../api/users'
+import { localized } from '../../i18n/localized'
+import { PositionsTab } from '../personnel/PositionsTab'
 import { UserModal } from './UserModal'
 
 interface AddValues {
-  phone: string
   fullName: string
+  phone?: string
   role: string
   password?: string
+  positionId?: string
+  employmentType: string
+  organization?: string
+  notes?: string
+}
+
+const LOGIN_COLORS: Record<CompanyUser['login'], string> = {
+  ok: 'green',
+  no_phone: 'default',
+  no_password: 'orange',
+  disabled: 'red',
 }
 
 /**
- * Користувачі: усі люди з входом (офіс, виконавці, представники замовника) — пошук, фільтри за роллю й статусом;
- * клік — картка (головна, проєкти, ролі). Ролі й дозволи — окремий екран «Ролі».
+ * Користувачі: усі люди компанії (офіс, виконавці, представники замовника) — кожна людина є користувачем;
+ * без телефону чи пароля людина є в бригадах і табелі, але не входить. Вкладка «Посади» — довідник посад.
+ * Ролі й дозволи — окремий екран «Ролі».
  */
 export function UsersPage() {
   const { t } = useTranslation()
+  const { data: session } = useSession()
+  const canPeople = hasPermission(session, 'staff.manage') || hasPermission(session, 'personnel.manage')
+  return (
+    <>
+      <Typography.Title level={2} style={{ marginTop: 0 }}>
+        {t('nav.users')}
+      </Typography.Title>
+      <Tabs
+        items={[
+          ...(canPeople ? [{ key: 'people', label: t('personnel.tabs.people'), children: <PeopleTab /> }] : []),
+          { key: 'positions', label: t('personnel.tabs.positions'), children: <PositionsTab /> },
+        ]}
+      />
+    </>
+  )
+}
+
+function PeopleTab() {
+  const { t, i18n } = useTranslation()
   const { message } = App.useApp()
   const { data: session } = useSession()
   const users = useUsers()
   const add = useAddUser()
+  const positions = usePositions()
   const [form] = Form.useForm<AddValues>()
   const [open, setOpen] = useState(false)
 
-  const roles = useRoles()
+  const roleNames = useRoleNames()
   const label = useRoleLabel()
-  // Як раніше: від найменших прав до найбільших, далі власні ролі
+  // Від найменших прав до найбільших, далі власні ролі
   const order = (code: string) => {
-    const i = ['manager', 'head_manager', 'director', 'admin'].indexOf(code)
+    const i = ['worker', 'manager', 'head_manager', 'director', 'admin'].indexOf(code)
     return i < 0 ? 99 : i
   }
-  const roleOptions = (roles.data ?? [])
-    .filter((r) => OFFICE_BASES.includes(r.baseCode))
+  const roleOptions = (roleNames.data ?? [])
+    .filter((r) => !PORTAL_BASES.includes(r.baseCode))
     .sort((a, b) => order(a.code) - order(b.code))
     .map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
+  const positionOptions = (positions.data ?? []).map((p) => ({ value: p.id, label: localized(p.name, i18n.language) }))
+  const positionName = (id?: string | null) => localized(positions.data?.find((p) => p.id === id)?.name, i18n.language)
 
   const onFinish = (values: AddValues) => {
-    add.mutate(values, {
-      onSuccess: () => {
-        message.success(t('common.saved'))
-        setOpen(false)
+    add.mutate(
+      { ...values, phone: values.phone?.trim() || undefined, password: values.password || undefined },
+      {
+        onSuccess: () => {
+          message.success(t('common.saved'))
+          setOpen(false)
+        },
+        onError: (error) => {
+          if (!applyFieldErrors(form, error, t)) message.error(errorMessage(error, t))
+        },
       },
-      onError: (error) => {
-        if (!applyFieldErrors(form, error, t)) message.error(errorMessage(error, t))
-      },
-    })
+    )
   }
 
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<string>()
   const [statusFilter, setStatusFilter] = useState<string>()
+  const [positionFilter, setPositionFilter] = useState<string>()
   const [openUser, setOpenUser] = useState<string>()
-  const allRoleOptions = (roles.data ?? []).map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
+  const allRoleOptions = (roleNames.data ?? []).map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
   const q = query.trim().toLowerCase()
   const rows = (users.data ?? []).filter(
     (u) =>
-      (!q || u.fullName.toLowerCase().includes(q) || u.phone.includes(q)) &&
+      (!q ||
+        u.fullName.toLowerCase().includes(q) ||
+        (u.phone ?? '').includes(q) ||
+        (u.organization ?? '').toLowerCase().includes(q)) &&
       (!roleFilter || u.role === roleFilter || u.extraRoles.includes(roleFilter)) &&
-      (!statusFilter || u.status === statusFilter),
+      (!statusFilter || u.status === statusFilter) &&
+      (!positionFilter || u.positionId === positionFilter),
   )
 
-  const usersTab = (
+  return (
     <>
       <Flex justify="space-between" align="center" style={{ marginBottom: 8 }} wrap gap={8}>
         <Flex gap={8} wrap>
@@ -77,6 +122,15 @@ export function UsersPage() {
             data-testid="users-search"
           />
           <Select allowClear style={{ width: 200 }} placeholder={t('users.allRoles')} value={roleFilter} onChange={setRoleFilter} options={allRoleOptions} />
+          <Select
+            allowClear
+            showSearch={{ optionFilterProp: 'label' }}
+            style={{ width: 200 }}
+            placeholder={t('users.allPositions')}
+            value={positionFilter}
+            onChange={setPositionFilter}
+            options={positionOptions}
+          />
           <Select
             allowClear
             style={{ width: 160 }}
@@ -94,11 +148,11 @@ export function UsersPage() {
           icon={<PlusOutlined />}
           onClick={() => {
             form.resetFields()
-            form.setFieldsValue({ role: 'manager' })
+            form.setFieldsValue({ role: 'worker', employmentType: 'staff' })
             setOpen(true)
           }}
         >
-          {t('users.add')}
+          {t('personnel.add')}
         </Button>
       </Flex>
 
@@ -118,11 +172,17 @@ export function UsersPage() {
               <Flex gap={8} align="center" wrap>
                 <Typography.Link>{name}</Typography.Link>
                 {u.userId === session?.user.id && <Tag>{t('users.you')}</Tag>}
-                {u.status === 'disabled' && <Tag color="red">{t('users.disabled')}</Tag>}
               </Flex>
             ),
           },
-          { title: t('customers.phone'), dataIndex: 'phone' },
+          { title: t('customers.phone'), dataIndex: 'phone', render: (phone?: string) => phone ?? '—' },
+          {
+            title: t('personnel.position'),
+            key: 'position',
+            render: (_, u) =>
+              [positionName(u.positionId), u.organization].filter(Boolean).join(' · ') ||
+              (u.customerName ? u.customerName : '—'),
+          },
           {
             title: t('users.roles'),
             key: 'roles',
@@ -134,6 +194,11 @@ export function UsersPage() {
                 ))}
               </Flex>
             ),
+          },
+          {
+            title: t('users.status'),
+            key: 'login',
+            render: (_, u) => <Tag color={LOGIN_COLORS[u.login]}>{t(`users.loginStates.${u.login}`)}</Tag>,
           },
           {
             title: t('users.projects'),
@@ -155,7 +220,7 @@ export function UsersPage() {
       <UserModal userId={openUser} onClose={() => setOpenUser(undefined)} />
       <Modal
         open={open}
-        title={t('users.add')}
+        title={t('personnel.add')}
         onCancel={() => setOpen(false)}
         onOk={() => form.submit()}
         okText={t('common.save')}
@@ -163,35 +228,32 @@ export function UsersPage() {
         confirmLoading={add.isPending}
         destroyOnHidden
       >
-        <Form<AddValues> form={form} layout="vertical" onFinish={onFinish} requiredMark="optional">
+        <Form<AddValues> form={form} name="add-person" layout="vertical" onFinish={onFinish} requiredMark="optional">
           <Form.Item name="fullName" label={t('customers.fullName')} rules={[{ required: true, message: t('validation.required') }]}>
+            <Input maxLength={200} />
+          </Form.Item>
+          <Form.Item name="phone" label={t('customers.phone')} extra={t('personnel.phoneHint')}>
             <Input />
           </Form.Item>
-          <Form.Item
-            name="phone"
-            label={t('customers.phone')}
-            extra={t('personnel.phoneHint')}
-            rules={[{ required: true, message: t('validation.required') }]}
-          >
-            <Input />
+          <Form.Item name="positionId" label={t('personnel.position')}>
+            <Select allowClear showSearch={{ optionFilterProp: 'label' }} options={positionOptions} />
           </Form.Item>
-          <Form.Item name="role" label={t('session.role')} rules={[{ required: true }]}>
-            <Select options={roleOptions} />
+          <Flex gap={12}>
+            <Form.Item name="employmentType" label={t('personnel.employmentType')} style={{ flex: 1 }}>
+              <Select options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: t(`personnel.employment.${v}`) }))} />
+            </Form.Item>
+            <Form.Item name="organization" label={t('personnel.organization')} style={{ flex: 1 }}>
+              <Input />
+            </Form.Item>
+          </Flex>
+          <Form.Item name="role" label={t('session.role')} rules={[{ required: true }]} extra={t('users.roleHint')}>
+            <Select options={roleOptions} data-testid="add-person-role" />
           </Form.Item>
-          <Form.Item name="password" label={t('customers.initialPassword')} extra={t('customers.initialPasswordHint')}>
+          <Form.Item name="password" label={t('customers.initialPassword')} extra={t('users.passwordHint')}>
             <Input.Password autoComplete="new-password" />
           </Form.Item>
         </Form>
       </Modal>
-    </>
-  )
-
-  return (
-    <>
-      <Typography.Title level={2} style={{ marginTop: 0 }}>
-        {t('nav.users')}
-      </Typography.Title>
-      {usersTab}
     </>
   )
 }

@@ -430,7 +430,7 @@ public class WorkShiftService {
         return Boolean.TRUE.equals(db.sql("""
                         select exists (select 1 from personnel p
                                                 join membership m on m.company_id = p.company_id and m.user_id = p.user_id
-                                       where p.id = ? and m.status = 'active')
+                                       where p.id = ? and m.status = 'active' and user_can_login(p.user_id))
                         """).param(personnelId).query(Boolean.class).single());
     }
 
@@ -608,7 +608,7 @@ public class WorkShiftService {
                         from work_shift_crew c
                                  join personnel p on p.id = c.personnel_id
                                  join membership m on m.company_id = p.company_id and m.user_id = p.user_id
-                        where c.shift_id = ? and c.is_lead and m.status = 'active'
+                        where c.shift_id = ? and c.is_lead and m.status = 'active' and user_can_login(p.user_id)
                         """)
                 .param(shiftId).query(UUID.class).optional().orElse(null);
     }

@@ -9,10 +9,6 @@ export type EmploymentType = Personnel['employmentType']
 
 export const EMPLOYMENT_TYPES: EmploymentType[] = ['staff', 'subcontractor', 'hired']
 
-/** Системні ролі, які можна видати виконавцю (сервер ще перевірить «не більше прав, ніж маєш сам»). */
-/** Офісні ролі: їх видає адмін на екрані «Користувачі». Виконавці отримують вхід на екрані «Виконавці». */
-export const OFFICE_ROLES = ['manager', 'head_manager', 'director', 'admin'] as const
-
 export function usePositions(includeArchived = false) {
   return useQuery({
     queryKey: ['positions', includeArchived],
@@ -83,28 +79,6 @@ export function useArchivePersonnel() {
       restore
         ? unwrap(api.POST('/api/v1/personnel/{id}/restore', { params: { path: { id } } }))
         : unwrap(api.POST('/api/v1/personnel/{id}/archive', { params: { path: { id } } })),
-    onSuccess: invalidate,
-  })
-}
-
-export function useGrantLogin() {
-  const invalidate = useInvalidate('personnel', 'members', 'project-access')
-  return useMutation({
-    mutationFn: ({ id, password, role }: { id: string; password?: string; role?: string }) =>
-      unwrap(
-        api.POST('/api/v1/personnel/{id}/login', {
-          params: { path: { id } },
-          body: { password: password || undefined, role: role || undefined },
-        }),
-      ),
-    onSuccess: invalidate,
-  })
-}
-
-export function useRevokeLogin() {
-  const invalidate = useInvalidate('personnel', 'members')
-  return useMutation({
-    mutationFn: (id: string) => unwrap(api.DELETE('/api/v1/personnel/{id}/login', { params: { path: { id } } })),
     onSuccess: invalidate,
   })
 }
