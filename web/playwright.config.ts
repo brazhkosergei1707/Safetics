@@ -3,6 +3,9 @@ import { defineConfig, devices } from '@playwright/test'
 // Автотести інтерфейсу (регресійний план claude/04-regression-test-plan.md).
 // npm run e2e — підніме базу e2e (5434), сервер профілю e2e (8081) і Vite (5174), якщо вони ще не працюють.
 const CI = !!process.env.CI
+// Дати в тестах (new Date()) — у тому ж поясі, що й браузер (timezoneId нижче): на CI (UTC) після півночі за
+// Києвом інакше «сьогодні» тесту й інтерфейсу різні. Робочі процеси успадковують змінну.
+process.env.TZ = 'Europe/Kyiv'
 
 export default defineConfig({
   testDir: './e2e',
