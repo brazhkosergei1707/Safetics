@@ -14,10 +14,10 @@ export interface StockFilter {
   to?: string
 }
 
-export function useWarehouses(includeArchived = false, enabled = true) {
+export function useWarehouses(includeArchived = false, enabled = true, projectId?: string) {
   return useQuery({
-    queryKey: ['stock', 'warehouses', includeArchived],
-    queryFn: () => unwrap(api.GET('/api/v1/warehouses', { params: { query: { includeArchived } } })),
+    queryKey: ['stock', 'warehouses', includeArchived, projectId ?? ''],
+    queryFn: () => unwrap(api.GET('/api/v1/warehouses', { params: { query: { includeArchived, projectId } } })),
     enabled,
   })
 }
@@ -101,17 +101,18 @@ export async function downloadMovements(filter: StockFilter, format: 'csv' | 'xl
 export type Transfer = Schemas['TransferView']
 export type SupplyRequest = Schemas['SupplyRequestView']
 
-export function useTransfers(status?: string) {
+/** projectId — лише переміщення / заявки складів проєкту (вкладка «Склад» проєкту). */
+export function useTransfers(status?: string, projectId?: string) {
   return useQuery({
-    queryKey: ['stock', 'transfers', status ?? ''],
-    queryFn: () => unwrap(api.GET('/api/v1/stock/transfers', { params: { query: { status } } })),
+    queryKey: ['stock', 'transfers', status ?? '', projectId ?? ''],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/transfers', { params: { query: { status, projectId } } })),
   })
 }
 
-export function useSupplyRequests(status?: string) {
+export function useSupplyRequests(status?: string, projectId?: string) {
   return useQuery({
-    queryKey: ['stock', 'requests', status ?? ''],
-    queryFn: () => unwrap(api.GET('/api/v1/stock/requests', { params: { query: { status } } })),
+    queryKey: ['stock', 'requests', status ?? '', projectId ?? ''],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/requests', { params: { query: { status, projectId } } })),
   })
 }
 
@@ -268,6 +269,7 @@ export async function downloadFuel(filter: FuelFilter, format: 'csv' | 'xlsx') {
 export type SerialUnit = Schemas['SerialUnitView']
 export type SerialEvent = Schemas['SerialEventView']
 export interface SerialFilter {
+  projectId?: string
   status?: string
   itemId?: string
   warehouseId?: string

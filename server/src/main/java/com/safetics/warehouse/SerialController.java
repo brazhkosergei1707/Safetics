@@ -39,19 +39,29 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class SerialController {
 
     private final SerialService serials;
+    private final com.safetics.projects.ProjectService projects;
 
-    public SerialController(SerialService serials) {
+    public SerialController(SerialService serials, com.safetics.projects.ProjectService projects) {
         this.serials = serials;
+        this.projects = projects;
     }
 
+    /** projectId — на складах проєкту або на обладнанні проєкту (без «Склад: перегляд» — обов'язково). */
     @GetMapping
-    @PreAuthorize("hasAuthority('warehouse.view')")
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
     public List<SerialUnitView> list(@RequestParam(name = "status", required = false) String status,
                                      @RequestParam(name = "itemId", required = false) UUID itemId,
                                      @RequestParam(name = "warehouseId", required = false) UUID warehouseId,
                                      @RequestParam(name = "assetId", required = false) UUID assetId,
-                                     @RequestParam(name = "q", required = false) String q) {
-        return serials.list(status, itemId, warehouseId, assetId, q);
+                                     @RequestParam(name = "q", required = false) String q,
+                                     @RequestParam(name = "projectId", required = false) UUID projectId) {
+        if (!WarehouseController.has("warehouse.view")) {
+            if (projectId == null) {
+                throw ApiException.validation("projectId", "required");
+            }
+            projects.get(projectId);
+        }
+        return serials.list(status, itemId, warehouseId, assetId, q, projectId);
     }
 
     @GetMapping("/{id}/history")

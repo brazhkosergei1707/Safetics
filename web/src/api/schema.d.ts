@@ -7509,6 +7509,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
+                projectId?: string;
             };
             header?: never;
             path?: never;
@@ -7705,6 +7706,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: string;
+                projectId?: string;
             };
             header?: never;
             path?: never;
@@ -10530,6 +10532,7 @@ export interface operations {
                 warehouseId?: string;
                 assetId?: string;
                 q?: string;
+                projectId?: string;
             };
             header?: never;
             path?: never;

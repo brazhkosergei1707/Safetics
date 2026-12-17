@@ -78,8 +78,17 @@ public class SerialService {
     // ---------------------------------------------------------------- перегляд
 
     public List<SerialUnitView> list(String status, UUID itemId, UUID warehouseId, UUID assetId, String q) {
+        return list(status, itemId, warehouseId, assetId, q, null);
+    }
+
+    public List<SerialUnitView> list(String status, UUID itemId, UUID warehouseId, UUID assetId, String q, UUID projectId) {
         StringBuilder sql = new StringBuilder(SELECT);
         List<Object> params = new ArrayList<>();
+        if (projectId != null) {
+            sql.append(" and (w.project_id = ? or u.asset_id in (select ea.asset_id from equipment_assignment ea where ea.project_id = ?))");
+            params.add(projectId);
+            params.add(projectId);
+        }
         if (status != null && !status.isBlank()) {
             sql.append(" and u.status = ?");
             params.add(status);

@@ -3,6 +3,7 @@ package com.safetics.warehouse;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -45,11 +46,14 @@ public class WarehouseController {
     private final StockService stock;
     private final TransferService transfers;
     private final ForecastService forecast;
+    private final com.safetics.projects.ProjectService projects;
 
-    public WarehouseController(StockService stock, TransferService transfers, ForecastService forecast) {
+    public WarehouseController(StockService stock, TransferService transfers, ForecastService forecast,
+                               com.safetics.projects.ProjectService projects) {
         this.stock = stock;
         this.transfers = transfers;
         this.forecast = forecast;
+        this.projects = projects;
     }
 
     // ---------------------------------------------------------------- прогноз
@@ -78,10 +82,13 @@ public class WarehouseController {
 
     // ---------------------------------------------------------------- переміщення й заявки
 
+    /** projectId — переміщення зі складів проєкту або на них (без «усіх складів» — обов'язково). */
     @GetMapping("/stock/transfers")
-    @PreAuthorize("hasAuthority('warehouse.view')")
-    public List<WarehouseDtos.TransferView> transfers(@RequestParam(name = "status", required = false) String status) {
-        return transfers.transfers(status);
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
+    public List<WarehouseDtos.TransferView> transfers(@RequestParam(name = "status", required = false) String status,
+                                                      @RequestParam(name = "projectId", required = false) UUID projectId) {
+        requireScope(projectId);
+        return transfers.transfers(status, projectId);
     }
 
     @PostMapping("/stock/transfers")
@@ -91,10 +98,18 @@ public class WarehouseController {
         return transfers.send(request);
     }
 
+    /** Отримати: керування складом — будь-яке; «Склад проєкту» — лише на склад видимого проєкту. */
     @PostMapping("/stock/transfers/{id}/receive")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAnyAuthority('warehouse.manage', 'warehouse.project')")
     public WarehouseDtos.TransferView receive(@PathVariable("id") UUID id, @Valid @RequestBody WarehouseDtos.ReceiveRequest request) {
-        return transfers.receive(id, request);
+        if (!has("warehouse.manage")) {
+            WarehouseView to = stock.warehouse(transfers.transfer(id).toWarehouseId());
+            if (to.projectId() == null) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", Map.of());
+            }
+        }
+        WarehouseDtos.TransferView result = transfers.receive(id, request);
+        return result;
     }
 
     @PostMapping("/stock/transfers/{id}/cancel")
@@ -105,22 +120,24 @@ public class WarehouseController {
 
     /** status: open — створені, в роботі й частково виконані; порожньо — усі. */
     @GetMapping("/stock/requests")
-    @PreAuthorize("hasAuthority('warehouse.view')")
-    public List<WarehouseDtos.SupplyRequestView> requests(@RequestParam(name = "status", required = false) String status) {
-        return transfers.requests(status);
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
+    public List<WarehouseDtos.SupplyRequestView> requests(@RequestParam(name = "status", required = false) String status,
+                                                          @RequestParam(name = "projectId", required = false) UUID projectId) {
+        requireScope(projectId);
+        return transfers.requests(status, projectId);
     }
 
     /** Відповідальні за заявку (з «Склад: надходження»); preferred — комірник / менеджер проєкту складу. */
     @GetMapping("/stock/requests/assignees")
-    @PreAuthorize("hasAuthority('warehouse.view')")
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
     public List<WarehouseDtos.SupplyAssigneeView> requestAssignees(@RequestParam(name = "warehouseId", required = false) UUID warehouseId) {
         return transfers.assignees(warehouseId);
     }
 
-    /** Заявку створює кожен, хто бачить склад (супервайзеру — роль з «Склад: перегляд»). */
+    /** Заявку на склад видимого проєкту створює кожен з «Склад: перегляд» або «Склад проєкту». */
     @PostMapping("/stock/requests")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('warehouse.view')")
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
     public WarehouseDtos.SupplyRequestView createRequest(@Valid @RequestBody WarehouseDtos.SupplyRequestCreate request) {
         return transfers.createRequest(request);
     }
@@ -138,9 +155,10 @@ public class WarehouseController {
     }
 
     @GetMapping("/warehouses")
-    @PreAuthorize("hasAuthority('warehouse.view')")
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
     public List<WarehouseView> warehouses(@RequestParam(name = "includeArchived", defaultValue = "false") boolean includeArchived,
                                           @RequestParam(name = "projectId", required = false) UUID projectId) {
+        requireScope(projectId);
         return stock.warehouses(includeArchived, projectId);
     }
 
@@ -170,27 +188,29 @@ public class WarehouseController {
     }
 
     @GetMapping("/stock/balances")
-    @PreAuthorize("hasAuthority('warehouse.view')")
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
     public List<BalanceView> balances(@RequestParam(name = "warehouseId", required = false) UUID warehouseId,
                                       @RequestParam(name = "projectId", required = false) UUID projectId,
                                       @RequestParam(name = "itemId", required = false) UUID itemId) {
+        requireScope(projectId);
         return stock.balances(warehouseId, projectId, itemId);
     }
 
     @GetMapping("/stock/movements")
-    @PreAuthorize("hasAuthority('warehouse.view')")
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
     public List<MovementView> movements(
             @RequestParam(name = "warehouseId", required = false) UUID warehouseId,
             @RequestParam(name = "projectId", required = false) UUID projectId,
             @RequestParam(name = "itemId", required = false) UUID itemId,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        requireScope(projectId);
         return stock.movements(warehouseId, projectId, itemId, from, to);
     }
 
     /** Рухи в CSV / XLSX (ті самі фільтри); lang — мова назв позицій. */
     @GetMapping("/stock/movements/export")
-    @PreAuthorize("hasAuthority('warehouse.view')")
+    @PreAuthorize("hasAnyAuthority('warehouse.view', 'warehouse.project')")
     public ResponseEntity<byte[]> exportMovements(
             @RequestParam(name = "format", defaultValue = "xlsx") String format,
             @RequestParam(name = "lang", defaultValue = "uk") String lang,
@@ -199,6 +219,7 @@ public class WarehouseController {
             @RequestParam(name = "itemId", required = false) UUID itemId,
             @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        requireScope(projectId);
         return export(stock.movements(warehouseId, projectId, itemId, from, to), format, lang);
     }
 
@@ -317,5 +338,24 @@ public class WarehouseController {
         String document = m.document() == null ? "" : m.document();
         return m.requestNumber() == null ? document : document + (document.isEmpty() ? "" : " · ") + (uk ? "заявка №" : "request #")
                 + m.requestNumber();
+    }
+
+    // ---------------------------------------------------------------- доступ
+
+    static boolean has(String authority) {
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
+    }
+
+    /** Без «Склад: перегляд» (усі склади) — лише в межах видимого проєкту: projectId обов'язковий. */
+    private void requireScope(UUID projectId) {
+        if (has("warehouse.view")) {
+            return;
+        }
+        if (projectId == null) {
+            throw ApiException.validation("projectId", "required");
+        }
+        projects.get(projectId);
     }
 }

@@ -46,12 +46,19 @@ export interface TransferPreset {
 type ItemOption = SerialItemOption
 
 /** Переміщення: в дорозі / отримані / скасовані; «Отримати» з фактичною кількістю, «Скасувати» до отримання. */
-export function TransfersTab({ canManage, onNew }: { canManage: boolean; onNew: () => void }) {
+export function TransfersTab({ canManage, onNew, projectId, receiveTo }: {
+  canManage: boolean
+  onNew: () => void
+  /** Вкладка проєкту: лише переміщення складів проєкту */
+  projectId?: string
+  /** «Склад проєкту»: склади, на які можна отримати переміщення (без скасування й нових) */
+  receiveTo?: string[]
+}) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const { message } = App.useApp()
   const [status, setStatus] = useState<string>('sent')
-  const transfers = useTransfers(status === 'all' ? undefined : status)
+  const transfers = useTransfers(status === 'all' ? undefined : status, projectId)
   const cancel = useCancelTransfer()
   const [receiving, setReceiving] = useState<Transfer>()
 
@@ -131,7 +138,7 @@ export function TransfersTab({ canManage, onNew }: { canManage: boolean; onNew: 
               </Flex>
             ),
           },
-          ...(canManage
+          ...(canManage || (receiveTo && receiveTo.length > 0)
             ? [
                 {
                   key: 'actions',
@@ -139,15 +146,19 @@ export function TransfersTab({ canManage, onNew }: { canManage: boolean; onNew: 
                   render: (_: unknown, x: Transfer) =>
                     x.status === 'sent' && (
                       <Flex gap={4} justify="flex-end">
-                        <Button size="small" type="primary" onClick={() => setReceiving(x)}>
-                          {t('stock.receive')}
-                        </Button>
-                        <Popconfirm
-                          title={t('stock.cancelTransferConfirm')}
-                          onConfirm={() => cancel.mutate(x.id, { onError: (e) => message.error(errorMessage(e, t)) })}
-                        >
-                          <Button size="small">{t('common.cancel')}</Button>
-                        </Popconfirm>
+                        {(canManage || receiveTo?.includes(x.toWarehouseId)) && (
+                          <Button size="small" type="primary" onClick={() => setReceiving(x)}>
+                            {t('stock.receive')}
+                          </Button>
+                        )}
+                        {canManage && (
+                          <Popconfirm
+                            title={t('stock.cancelTransferConfirm')}
+                            onConfirm={() => cancel.mutate(x.id, { onError: (e) => message.error(errorMessage(e, t)) })}
+                          >
+                            <Button size="small">{t('common.cancel')}</Button>
+                          </Popconfirm>
+                        )}
                       </Flex>
                     ),
                 },
@@ -430,8 +441,10 @@ function LineList({ itemOptions, serialForm }: { itemOptions: ItemOption[]; seri
 }
 
 /** Заявки на постачання: створити, «В роботу», виконати переміщенням або надходженням, скасувати. */
-export function RequestsTab({ canManage, warehouses, itemOptions, label, onTransfer, onReceipt }: {
+export function RequestsTab({ canManage, warehouses, itemOptions, label, onTransfer, onReceipt, projectId }: {
   canManage: boolean
+  /** Вкладка проєкту: лише заявки складів проєкту */
+  projectId?: string
   warehouses: Warehouse[]
   itemOptions: ItemOption[]
   label: (w: Warehouse) => string
@@ -442,7 +455,7 @@ export function RequestsTab({ canManage, warehouses, itemOptions, label, onTrans
   const lang = i18n.language
   const { message } = App.useApp()
   const [status, setStatus] = useState<string>('open')
-  const requests = useSupplyRequests(status === 'all' ? undefined : status)
+  const requests = useSupplyRequests(status === 'all' ? undefined : status, projectId)
   const action = useSupplyRequestAction()
   const [creating, setCreating] = useState(false)
   const remaining = (r: SupplyRequest) =>

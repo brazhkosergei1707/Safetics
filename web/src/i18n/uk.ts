@@ -359,7 +359,7 @@ const uk: typeof en = {
     noOpenTasks: 'Відкритих задач немає — проєкт можна закрити',
     reopen: 'Відновити',
     reopenConfirm: 'Відновити проєкт?',
-    tabs: { services: 'Послуги', tasks: 'Задачі', general: 'Загальне', shifts: 'Графік змін', people: 'Люди', equipment: 'Обладнання', access: 'Доступ', workShifts: 'Зміни', monthly: 'Місячний звіт', codes: 'Коди операцій', calendar: 'Календар' },
+    tabs: { stock: 'Склад', services: 'Послуги', tasks: 'Задачі', general: 'Загальне', shifts: 'Графік змін', people: 'Люди', equipment: 'Обладнання', access: 'Доступ', workShifts: 'Зміни', monthly: 'Місячний звіт', codes: 'Коди операцій', calendar: 'Календар' },
     shiftSchedule: 'Графік змін',
     presets: 'Готові:',
     shiftCode: 'Код',
@@ -927,6 +927,7 @@ const uk: typeof en = {
     deleteNorm: 'Прибрати норму?',
   },
   stock: {
+    projectNoWarehouses: 'У проєкту немає складів. Склад проєкту створює менеджер у розділі «Склад».',
     requestAssignee: 'Відповідальний',
     requestWarehouseHint: 'Лише склади проєктів; центральний поповнюється надходженням',
     requestTask: 'Задача #{{number}}',
@@ -1107,7 +1108,8 @@ const uk: typeof en = {
   },
   permissions: {
     warehouse_view_client: { name: 'Мої матеріали в порталі', hint: 'Залишки й рух давальницьких матеріалів свого замовника' },
-    warehouse_view: { name: 'Склад: перегляд', hint: 'Залишки й рухи; склади проєктів — на видимих проєктах' },
+    warehouse_view: { name: 'Склад: усі склади (перегляд)', hint: 'Екран «Склад»: центральний і склади всіх видимих проєктів, прогноз, паливо, серійні' },
+    warehouse_project: { name: 'Склад проєкту', hint: 'Вкладка «Склад» у проєкті: залишки, рухи, заявки, отримання переміщень на склад проєкту' },
     warehouse_manage: { name: 'Склад: надходження й інвентаризація', hint: 'Склади, надходження, інвентаризація' },
     item_view: { name: 'Елементи', hint: 'Реєстр знахідок, зразків, проб на видимих проєктах' },
     item_view_client: { name: 'Елементи в порталі', hint: 'Лише типи «видно замовнику» на проєктах свого замовника' },

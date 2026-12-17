@@ -356,7 +356,7 @@ const en = {
     noOpenTasks: 'No open tasks — the project can be closed',
     reopen: 'Reopen',
     reopenConfirm: 'Reopen the project?',
-    tabs: { services: 'Services', tasks: 'Tasks', general: 'General', shifts: 'Shift schedule', people: 'People', equipment: 'Equipment', access: 'Access', workShifts: 'Shifts', monthly: 'Monthly report', codes: 'Activity codes', calendar: 'Calendar' },
+    tabs: { stock: 'Warehouse', services: 'Services', tasks: 'Tasks', general: 'General', shifts: 'Shift schedule', people: 'People', equipment: 'Equipment', access: 'Access', workShifts: 'Shifts', monthly: 'Monthly report', codes: 'Activity codes', calendar: 'Calendar' },
     shiftSchedule: 'Shift schedule',
     presets: 'Presets:',
     shiftCode: 'Code',
@@ -924,6 +924,7 @@ const en = {
     deleteNorm: 'Remove the norm?',
   },
   stock: {
+    projectNoWarehouses: 'The project has no warehouses. A manager creates one in Warehouse.',
     requestAssignee: 'Responsible',
     requestWarehouseHint: 'Project warehouses only; the central one is replenished by receipts',
     requestTask: 'Task #{{number}}',
@@ -1104,7 +1105,8 @@ const en = {
   },
   permissions: {
     warehouse_view_client: { name: 'My materials in the portal', hint: 'Balances and movements of own client-supplied materials' },
-    warehouse_view: { name: 'Warehouse: view', hint: 'Balances and movements; project warehouses on visible projects' },
+    warehouse_view: { name: 'Warehouse: all warehouses (view)', hint: 'The Warehouse screen: central and all visible project warehouses, forecast, fuel, serials' },
+    warehouse_project: { name: 'Project warehouse', hint: 'The Warehouse tab in a project: balances, movements, requests, receiving transfers to the project warehouse' },
     warehouse_manage: { name: 'Warehouse: receipts and stocktakes', hint: 'Warehouses, receipts, stocktakes' },
     item_view: { name: 'Items', hint: 'Register of finds, samples, probes on visible projects' },
     item_view_client: { name: 'Items in the portal', hint: 'Only “visible to customer” types on own customer projects' },

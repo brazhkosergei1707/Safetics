@@ -1,3 +1,4 @@
+import { ProjectStockTab } from '../warehouse/ProjectStockTab'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { App, Button, Flex, Popconfirm, Result, Spin, Tabs, Tag, Typography } from 'antd'
 import { useState } from 'react'
@@ -91,6 +92,9 @@ export function ProjectDetailPage() {
           { key: 'people', label: t('projects.tabs.people'), children: <ProjectPeopleTab project={p} /> },
           ...(hasPermission(session, 'asset.view')
             ? [{ key: 'equipment', label: t('projects.tabs.equipment'), children: <ProjectEquipmentTab project={p} /> }]
+            : []),
+          ...(hasPermission(session, 'warehouse.project') || hasPermission(session, 'warehouse.view')
+            ? [{ key: 'stock', label: t('projects.tabs.stock'), children: <ProjectStockTab project={p} /> }]
             : []),
           ...(hasPermission(session, 'project.access')
             ? [{ key: 'access', label: t('projects.tabs.access'), children: <ProjectAccessTab project={p} /> }]

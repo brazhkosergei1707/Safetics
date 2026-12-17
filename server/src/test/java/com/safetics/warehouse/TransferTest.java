@@ -11,8 +11,11 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,6 +30,7 @@ import com.safetics.TestApi.Response;
  * частково виконана) → надходження за заявкою (виконано); скасоване переміщення — сторно.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class TransferTest extends AbstractIntegrationTest {
 
     private static final String PASSWORD = "transfer-test-password";
@@ -42,11 +46,14 @@ class TransferTest extends AbstractIntegrationTest {
     String diesel;
     String central;
     String site;
+    String projectId;
+    UUID company;
+    String hash;
 
     @BeforeAll
     void setUp() {
-        UUID company = addCompany("Transfer Co");
-        String hash = passwordEncoder.encode(PASSWORD);
+        company = addCompany("Transfer Co");
+        hash = passwordEncoder.encode(PASSWORD);
         addMember(company, "+380679999301", hash, "admin");
         managerId = addMember(company, "+380679999302", hash, "manager");
         admin = TestApi.loggedIn(port, "+380679999301", PASSWORD);
@@ -64,6 +71,7 @@ class TransferTest extends AbstractIntegrationTest {
         body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", 720)));
         Response project = admin.post("/api/v1/projects", body);
         assertThat(project.status()).as(project.toString()).isEqualTo(201);
+        projectId = project.str("id");
         central = admin.get("/api/v1/warehouses").list().stream().<Map<?, ?>>map(w -> (Map<?, ?>) w)
                 .filter(w -> Boolean.TRUE.equals(w.get("central"))).findFirst().orElseThrow().get("id").toString();
         site = admin.post("/api/v1/warehouses", Map.of("name", "Склад дільниці", "projectId", project.str("id"))).str("id");
@@ -72,6 +80,7 @@ class TransferTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @Order(1)
     void requestTransferReceiveWithDiscrepancy() {
         Response request = admin.post("/api/v1/stock/requests", Map.of("warehouseId", site, "neededBy", today().plusDays(5).toString(),
                 "lines", List.of(Map.of("itemId", diesel, "quantity", 300))));
@@ -150,6 +159,49 @@ class TransferTest extends AbstractIntegrationTest {
         assertThat(admin.post("/api/v1/stock/transfers", Map.of("fromWarehouseId", site, "toWarehouseId", site,
                 "sentOn", today().toString(), "lines", List.of(Map.of("itemId", diesel, "quantity", 1)))).field("toWarehouseId"))
                 .isEqualTo("same_warehouse");
+    }
+
+    /** «Склад проєкту» без «Склад: перегляд»: лише в межах проєкту; заявки й отримання на склад проєкту. */
+    @Test
+    @Order(2)
+    void projectScopedWarehouse() {
+        Map<String, Object> role = new HashMap<>();
+        role.put("name", "Супервайзер складу");
+        role.put("baseCode", "worker");
+        role.put("permissions", List.of("task.view", "project.access_all", "warehouse.project"));
+        Response created = admin.post("/api/v1/roles", role);
+        assertThat(created.status()).as(created.toString()).isEqualTo(201);
+        // Роль на основі «Виконавця» — вхід через виконавців; тут — членство напряму
+        UUID user = addMember(company, "+380679999304", hash, "worker");
+        admin().sql("update membership set role_id = (select id from role where code = ? and company_id = ?) where user_id = ?")
+                .params(created.str("code"), company, user).update();
+        TestApi supervisor = TestApi.loggedIn(port, "+380679999304", PASSWORD);
+
+        assertThat(supervisor.get("/api/v1/stock/balances").field("projectId")).as("без проєкту — ні").isEqualTo("required");
+        assertThat(supervisor.get("/api/v1/stock/balances?projectId=" + projectId).status()).isEqualTo(200);
+        assertThat(supervisor.get("/api/v1/warehouses?projectId=" + projectId).list()).hasSize(1);
+        assertThat(supervisor.get("/api/v1/stock/movements?projectId=" + projectId).status()).isEqualTo(200);
+        assertThat(supervisor.get("/api/v1/stock/serials?projectId=" + projectId).status()).isEqualTo(200);
+        assertThat(supervisor.get("/api/v1/stock/forecast").status()).isEqualTo(403);
+
+        Response request = supervisor.post("/api/v1/stock/requests", Map.of("warehouseId", site,
+                "lines", List.of(Map.of("itemId", diesel, "quantity", 7))));
+        assertThat(request.status()).as(request.toString()).isEqualTo(201);
+        assertThat(supervisor.get("/api/v1/stock/requests?projectId=" + projectId).list().toString()).contains(request.str("id"));
+
+        // Отримати переміщення на склад проєкту — можна; на центральний — ні; відправити — ні
+        String in = admin.post("/api/v1/stock/transfers", Map.of("fromWarehouseId", central, "toWarehouseId", site,
+                "sentOn", today().toString(), "lines", List.of(Map.of("itemId", diesel, "quantity", 7)))).str("id");
+        assertThat(supervisor.get("/api/v1/stock/transfers?projectId=" + projectId).list().toString()).contains(in);
+        Response got = supervisor.post("/api/v1/stock/transfers/" + in + "/receive", Map.of("receivedOn", today().toString(),
+                "lines", List.of(Map.of("itemId", diesel, "received", 7))));
+        assertThat(got.str("status")).as(got.toString()).isEqualTo("received");
+        String out = admin.post("/api/v1/stock/transfers", Map.of("fromWarehouseId", site, "toWarehouseId", central,
+                "sentOn", today().toString(), "lines", List.of(Map.of("itemId", diesel, "quantity", 1)))).str("id");
+        assertThat(supervisor.post("/api/v1/stock/transfers/" + out + "/receive", Map.of("receivedOn", today().toString(),
+                "lines", List.of(Map.of("itemId", diesel, "received", 1)))).status()).isEqualTo(403);
+        assertThat(supervisor.post("/api/v1/stock/transfers", Map.of("fromWarehouseId", site, "toWarehouseId", central,
+                "sentOn", today().toString(), "lines", List.of(Map.of("itemId", diesel, "quantity", 1)))).status()).isEqualTo(403);
     }
 
     private BigDecimal balance(String warehouseId, String field) {

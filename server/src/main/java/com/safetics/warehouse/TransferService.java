@@ -72,9 +72,19 @@ public class TransferService {
     // ---------------------------------------------------------------- переміщення
 
     public List<TransferView> transfers(String status) {
+        return transfers(status, null);
+    }
+
+    /** projectId — зі складів проєкту або на них. */
+    public List<TransferView> transfers(String status, UUID projectId) {
         StringBuilder sql = new StringBuilder(TRANSFER_SELECT + " where (" + VISIBLE.formatted("fw") + " or "
                 + VISIBLE.formatted("tw") + ")");
         List<Object> params = new ArrayList<>();
+        if (projectId != null) {
+            sql.append(" and (fw.project_id = ? or tw.project_id = ?)");
+            params.add(projectId);
+            params.add(projectId);
+        }
         if (status != null && !status.isBlank()) {
             sql.append(" and t.status = ?");
             params.add(status);
@@ -246,8 +256,16 @@ public class TransferService {
     // ---------------------------------------------------------------- заявки
 
     public List<SupplyRequestView> requests(String status) {
+        return requests(status, null);
+    }
+
+    public List<SupplyRequestView> requests(String status, UUID projectId) {
         StringBuilder sql = new StringBuilder(REQUEST_SELECT + " where " + VISIBLE.formatted("w"));
         List<Object> params = new ArrayList<>();
+        if (projectId != null) {
+            sql.append(" and w.project_id = ?");
+            params.add(projectId);
+        }
         if ("open".equals(status)) {
             sql.append(" and r.status in ('created', 'in_progress', 'partial')");
         } else if (status != null && !status.isBlank()) {
