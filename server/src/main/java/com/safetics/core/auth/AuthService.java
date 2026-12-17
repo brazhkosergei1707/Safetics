@@ -214,13 +214,12 @@ public class AuthService {
             return List.of();
         }
         return TenantContext.callAs(companyId, userId, () -> db.sql("""
-                        select rp.permission_code
-                        from membership m
-                                 join role_permission rp on rp.role_id = m.role_id
-                        where m.user_id = ? and m.company_id = ? and m.status = 'active'
+                        select distinct rp.permission_code
+                        from role_permission rp
+                        where rp.role_id in (select member_role_ids(?, ?))
                         order by 1
                         """)
-                .params(userId, companyId)
+                .params(companyId, userId)
                 .query(String.class)
                 .list());
     }

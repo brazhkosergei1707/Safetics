@@ -268,7 +268,7 @@ public final class WarehouseDtos {
             Long taskNumber) {
     }
 
-    /** Хто може відповідати за заявку (warehouse.manage); preferred — за замовчуванням (комірник / менеджер проєкту). */
+    /** Хто може відповідати за заявку (warehouse.request); preferred — за замовчуванням (комірник / менеджер проєкту). */
     public record SupplyAssigneeView(
             @NotNull UUID id,
             @NotNull String name,

@@ -37,7 +37,7 @@ import com.safetics.warehouse.WarehouseDtos.WarehouseView;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Склад: перегляд — warehouse.view; склади, надходження, інвентаризація — warehouse.manage. */
+/** Склад: усі склади — warehouse.view, склад проєкту — warehouse.project; дії — warehouse.request / receipt / transfer / inventory / serial; налаштування — warehouse.manage. */
 @RestController
 @RequestMapping("/api/v1")
 @Tag(name = "warehouse")
@@ -93,28 +93,26 @@ public class WarehouseController {
 
     @PostMapping("/stock/transfers")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.transfer')")
     public WarehouseDtos.TransferView send(@Valid @RequestBody WarehouseDtos.TransferRequest request) {
+        requireCentral(request.fromWarehouseId());
+        requireCentral(request.toWarehouseId());
         return transfers.send(request);
     }
 
-    /** Отримати: керування складом — будь-яке; «Склад проєкту» — лише на склад видимого проєкту. */
+    /** Отримати: «Переміщення» або «Склад проєкту» — на склад видимого проєкту; на центральний — ще «Усі склади». */
     @PostMapping("/stock/transfers/{id}/receive")
-    @PreAuthorize("hasAnyAuthority('warehouse.manage', 'warehouse.project')")
+    @PreAuthorize("hasAnyAuthority('warehouse.transfer', 'warehouse.project')")
     public WarehouseDtos.TransferView receive(@PathVariable("id") UUID id, @Valid @RequestBody WarehouseDtos.ReceiveRequest request) {
-        if (!has("warehouse.manage")) {
-            WarehouseView to = stock.warehouse(transfers.transfer(id).toWarehouseId());
-            if (to.projectId() == null) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", Map.of());
-            }
-        }
+        requireCentral(transfers.transfer(id).toWarehouseId());
         WarehouseDtos.TransferView result = transfers.receive(id, request);
         return result;
     }
 
     @PostMapping("/stock/transfers/{id}/cancel")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.transfer')")
     public WarehouseDtos.TransferView cancelTransfer(@PathVariable("id") UUID id) {
+        requireCentral(transfers.transfer(id).fromWarehouseId());
         return transfers.cancel(id);
     }
 
@@ -143,13 +141,13 @@ public class WarehouseController {
     }
 
     @PostMapping("/stock/requests/{id}/start")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.request')")
     public WarehouseDtos.SupplyRequestView startRequest(@PathVariable("id") UUID id) {
         return transfers.setRequestStatus(id, "in_progress");
     }
 
     @PostMapping("/stock/requests/{id}/cancel")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.request')")
     public WarehouseDtos.SupplyRequestView cancelRequest(@PathVariable("id") UUID id) {
         return transfers.setRequestStatus(id, "cancelled");
     }
@@ -279,8 +277,9 @@ public class WarehouseController {
 
     @PostMapping("/stock/receipts")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.receipt')")
     public List<MovementView> receive(@Valid @RequestBody ReceiptRequest request) {
+        requireCentral(request.warehouseId());
         List<MovementView> result = stock.receive(request);
         // Надходження за заявкою: статус заявки — у її задачу
         if (request.requestId() != null) {
@@ -291,21 +290,22 @@ public class WarehouseController {
 
     /** Шаблон надходження: «Позиція» — випадаючий список позицій довідника. */
     @GetMapping("/stock/receipts/template")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.receipt')")
     public ResponseEntity<byte[]> receiptTemplate(@RequestParam(name = "lang", defaultValue = "uk") String lang) {
         return com.safetics.core.export.TableImport.download(stock.receiptTemplate(lang));
     }
 
     /** Рядки надходження з XLSX / CSV — у форму (нічого не записується). */
     @PostMapping(path = "/stock/receipts/parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.receipt')")
     public WarehouseDtos.ReceiptFileResult parseReceipt(@RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
         return stock.parseReceipt(com.safetics.core.export.TableImport.read(file));
     }
 
     @PostMapping("/stock/inventory")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.inventory')")
     public InventoryResult inventory(@Valid @RequestBody InventoryRequest request) {
+        requireCentral(request.warehouseId());
         return stock.inventory(request);
     }
 
@@ -346,6 +346,20 @@ public class WarehouseController {
         org.springframework.security.core.Authentication auth =
                 org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
+    }
+
+    /**
+     * Дія на центральному складі — лише з «Усі склади й центральний» (warehouse.view); склади проєктів обмежує
+     * видимість проєкту (RLS). Невідомий склад — далі сервіс відповість «не знайдено».
+     */
+    private void requireCentral(UUID warehouseId) {
+        if (warehouseId == null || has("warehouse.view")) {
+            return;
+        }
+        boolean central = stock.warehouses(true, null).stream().anyMatch(w -> w.central() && w.id().equals(warehouseId));
+        if (central) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "central_warehouse", Map.of());
+        }
     }
 
     /** Без «Склад: перегляд» (усі склади) — лише в межах видимого проєкту: projectId обов'язковий. */

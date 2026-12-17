@@ -326,7 +326,7 @@ public class TransferService {
         return request(id);
     }
 
-    /** Відповідальні за заявки: активні користувачі з warehouse.manage; preferred — за замовчуванням для складу. */
+    /** Відповідальні за заявки: активні користувачі з warehouse.request; preferred — за замовчуванням для складу. */
     public List<WarehouseDtos.SupplyAssigneeView> assignees(UUID warehouseId) {
         UUID preferred = null;
         if (warehouseId != null) {
@@ -341,8 +341,8 @@ public class TransferService {
                         select distinct u.id, u.full_name
                         from membership m
                                  join app_user u on u.id = m.user_id
-                                 join role_permission rp on rp.role_id = m.role_id and rp.permission_code = 'warehouse.manage'
                         where m.company_id = ? and m.status = 'active'
+                          and member_has_permission(m.company_id, m.user_id, 'warehouse.request')
                         order by u.full_name
                         """)
                 .param(TenantContext.requireCompanyId())

@@ -1025,6 +1025,76 @@
         }
       }
     },
+    "/api/v1/members/{userId}/access": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "operationId": "access",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberAccessView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "operationId": "saveAccess",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberAccessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberAccessView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/lookup-values/{id}": {
       "put": {
         "tags": [
@@ -4655,7 +4725,7 @@
         "tags": [
           "projects"
         ],
-        "operationId": "access",
+        "operationId": "access_1",
         "parameters": [
           {
             "name": "id",
@@ -12473,6 +12543,51 @@
           "fullName",
           "id",
           "version"
+        ]
+      },
+      "MemberAccessRequest": {
+        "type": "object",
+        "properties": {
+          "extraRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allProjects": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allProjects",
+          "extraRoles"
+        ]
+      },
+      "MemberAccessView": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "extraRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allProjects": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "allProjects",
+          "extraRoles",
+          "role",
+          "userId"
         ]
       },
       "LookupValueRequest": {

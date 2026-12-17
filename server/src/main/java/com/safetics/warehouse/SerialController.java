@@ -32,7 +32,7 @@ import com.safetics.warehouse.WarehouseDtos.SerialWriteOffRequest;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Серійні одиниці: перегляд — warehouse.view; встановлення, зняття, списання — warehouse.manage. */
+/** Серійні одиниці: перегляд — warehouse.view / warehouse.project; встановлення, зняття, списання — warehouse.serial. */
 @RestController
 @RequestMapping("/api/v1/stock/serials")
 @Tag(name = "warehouse")
@@ -125,25 +125,25 @@ public class SerialController {
 
     /** Вільні номери «КОД-0001» для надходження без заводських номерів (нічого не записує). */
     @PostMapping("/generate")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.receipt')")
     public List<String> generate(@Valid @RequestBody SerialGenerateRequest request) {
         return serials.generate(request.itemId(), request.count());
     }
 
     @PostMapping("/{id}/install")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.serial')")
     public SerialUnitView install(@PathVariable UUID id, @Valid @RequestBody SerialInstallRequest request) {
         return serials.install(id, request);
     }
 
     @PostMapping("/{id}/remove")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.serial')")
     public SerialUnitView remove(@PathVariable UUID id, @Valid @RequestBody SerialRemoveRequest request) {
         return serials.remove(id, request);
     }
 
     @PostMapping("/{id}/write-off")
-    @PreAuthorize("hasAuthority('warehouse.manage')")
+    @PreAuthorize("hasAuthority('warehouse.serial')")
     public SerialUnitView writeOff(@PathVariable UUID id, @Valid @RequestBody SerialWriteOffRequest request) {
         return serials.writeOff(id, request);
     }

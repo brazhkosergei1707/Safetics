@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{userId}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["access"];
+        put: operations["saveAccess"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lookup-values/{id}": {
         parameters: {
             query?: never;
@@ -1483,7 +1499,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["access"];
+        get: operations["access_1"];
         put?: never;
         post: operations["grantAccess"];
         delete?: never;
@@ -4159,6 +4175,17 @@ export interface components {
             version: number;
             archived: boolean;
         };
+        MemberAccessRequest: {
+            extraRoles: string[];
+            allProjects: boolean;
+        };
+        MemberAccessView: {
+            /** Format: uuid */
+            userId: string;
+            role: string;
+            extraRoles: string[];
+            allProjects: boolean;
+        };
         LookupValueRequest: {
             /** Format: uuid */
             parentId?: string;
@@ -6700,6 +6727,54 @@ export interface operations {
             };
         };
     };
+    access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MemberAccessView"];
+                };
+            };
+        };
+    };
+    saveAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MemberAccessView"];
+                };
+            };
+        };
+    };
     updateLookupValue: {
         parameters: {
             query?: never;
@@ -9085,7 +9160,7 @@ export interface operations {
             };
         };
     };
-    access: {
+    access_1: {
         parameters: {
             query?: never;
             header?: never;

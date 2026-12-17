@@ -40,7 +40,8 @@ public final class PermissionCatalog {
         add("reports", Scope.PORTAL, "report.review");
         add("items", Scope.STAFF, "item.view");
         add("items", Scope.PORTAL, "item.view_client");
-        add("warehouse", Scope.STAFF, "warehouse.project", "warehouse.view", "warehouse.manage");
+        add("warehouse", Scope.STAFF, "warehouse.project", "warehouse.request", "warehouse.receipt", "warehouse.transfer",
+                "warehouse.inventory", "warehouse.serial", "warehouse.view", "warehouse.manage");
         add("warehouse", Scope.PORTAL, "warehouse.view_client");
         add("monthly", Scope.STAFF, "monthly_report.manage");
         add("monthly", Scope.PORTAL, "monthly_report.approve");

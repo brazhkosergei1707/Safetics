@@ -58,10 +58,9 @@ public class AlertService {
                             select distinct m.company_id, m.user_id, cast(? as uuid), cast(? as text), cast(? as text),
                                             cast(? as uuid)
                             from membership m
-                                     join role_permission rp on rp.role_id = m.role_id and rp.permission_code = 'project.manage'
                             where m.company_id = ? and m.status = 'active'
-                              and (exists (select 1 from role_permission r2
-                                           where r2.role_id = m.role_id and r2.permission_code = 'project.access_all')
+                              and member_has_permission(m.company_id, m.user_id, 'project.manage')
+                              and (member_all_projects(m.company_id, m.user_id)
                                    or exists (select 1 from project_access pa where pa.project_id = ? and pa.user_id = m.user_id))
                             """)
                     .params(projectId, kind, title.length() > 300 ? title.substring(0, 300) : title, taskId,

@@ -242,8 +242,9 @@ public class ForecastService {
         } else {
             List<UUID> keepers = db.sql("""
                             select distinct m.user_id
-                            from membership m join role_permission rp on rp.role_id = m.role_id and rp.permission_code = 'warehouse.manage'
+                            from membership m
                             where m.company_id = ? and m.status = 'active'
+                              and member_has_permission(m.company_id, m.user_id, 'warehouse.receipt')
                             """)
                     .param(TenantContext.requireCompanyId()).query(UUID.class).list();
             alerts.notifyUsers(null, kind, title, null, keepers);

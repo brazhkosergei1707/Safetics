@@ -212,8 +212,7 @@ public class TaskWorkflow {
                                  join app_user u on u.id = m.user_id
                         where m.company_id = app_company_id() and m.status = 'active'
                           and r.base_code not in ('client_rep', 'client_manager')
-                          and (exists (select 1 from role_permission rp
-                                       where rp.role_id = m.role_id and rp.permission_code = 'project.access_all')
+                          and (member_all_projects(m.company_id, m.user_id)
                                or exists (select 1 from project_access pa where pa.project_id = :project and pa.user_id = m.user_id))
                         union
                         select u.id, u.full_name, true as client
@@ -1928,8 +1927,7 @@ public class TaskWorkflow {
                               and m.user_id = :user
                               and m.status = 'active'
                               and r.base_code not in ('client_rep', 'client_manager')
-                              and (exists (select 1 from role_permission rp
-                                           where rp.role_id = m.role_id and rp.permission_code = 'project.access_all')
+                              and (member_all_projects(m.company_id, m.user_id)
                                    or exists (select 1 from project_access pa
                                               where pa.project_id = :project and pa.user_id = :user)))
                         """)

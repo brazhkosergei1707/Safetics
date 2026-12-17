@@ -57,14 +57,23 @@ const amount = (value: number, lang: string) => value.toLocaleString(lang === 'u
 
 /**
  * Склад: залишки позицій витрат по складах, журнал рухів (надходження, витрати з рапортів і задач, сторно,
- * інвентаризація) з експортом, склади (центральний і склади проєктів). Надходження й інвентаризація — warehouse.manage.
+ * інвентаризація) з експортом, склади (центральний і склади проєктів). Дії — warehouse.receipt / inventory / transfer /
+ * request / serial; склади й налаштування — warehouse.manage.
  */
 export function WarehousePage() {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const { message } = App.useApp()
   const { data: session } = useSession()
+  // Налаштування (склади, мінімуми, паливо) — warehouse.manage; дії — окремими дозволами
   const canManage = hasPermission(session, 'warehouse.manage')
+  const can = {
+    receipt: hasPermission(session, 'warehouse.receipt'),
+    inventory: hasPermission(session, 'warehouse.inventory'),
+    transfer: hasPermission(session, 'warehouse.transfer'),
+    request: hasPermission(session, 'warehouse.request'),
+    serial: hasPermission(session, 'warehouse.serial'),
+  }
   const warehouses = useWarehouses(true)
   const projects = useProjects()
   const items = useConsumableItems(true)
@@ -90,7 +99,7 @@ export function WarehousePage() {
     serial: i.serialTracked,
   }))
   // Власник залишку: порожньо — компанія, інакше замовник (давальницьке)
-  const customers = useCustomers({}, canManage)
+  const customers = useCustomers({}, can.receipt || can.inventory || can.transfer)
   const ownerOptions = (customers.data ?? []).map((c) => ({ value: c.id, label: c.name }))
 
   const filters = (
@@ -182,7 +191,7 @@ export function WarehousePage() {
           align: 'right',
           render: (_, r) => (r.inTransit ? `${amount(r.inTransit, lang)} ${r.unit}` : ''),
         },
-        ...(canManage
+        ...(can.inventory
           ? [
               {
                 key: 'actions',
@@ -310,15 +319,15 @@ export function WarehousePage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           {t('stock.title')}
         </Typography.Title>
-        {canManage && (
-          <Flex gap={8}>
+        <Flex gap={8}>
+          {can.receipt && (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setReceipt({})}>
               {t('stock.receipt')}
             </Button>
-            <Button onClick={() => setInventory({})}>{t('stock.inventory')}</Button>
-            <Button onClick={() => setEditing({})}>{t('stock.newWarehouse')}</Button>
-          </Flex>
-        )}
+          )}
+          {can.inventory && <Button onClick={() => setInventory({})}>{t('stock.inventory')}</Button>}
+          {canManage && <Button onClick={() => setEditing({})}>{t('stock.newWarehouse')}</Button>}
+        </Flex>
       </Flex>
       <Typography.Text type="secondary">{t('stock.hint')}</Typography.Text>
       <Tabs
@@ -346,14 +355,14 @@ export function WarehousePage() {
           {
             key: 'transfers',
             label: t('stock.transfers'),
-            children: <TransfersTab canManage={canManage} onNew={() => setTransfer({})} />,
+            children: <TransfersTab canManage={can.transfer} onNew={() => setTransfer({})} />,
           },
           {
             key: 'requests',
             label: t('stock.requests'),
             children: (
               <RequestsTab
-                canManage={canManage}
+                canManage={can.request}
                 warehouses={activeWarehouses}
                 itemOptions={itemOptions}
                 label={warehouseLabel}
@@ -365,7 +374,7 @@ export function WarehousePage() {
           {
             key: 'serials',
             label: t('stock.serialsTab'),
-            children: <SerialsTab canManage={canManage} warehouses={activeWarehouses} itemOptions={itemOptions.filter((o) => o.serial)} label={warehouseLabel} />,
+            children: <SerialsTab canManage={can.serial} warehouses={activeWarehouses} itemOptions={itemOptions.filter((o) => o.serial)} label={warehouseLabel} />,
           },
           { key: 'fuel', label: t('fuel.tab'), children: <FuelTab canManage={canManage} /> },
           { key: 'warehouses', label: t('stock.warehouses'), children: warehouseTable },
