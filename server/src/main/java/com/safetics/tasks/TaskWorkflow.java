@@ -990,8 +990,13 @@ public class TaskWorkflow {
             }
             UUID who = assignee != null ? assignee : defaultSupplyAssignee(project);
             String trimmed = title.length() > 300 ? title.substring(0, 300) : title;
+            // «Потрібно до» в минулому (або раніше за сьогодні в поясі проєкту) — початок не пізніше терміну
+            LocalDate start = projects.today(project);
+            if (due != null && due.isBefore(start)) {
+                start = due;
+            }
             UUID id = insertTask(project.id(), type, type.statuses().getFirst(), trimmed, description, who, currentUserId(),
-                    null, null, null, projects.today(project), due, new LinkedHashMap<>());
+                    null, null, null, start, due, new LinkedHashMap<>());
             history(id, "create", Map.of("type", type.code(), "title", trimmed, "status", type.statuses().getFirst().code()));
             audit.record("task", id, "create", Map.of("projectId", project.id(), "bySystem", SUPPLY_TYPE));
             return id;

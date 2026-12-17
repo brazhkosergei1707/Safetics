@@ -131,8 +131,9 @@ class TransferTest extends AbstractIntegrationTest {
         assertThat(admin.post("/api/v1/stock/requests/" + requestId + "/cancel", Map.of()).str("error")).isEqualTo("request_status");
 
         // Задачу скасовано — заявку теж
+        // «Потрібно до» вчора — задача все одно створюється (прострочена)
         Response another = admin.post("/api/v1/stock/requests", Map.of("warehouseId", site, "assigneeId", managerId.toString(),
-                "lines", List.of(Map.of("itemId", diesel, "quantity", 5))));
+                "neededBy", today().minusDays(1).toString(), "lines", List.of(Map.of("itemId", diesel, "quantity", 5))));
         assertThat(another.status()).as(another.toString()).isEqualTo(201);
         Response anotherTask = admin.get("/api/v1/tasks/" + another.str("taskId"));
         Response cancelled = admin.post("/api/v1/tasks/" + another.str("taskId") + "/status",
