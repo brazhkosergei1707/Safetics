@@ -61,6 +61,16 @@ public class AccountService {
     public record RoleRef(UUID id, String code, String baseCode) {
     }
 
+    /**
+     * Адмін видає й те, чого свідомо не має: облік людей, дозволи замовника (усі з областю «портал» у каталозі —
+     * роль «Менеджер замовника» тощо) і дозволи поза каталогом (старі, у ролях не показуються).
+     */
+    static boolean adminGrantable(String code) {
+        return ADMIN_GRANTABLE_WITHOUT_OWN.contains(code)
+                || com.safetics.roles.PermissionCatalog.find(code)
+                .map(e -> e.scope() == com.safetics.roles.PermissionCatalog.Scope.PORTAL).orElse(true);
+    }
+
     /** Дозволи, яких адмін свідомо не має (облік людей, дії замовника), але може видати ролі. */
     public static final Set<String> ADMIN_GRANTABLE_WITHOUT_OWN = Set.of("personnel.manage", "report.review",
             "monthly_report.approve");
@@ -183,7 +193,7 @@ public class AccountService {
         Set<String> own = currentPermissions();
         boolean admin = own.contains("staff.manage");
         return permissions.stream()
-                .allMatch(code -> own.contains(code) || (admin && ADMIN_GRANTABLE_WITHOUT_OWN.contains(code)));
+                .allMatch(code -> own.contains(code) || (admin && adminGrantable(code)));
     }
 
     /** Системна роль (base_code), на основі якої роль користувача в поточній компанії, якщо членство активне. */

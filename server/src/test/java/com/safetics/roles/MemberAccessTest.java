@@ -79,6 +79,11 @@ class MemberAccessTest extends AbstractIntegrationTest {
         assertThat(permissions(after)).as("права обох ролей").contains("project.manage", "task.view", "warehouse.receipt");
         assertThat(codes(after)).contains("AC-1");
 
+        // Адмін видає й роль замовника (дозволів порталу в нього самого немає)
+        Response client = admin.put(access(), Map.of("extraRoles", List.of("manager", "client_manager"), "allProjects", true));
+        assertThat(client.status()).as(client.toString()).isEqualTo(200);
+        assertThat(client.str("extraRoles")).contains("client_manager");
+
         // Прибрати — права й проєкти зникають
         admin.put(access(), Map.of("extraRoles", List.of(), "allProjects", false));
         TestApi again = TestApi.loggedIn(port, "+380679999902", PASSWORD);
