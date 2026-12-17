@@ -150,7 +150,7 @@ function MainTab({ userId }: { userId: string }) {
           <Flex gap={8} align="center" wrap>
             {u.phone ?? '—'}
             {u.login !== 'ok' && <Tag>{t(`users.loginStates.${u.login}`)}</Tag>}
-            {!self && !u.portal && (u.login === 'no_phone' || u.login === 'no_password') && (
+            {!self && (u.login === 'no_phone' || u.login === 'no_password') && (
               <Button size="small" icon={<KeyOutlined />} onClick={() => setLoginOpen(true)} data-testid="user-open-login">
                 {u.login === 'no_phone' ? t('users.addPhone') : t('users.setPassword')}
               </Button>
@@ -160,7 +160,7 @@ function MainTab({ userId }: { userId: string }) {
         <Descriptions.Item label={t('users.status')}>
           <Flex gap={8} align="center">
             <Tag color={u.status === 'disabled' ? 'red' : 'green'}>{u.status === 'disabled' ? t('users.disabled') : t('users.active')}</Tag>
-            {!self && !u.portal && (
+            {!self && (
               <Popconfirm
                 title={u.status === 'disabled' ? t('users.enableConfirm') : t('users.disableConfirm')}
                 onConfirm={() => setEnabled.mutate({ userId, enabled: u.status === 'disabled' }, { onError })}
@@ -170,7 +170,6 @@ function MainTab({ userId }: { userId: string }) {
                 </Button>
               </Popconfirm>
             )}
-            {u.portal && <Typography.Text type="secondary">{t('users.portalHint')}</Typography.Text>}
           </Flex>
         </Descriptions.Item>
         <Descriptions.Item label={t('users.kind')}>{t(`rolesAdmin.kinds.${u.kind}`)}</Descriptions.Item>
@@ -333,7 +332,6 @@ function ProjectsTab({ userId }: { userId: string }) {
   const save = useSaveMemberAccess()
   const action = useUserProjectAction()
   const [adding, setAdding] = useState<string | null>(null)
-  const u = useUser(userId).data!
   const onError = (e: Error) => message.error(errorMessage(e, t))
   const own = new Set((projects.data ?? []).map((p) => p.projectId))
   const options = (all.data ?? []).filter((p) => !own.has(p.id)).map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))
@@ -353,9 +351,6 @@ function ProjectsTab({ userId }: { userId: string }) {
         <Typography.Text>{t('users.allProjects')}</Typography.Text>
         <Typography.Text type="secondary">{t('users.allProjectsHint')}</Typography.Text>
       </Flex>
-      {u.kind === 'portal' && u.customerName && (
-        <Typography.Text type="secondary">{t('users.customerProjectsHint', { customer: u.customerName })}</Typography.Text>
-      )}
       <Table<UserProject>
         rowKey="projectId"
         size="small"
@@ -412,8 +407,9 @@ function RolesTab({ userId }: { userId: string }) {
   }
   const extra = access.data?.extraRoles ?? []
   const free = (roles.data ?? []).filter((r) => r.code !== u.role && !extra.includes(r.code))
+  // Основна роль — того ж виду: представнику — роль замовника, іншим — роль компанії
   const staffOptions = (roles.data ?? [])
-    .filter((r) => !PORTAL_BASES.includes(r.baseCode))
+    .filter((r) => PORTAL_BASES.includes(r.baseCode) === u.portal)
     .map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
   const setExtra = (codes: string[]) => save.mutate({ userId, extraRoles: codes, allProjects: !!access.data?.allProjects }, { onError })
 
@@ -422,7 +418,7 @@ function RolesTab({ userId }: { userId: string }) {
       {self && <Typography.Text type="secondary">{t('users.selfHint')}</Typography.Text>}
       <Flex gap={8} align="center" wrap>
         <Typography.Text strong>{t('users.mainRole')}:</Typography.Text>
-        {!u.portal && !self ? (
+        {!self ? (
           <Select
             style={{ minWidth: 220 }}
             value={u.role}

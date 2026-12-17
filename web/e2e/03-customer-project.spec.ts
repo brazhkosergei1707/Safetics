@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { t } from './support/i18n.ts'
 import { PASSWORD, PEOPLE, type Person, phone, save, state } from './support/state.ts'
-import { as, choose, dialog, firstOfLastMonth, options, pickDate, row, label, submitAndClose } from './support/ui.ts'
+import { as, button, choose, dialog, firstOfLastMonth, options, pickDate, row, label, submitAndClose, tab } from './support/ui.ts'
 
 // Розділ 3 регресійного плану: замовник, контактні особи з порталом, проєкт з відповідальним менеджером.
 test.describe.configure({ mode: 'serial' })
@@ -68,6 +68,16 @@ test('3.3–3.4 проєкт: відповідальним — лише роль
     await form.getByRole('button', { name: '2×12', exact: true }).click()
     await submitAndClose(form, t('common.save'))
     await expect(page.getByRole('heading', { level: 2 })).toContainText(code)
+    if (withManager) {
+      // Крок В: представники замовника бачать лише проєкти зі свого списку — доступ дає ГМ
+      await tab(page, t('projects.tabs.access'))
+      const panel = page.getByRole('tabpanel').filter({ visible: true }).first()
+      for (const person of ['clientRep', 'clientManager'] as const) {
+        await choose(page, panel.locator('.ant-select').first(), PEOPLE[person].name)
+        await panel.getByRole('button', { name: button(t('projects.grantAccess')) }).click()
+        await expect(row(panel, PEOPLE[person].name)).toBeVisible()
+      }
+    }
   }
   await page.goto('/projects')
   await expect(row(page, s.projectCode)).toBeVisible()

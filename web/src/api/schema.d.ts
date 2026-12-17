@@ -4689,6 +4689,8 @@ export interface components {
             employmentType?: string;
             organization?: string;
             notes?: string;
+            /** Format: uuid */
+            customerId?: string;
         };
         UserProjectRequest: {
             /** Format: uuid */

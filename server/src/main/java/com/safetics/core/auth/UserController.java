@@ -89,7 +89,8 @@ public class UserController {
      * (не ширша за власні права), профіль — посада, тип зайнятості, організація, примітки.
      */
     public record AddUserRequest(String phone, @NotBlank String fullName, @NotBlank String role, String password,
-                                 UUID positionId, String employmentType, String organization, String notes) {
+                                 UUID positionId, String employmentType, String organization, String notes,
+                                 UUID customerId) {
     }
 
     /** Відкрити вхід: телефон (якщо його ще немає) і / або пароль. */
@@ -202,7 +203,7 @@ public class UserController {
     public CompanyUserView add(@Valid @RequestBody AddUserRequest request) {
         UUID userId = people.createPerson(request.fullName(), request.phone(), request.password(), request.role(),
                 new com.safetics.personnel.PersonnelService.Profile(request.positionId(), request.employmentType(),
-                        request.organization(), request.notes()));
+                        request.organization(), request.notes()), request.customerId());
         return get(userId);
     }
 
@@ -210,7 +211,7 @@ public class UserController {
     @Transactional
     public CompanyUserView changeRole(@PathVariable("userId") UUID userId, @Valid @RequestBody ChangeRoleRequest request) {
         CompanyUserView user = editable(userId);
-        requireNotPortal(request.role());
+        requireSameKind(request.role(), user.portal());
         accounts.requireNotMoreThanOwn(user.role());
         accounts.requireNotMoreThanOwn(request.role());
         withLastAdminCheck(() -> db.sql("""
@@ -274,23 +275,23 @@ public class UserController {
                 .orElseThrow(ApiException::notFound);
     }
 
-    /** Себе не змінюють (щоб не втратити доступ), учасників порталу — через контактних осіб. */
+    /** Себе не змінюють (щоб не втратити доступ); представники замовника — як усі (крок В). */
     private CompanyUserView editable(UUID userId) {
         CompanyUserView user = get(userId);
         if (userId.equals(TenantContext.current().map(TenantContext.Tenant::userId).orElse(null))) {
             throw ApiException.conflict("cannot_change_self");
         }
-        if (user.portal()) {
-            throw ApiException.conflict("portal_member");
-        }
         return user;
     }
 
-    /** Будь-яка роль компанії, крім ролей порталу (представників замовника — у картці замовника до кроку В). */
-    private void requireNotPortal(String role) {
-        boolean staff = accounts.companyRole(role).map(r -> !AccountService.PORTAL_ROLES.contains(r.baseCode()))
+    /**
+     * Основна роль — того ж виду: представнику замовника — роль замовника, іншим — роль компанії (дозволи ролей
+     * замовника інші, а представник прив'язаний до замовника).
+     */
+    private void requireSameKind(String role, boolean portal) {
+        boolean ok = accounts.companyRole(role).map(r -> AccountService.PORTAL_ROLES.contains(r.baseCode()) == portal)
                 .orElse(false);
-        if (!staff) {
+        if (!ok) {
             throw ApiException.validation("role", "invalid_option");
         }
     }

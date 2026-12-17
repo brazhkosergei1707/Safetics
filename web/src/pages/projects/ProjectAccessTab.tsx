@@ -14,8 +14,8 @@ import {
 import { useRoleLabel } from '../../api/roles'
 
 /**
- * Хто бачить проєкт. Адмін і керівник бачать усі проєкти без окремого доступу; представники
- * замовника — проєкти свого замовника. Тут — доступ для решти (менеджери, супервайзери, виконавці).
+ * Хто бачить проєкт. Люди з «Усі проєкти» бачать усі без окремого доступу; решта, зокрема представники
+ * замовника (крок В), — лише проєкти зі свого списку.
  */
 export function ProjectAccessTab({ project }: { project: Project }) {
   const { t } = useTranslation()
@@ -29,7 +29,7 @@ export function ProjectAccessTab({ project }: { project: Project }) {
 
   const withAccess = new Set((access.data ?? []).map((a) => a.userId))
   const candidates = (members.data ?? []).filter(
-    (m) => m.status === 'active' && !m.portal && !m.allProjects && !withAccess.has(m.userId),
+    (m) => m.status === 'active' && !m.allProjects && !withAccess.has(m.userId),
   )
   const allProjects = (members.data ?? []).filter((m) => m.status === 'active' && m.allProjects)
 

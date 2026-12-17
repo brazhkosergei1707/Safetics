@@ -14225,6 +14225,10 @@
           },
           "notes": {
             "type": "string"
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [

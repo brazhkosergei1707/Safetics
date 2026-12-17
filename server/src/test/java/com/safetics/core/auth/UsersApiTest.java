@@ -53,7 +53,7 @@ class UsersApiTest extends AbstractIntegrationTest {
     @Test
     void addUserWithRole() {
         assertThat(admin.post("/api/v1/users", Map.of("phone", "+380679200010", "fullName", "Director",
-                "role", "client_rep", "password", "director-pass")).field("role")).isEqualTo("invalid_option");
+                "role", "client_rep", "password", "director-pass")).field("customerId")).as("представнику — замовник").isEqualTo("required");
         assertThat(admin.post("/api/v1/users", Map.of("phone", "+380679200010", "fullName", "Director",
                 "role", "director", "password", "short")).field("password")).isEqualTo("too_short");
         Response added = admin.post("/api/v1/users", Map.of("phone", "+380679200010", "fullName", "Director",
@@ -76,6 +76,38 @@ class UsersApiTest extends AbstractIntegrationTest {
         Response head = admin.post("/api/v1/users", Map.of("phone", "+380679200012", "fullName", "Head",
                 "role", "head_manager", "password", "head-pass"));
         assertThat(head.str("role")).isEqualTo("head_manager");
+    }
+
+    @Test
+    void customerRepresentativeAddedInUsers() {
+        // Крок В: представник замовника — звичайна людина; доступ лише до проєктів зі списку
+        String customer = admin.post("/api/v1/customers", Map.of("name", "Users Customer")).str("id");
+        java.util.Map<String, Object> body = new java.util.HashMap<>();
+        body.put("code", "USR-C1");
+        body.put("name", "Customer project");
+        body.put("customerId", customer);
+        body.put("timeZone", "UTC");
+        body.put("startDate", java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString());
+        body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", 720)));
+        String active = admin.post("/api/v1/projects", body).str("id");
+
+        Response rep = admin.post("/api/v1/users", Map.of("fullName", "Rep In Users", "phone", "+380679200030",
+                "role", "client_rep", "password", "rep-password", "customerId", customer));
+        assertThat(rep.status()).as(rep.toString()).isEqualTo(201);
+        assertThat(rep.str("kind")).isEqualTo("portal");
+        assertThat(rep.str("customerName")).isEqualTo("Users Customer");
+        TestApi portal = TestApi.loggedIn(port, "+380679200030", "rep-password");
+        assertThat(portal.get("/api/v1/projects/" + active).status()).as("поточні проєкти замовника — разово").isEqualTo(200);
+
+        body.put("code", "USR-C2");
+        String later = admin.post("/api/v1/projects", body).str("id");
+        assertThat(portal.get("/api/v1/projects/" + later).status()).as("новий — лише вручну").isEqualTo(404);
+        assertThat(admin.post("/api/v1/users/" + rep.str("userId") + "/projects", Map.of("projectId", later)).status())
+                .isEqualTo(200);
+        assertThat(portal.get("/api/v1/projects/" + later).status()).isEqualTo(200);
+
+        // Вимкнути — як будь-кого
+        assertThat(admin.post("/api/v1/users/" + rep.str("userId") + "/disable", Map.of()).str("status")).isEqualTo("disabled");
     }
 
     @Test
@@ -133,7 +165,8 @@ class UsersApiTest extends AbstractIntegrationTest {
                 .isEqualTo(403);
         assertThat(admin.put("/api/v1/users/" + adminId + "/role", Map.of("role", "manager")).str("error"))
                 .isEqualTo("cannot_change_self");
-        assertThat(admin.post("/api/v1/users/" + portalId + "/disable", Map.of()).str("error")).isEqualTo("portal_member");
+        assertThat(admin.put("/api/v1/users/" + portalId + "/role", Map.of("role", "manager")).field("role"))
+                .as("представнику — лише роль замовника").isEqualTo("invalid_option");
         List<?> users = admin.get("/api/v1/users").list();
         assertThat(users).hasSizeGreaterThanOrEqualTo(2);
         assertThat(users).as("усі люди з входом: офіс, виконавці, портал").extracting(u -> (Object) ((Map<?, ?>) u).get("kind"))

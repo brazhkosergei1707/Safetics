@@ -222,6 +222,7 @@ public class TaskWorkflow {
                                  join role r on r.id = m.role_id
                                  join app_user u on u.id = cc.user_id
                         where p.id = :project and cc.archived_at is null and m.status = 'active' and r.base_code = 'client_rep'
+                          and exists (select 1 from project_access pa where pa.project_id = p.id and pa.user_id = cc.user_id)
                         order by client, full_name
                         """)
                 .param("project", projectId)
@@ -1728,7 +1729,8 @@ public class TaskWorkflow {
                                      join membership m on m.company_id = cc.company_id and m.user_id = cc.user_id
                                      join role r on r.id = m.role_id
                             where p.id = :project and cc.user_id = :user and cc.archived_at is null
-                              and m.status = 'active' and r.base_code = 'client_rep')
+                              and m.status = 'active' and r.base_code = 'client_rep'
+                              and exists (select 1 from project_access pa where pa.project_id = p.id and pa.user_id = cc.user_id))
                         """)
                 .param("project", project.id()).param("user", approverId).query(Boolean.class).single());
         if (Boolean.TRUE.equals(client)) {

@@ -6,6 +6,7 @@ import { hasPermission, useSession } from '../../api/auth'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { EMPLOYMENT_TYPES, usePositions } from '../../api/personnel'
 import { PORTAL_BASES, useRoleLabel, useRoleNames } from '../../api/roles'
+import { useCustomers } from '../../api/customers'
 import { type CompanyUser, useAddUser, useUsers } from '../../api/users'
 import { localized } from '../../i18n/localized'
 import { PositionsTab } from '../personnel/PositionsTab'
@@ -20,6 +21,7 @@ interface AddValues {
   employmentType: string
   organization?: string
   notes?: string
+  customerId?: string
 }
 
 const LOGIN_COLORS: Record<CompanyUser['login'], string> = {
@@ -70,10 +72,13 @@ function PeopleTab() {
     const i = ['worker', 'manager', 'head_manager', 'director', 'admin'].indexOf(code)
     return i < 0 ? 99 : i
   }
+  // Крок В: ролі замовника — теж тут, з обов'язковим «Замовник»
   const roleOptions = (roleNames.data ?? [])
-    .filter((r) => !PORTAL_BASES.includes(r.baseCode))
     .sort((a, b) => order(a.code) - order(b.code))
     .map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
+  const chosenRole = Form.useWatch('role', form)
+  const portalRole = (roleNames.data ?? []).some((r) => r.code === chosenRole && PORTAL_BASES.includes(r.baseCode))
+  const customers = useCustomers({}, portalRole)
   const positionOptions = (positions.data ?? []).map((p) => ({ value: p.id, label: localized(p.name, i18n.language) }))
   const positionName = (id?: string | null) => localized(positions.data?.find((p) => p.id === id)?.name, i18n.language)
 
@@ -206,11 +211,6 @@ function PeopleTab() {
             render: (_, u) =>
               u.allProjects ? (
                 <Tag color="gold">{t('users.allProjects')}</Tag>
-              ) : u.kind === 'portal' && u.customerName ? (
-                <Typography.Text type="secondary">
-                  {u.customerName}
-                  {u.projects > 0 ? ` + ${u.projects}` : ''}
-                </Typography.Text>
               ) : (
                 u.projects || '—'
               ),
@@ -235,20 +235,38 @@ function PeopleTab() {
           <Form.Item name="phone" label={t('customers.phone')} extra={t('personnel.phoneHint')}>
             <Input />
           </Form.Item>
-          <Form.Item name="positionId" label={t('personnel.position')}>
-            <Select allowClear showSearch={{ optionFilterProp: 'label' }} options={positionOptions} />
-          </Form.Item>
-          <Flex gap={12}>
-            <Form.Item name="employmentType" label={t('personnel.employmentType')} style={{ flex: 1 }}>
-              <Select options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: t(`personnel.employment.${v}`) }))} />
-            </Form.Item>
-            <Form.Item name="organization" label={t('personnel.organization')} style={{ flex: 1 }}>
-              <Input />
-            </Form.Item>
-          </Flex>
           <Form.Item name="role" label={t('session.role')} rules={[{ required: true }]} extra={t('users.roleHint')}>
             <Select options={roleOptions} data-testid="add-person-role" />
           </Form.Item>
+          {portalRole ? (
+            <Form.Item
+              name="customerId"
+              label={t('users.customer')}
+              extra={t('users.customerHint')}
+              rules={[{ required: true, message: t('validation.required') }]}
+            >
+              <Select
+                showSearch={{ optionFilterProp: 'label' }}
+                loading={customers.isPending}
+                options={(customers.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
+                data-testid="add-person-customer"
+              />
+            </Form.Item>
+          ) : (
+            <>
+              <Form.Item name="positionId" label={t('personnel.position')}>
+                <Select allowClear showSearch={{ optionFilterProp: 'label' }} options={positionOptions} />
+              </Form.Item>
+              <Flex gap={12}>
+                <Form.Item name="employmentType" label={t('personnel.employmentType')} style={{ flex: 1 }}>
+                  <Select options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: t(`personnel.employment.${v}`) }))} />
+                </Form.Item>
+                <Form.Item name="organization" label={t('personnel.organization')} style={{ flex: 1 }}>
+                  <Input />
+                </Form.Item>
+              </Flex>
+            </>
+          )}
           <Form.Item name="password" label={t('customers.initialPassword')} extra={t('users.passwordHint')}>
             <Input.Password autoComplete="new-password" />
           </Form.Item>

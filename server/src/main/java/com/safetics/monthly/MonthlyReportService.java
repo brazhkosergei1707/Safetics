@@ -144,7 +144,8 @@ public class MonthlyReportService {
                                  join membership m on m.company_id = c.company_id and m.user_id = c.user_id and m.status = 'active'
                                  join role r on r.id = m.role_id and r.base_code = 'client_manager'
                         where c.customer_id = ? and c.user_id is not null
-                        """).param(project.customerId()).query(UUID.class).list());
+                          and exists (select 1 from project_access pa where pa.project_id = ? and pa.user_id = c.user_id)
+                        """).params(project.customerId(), project.id()).query(UUID.class).list());
         alerts.notifyUsers(project.id(), "monthly_sent", label(report) + " — v" + report.version(), null, clientManagers);
         audit.record("monthly_report", reportId, "send", Map.of("version", report.version()));
         return get(reportId);

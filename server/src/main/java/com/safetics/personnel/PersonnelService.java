@@ -93,13 +93,22 @@ public class PersonnelService {
      * Профіль — завжди. Повертає id користувача.
      */
     @Transactional
-    public UUID createPerson(String fullName, String rawPhone, String password, String roleCode, Profile profile) {
+    public UUID createPerson(String fullName, String rawPhone, String password, String roleCode, Profile profile,
+                             UUID customerId) {
         UUID companyId = TenantContext.requireCompanyId();
         String phone = normalizePhone(rawPhone);
         AccountService.RoleRef role = accounts.companyRole(roleCode).orElseThrow(() -> ApiException.validation("role", "invalid_option"));
-        if (AccountService.PORTAL_ROLES.contains(role.baseCode())) {
-            // Представників замовника поки додають у картці замовника (до кроку В)
-            throw ApiException.validation("role", "invalid_option");
+        // Крок В: представник замовника — звичайна людина; замовник обов'язковий (контактна особа замовника)
+        boolean portal = AccountService.PORTAL_ROLES.contains(role.baseCode());
+        if (portal) {
+            if (customerId == null) {
+                throw ApiException.validation("customerId", "required");
+            }
+            Boolean known = db.sql("select exists (select 1 from customer where id = ? and company_id = ? and archived_at is null)")
+                    .params(customerId, companyId).query(Boolean.class).single();
+            if (!Boolean.TRUE.equals(known)) {
+                throw ApiException.validation("customerId", "not_found");
+            }
         }
         accounts.requireNotMoreThanOwn(roleCode);
         if (password != null && !password.isEmpty() && password.length() < 8) {
@@ -123,6 +132,22 @@ public class PersonnelService {
                     .params(role.id(), companyId, userId).update();
         } else {
             throw ApiException.conflict("already_member");
+        }
+        if (portal) {
+            db.sql("""
+                            insert into customer_contact (company_id, customer_id, full_name, phone, user_id)
+                            values (?, ?, ?, ?, ?)
+                            """).params(companyId, customerId, fullName.trim(), phone, userId).update();
+            // Доступ до поточних активних проєктів замовника — разово (далі список керується вручну)
+            db.sql("""
+                            insert into project_access (company_id, project_id, user_id, granted_by)
+                            select p.company_id, p.id, ?, ?
+                            from project p
+                            where p.customer_id = ? and p.status = 'active'
+                            on conflict do nothing
+                            """).params(userId, currentUserId(), customerId).update();
+            audit.record("user", userId, "add_person", Map.of("role", roleCode, "customerId", customerId));
+            return userId;
         }
         UUID existing = db.sql("select id from personnel where company_id = ? and user_id = ?").params(companyId, userId)
                 .query(UUID.class).optional().orElse(null);
@@ -192,6 +217,7 @@ public class PersonnelService {
             }
             db.sql("update app_user set phone = ? where id = ?").params(phone, userId).update();
             db.sql("update personnel set phone = ?, updated_at = now() where user_id = ?").params(phone, userId).update();
+            db.sql("update customer_contact set phone = ?, updated_at = now() where user_id = ?").params(phone, userId).update();
         }
         if (password != null && !password.isEmpty()) {
             if (password.length() < 8) {

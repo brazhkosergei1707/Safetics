@@ -163,9 +163,24 @@ public class ContactService {
         AccountService.Granted granted = accounts.grant(contact.phone(), contact.fullName(), request.password(), request.role());
         db.sql("update customer_contact set user_id = ?, version = version + 1, updated_at = now() where id = ?")
                 .params(granted.userId(), id).update();
+        grantCustomerProjects(contact.customerId(), granted.userId());
         audit.record("customer_contact", id, "grant_portal_access",
                 Map.of("role", request.role(), "userId", granted.userId(), "newAccount", granted.newAccount()));
         return new PortalAccessResponse(get(id), granted.newAccount());
+    }
+
+    /**
+     * Крок В: представник бачить лише проєкти зі свого списку. Видаючи вхід, даємо доступ до поточних активних
+     * проєктів замовника (разово); нові проєкти — вручну.
+     */
+    public void grantCustomerProjects(UUID customerId, UUID userId) {
+        db.sql("""
+                        insert into project_access (company_id, project_id, user_id, granted_by)
+                        select p.company_id, p.id, ?, app_user_id()
+                        from project p
+                        where p.customer_id = ? and p.status = 'active'
+                        on conflict do nothing
+                        """).params(userId, customerId).update();
     }
 
     @Transactional
@@ -184,6 +199,9 @@ public class ContactService {
         }
         db.sql("update customer_contact set user_id = null, version = version + 1, updated_at = now() where id = ?")
                 .param(contactId).update();
+        // Проєкти зникають одразу (і з ще дійсним токеном); повторна видача входу дасть доступ знову
+        db.sql("delete from project_access where company_id = ? and user_id = ?")
+                .params(com.safetics.core.tenancy.TenantContext.requireCompanyId(), userId.get()).update();
         accounts.disable(userId.get());
         return true;
     }

@@ -6,7 +6,7 @@ import { as, choose, confirmPopover, dialog, expectMessage, options, row, label,
 // Розділ 2 регресійного плану: налаштування компанії адміном.
 test.describe.configure({ mode: 'serial' })
 
-test('2.1–2.2 адмін додає головного менеджера й менеджера (ролі порталу тут немає)', async ({ browser }) => {
+test('2.1–2.2 адмін додає головного менеджера й менеджера (ролі замовника — теж тут)', async ({ browser }) => {
   const page = await as(browser, 'admin')
   await page.goto('/users')
   for (const [person, role] of [
@@ -20,7 +20,7 @@ test('2.1–2.2 адмін додає головного менеджера й �
     const roles = await options(page, form.getByLabel(label(t('session.role'))))
     expect(roles).toContain(t('roles.worker'))
     expect(roles).toContain(t('roles.head_manager'))
-    expect(roles).not.toContain(t('roles.client_rep'))
+    expect(roles).toContain(t('roles.client_rep'))
     await choose(page, form.getByLabel(label(t('session.role'))), t(role))
     await form.getByLabel(label(t('customers.initialPassword'))).fill(PASSWORD)
     await form.getByRole('button', { name: t('common.save') }).click()

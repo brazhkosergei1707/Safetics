@@ -106,6 +106,13 @@ class CustomerApiTest extends AbstractIntegrationTest {
         assertThat(portal.get("/api/v1/projects").list())
                 .as("представник замовника бачить лише проєкти свого замовника")
                 .extracting(p -> (Object) ((Map<?, ?>) p).get("code")).containsExactly("PORTAL-1");
+        // Крок В: новий проєкт замовника представник не бачить, доки йому не дадуть доступ
+        String later = managerX.post("/api/v1/projects", project("PORTAL-2", customerId)).str("id");
+        assertThat(portal.get("/api/v1/projects/" + later).status()).isEqualTo(404);
+        String portalUser = admin().sql("select user_id::text from customer_contact where id = ?::uuid").param(geologist)
+                .query(String.class).single();
+        managerX.post("/api/v1/projects/" + later + "/access", Map.of("userId", portalUser));
+        assertThat(portal.get("/api/v1/projects/" + later).status()).isEqualTo(200);
         assertThat(portal.get("/api/v1/customers").status()).as("список замовників — не для порталу").isEqualTo(403);
 
         // Наявний обліковий запис: пароль не потрібен і не змінюється
