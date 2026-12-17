@@ -78,6 +78,22 @@ class TransferTest extends AbstractIntegrationTest {
         assertThat(request.status()).as(request.toString()).isEqualTo(201);
         assertThat(request.str("status")).isEqualTo("created");
         String requestId = request.str("id");
+        // Задача заявки — менеджеру проєкту (комірника немає), статус «Нова»
+        String requestTask = request.str("taskId");
+        assertThat(requestTask).isNotNull();
+        assertThat(request.str("assigneeId")).isEqualTo(managerId.toString());
+        Response taskView = admin.get("/api/v1/tasks/" + requestTask);
+        assertThat(taskView.str("title")).contains("Заявка №").contains("Склад дільниці");
+        assertThat(taskView.str("typeCode")).isEqualTo("supply_request");
+        assertThat(taskView.str("statusCategory")).isEqualTo("new");
+        assertThat(admin.get("/api/v1/stock/requests/assignees?warehouseId=" + site).list().toString())
+                .contains("preferred=true");
+        // Менеджер (не адмін) бачить той самий список
+        TestApi manager = TestApi.loggedIn(port, "+380679999302", PASSWORD);
+        assertThat(manager.get("/api/v1/stock/requests/assignees?warehouseId=" + site).list()).as("менеджер").isNotEmpty();
+        assertThat(manager.get("/api/v1/stock/requests").list()).isNotEmpty();
+        assertThat(admin.post("/api/v1/stock/requests", Map.of("warehouseId", central,
+                "lines", List.of(Map.of("itemId", diesel, "quantity", 1)))).field("warehouseId")).isEqualTo("central_not_allowed");
 
         Response sent = admin.post("/api/v1/stock/transfers", Map.of("fromWarehouseId", central, "toWarehouseId", site,
                 "sentOn", today().toString(), "requestId", requestId, "lines", List.of(Map.of("itemId", diesel, "quantity", 300))));
@@ -88,6 +104,7 @@ class TransferTest extends AbstractIntegrationTest {
         assertThat(balance(site, "inTransit")).as("в дорозі").isEqualByComparingTo("300");
         assertThat(balance(site, "quantity")).isEqualByComparingTo("0");
         assertThat(status(requestId)).isEqualTo("in_progress");
+        assertThat(admin.get("/api/v1/tasks/" + requestTask).str("statusCategory")).as("заявка в роботі — задача теж").isEqualTo("active");
 
         String path = "/api/v1/stock/transfers/" + transferId + "/receive";
         Map<String, Object> noReason = Map.of("receivedOn", today().toString(),
@@ -110,7 +127,18 @@ class TransferTest extends AbstractIntegrationTest {
         admin.post("/api/v1/stock/receipts", Map.of("warehouseId", site, "date", today().toString(), "requestId", requestId,
                 "lines", List.of(Map.of("itemId", diesel, "quantity", 10))));
         assertThat(status(requestId)).isEqualTo("done");
+        assertThat(admin.get("/api/v1/tasks/" + requestTask).str("statusCategory")).isEqualTo("done");
         assertThat(admin.post("/api/v1/stock/requests/" + requestId + "/cancel", Map.of()).str("error")).isEqualTo("request_status");
+
+        // Задачу скасовано — заявку теж
+        Response another = admin.post("/api/v1/stock/requests", Map.of("warehouseId", site, "assigneeId", managerId.toString(),
+                "lines", List.of(Map.of("itemId", diesel, "quantity", 5))));
+        assertThat(another.status()).as(another.toString()).isEqualTo(201);
+        Response anotherTask = admin.get("/api/v1/tasks/" + another.str("taskId"));
+        Response cancelled = admin.post("/api/v1/tasks/" + another.str("taskId") + "/status",
+                Map.of("status", "cancelled", "version", anotherTask.at("version"), "comment", "Не потрібно"));
+        assertThat(cancelled.str("statusCategory")).as(cancelled.toString()).isEqualTo("cancelled");
+        assertThat(status(another.str("id"))).isEqualTo("cancelled");
 
         // Скасоване переміщення — сторно у відправника
         String second = admin.post("/api/v1/stock/transfers", Map.of("fromWarehouseId", central, "toWarehouseId", site,

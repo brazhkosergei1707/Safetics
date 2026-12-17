@@ -110,6 +110,13 @@ public class WarehouseController {
         return transfers.requests(status);
     }
 
+    /** Відповідальні за заявку (з «Склад: надходження»); preferred — комірник / менеджер проєкту складу. */
+    @GetMapping("/stock/requests/assignees")
+    @PreAuthorize("hasAuthority('warehouse.view')")
+    public List<WarehouseDtos.SupplyAssigneeView> requestAssignees(@RequestParam(name = "warehouseId", required = false) UUID warehouseId) {
+        return transfers.assignees(warehouseId);
+    }
+
     /** Заявку створює кожен, хто бачить склад (супервайзеру — роль з «Склад: перегляд»). */
     @PostMapping("/stock/requests")
     @ResponseStatus(HttpStatus.CREATED)
@@ -253,7 +260,12 @@ public class WarehouseController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('warehouse.manage')")
     public List<MovementView> receive(@Valid @RequestBody ReceiptRequest request) {
-        return stock.receive(request);
+        List<MovementView> result = stock.receive(request);
+        // Надходження за заявкою: статус заявки — у її задачу
+        if (request.requestId() != null) {
+            transfers.syncRequestTask(request.requestId());
+        }
+        return result;
     }
 
     /** Шаблон надходження: «Позиція» — випадаючий список позицій довідника. */

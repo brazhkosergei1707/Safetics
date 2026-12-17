@@ -1,4 +1,5 @@
 import { App, Button, Drawer, Flex, Form, Input, Select } from 'antd'
+import { FuelNormInline } from '../warehouse/FuelNormInline'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -150,6 +151,7 @@ export function AssetFormDrawer({ open, type, allTypes, asset, onClose }: Props)
           <AttributeField key={field.key} field={field} language={i18n.language} />
         ))}
       </Form>
+      {asset && <FuelNormInline assetId={asset.id} />}
     </Drawer>
   )
 }

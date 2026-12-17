@@ -6931,6 +6931,40 @@
         }
       }
     },
+    "/api/v1/stock/requests/assignees": {
+      "get": {
+        "tags": [
+          "warehouse"
+        ],
+        "operationId": "requestAssignees",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupplyAssigneeView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stock/receipts/template": {
       "get": {
         "tags": [
@@ -14258,6 +14292,10 @@
               "$ref": "#/components/schemas/SupplyLine"
             },
             "minItems": 1
+          },
+          "assigneeId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -14350,6 +14388,21 @@
             "items": {
               "$ref": "#/components/schemas/SupplyLineView"
             }
+          },
+          "assigneeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assigneeName": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskNumber": {
+            "type": "integer",
+            "format": "int64"
           }
         },
         "required": [
@@ -16520,6 +16573,26 @@
           "happenedOn",
           "id",
           "kind"
+        ]
+      },
+      "SupplyAssigneeView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "preferred": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "preferred"
         ]
       },
       "ForecastRow": {

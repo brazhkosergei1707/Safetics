@@ -95,7 +95,8 @@ export function ForecastTab({ filter, canManage, warehouses, itemOptions, label 
             align: 'right',
             render: (_, r) => (
               <Flex gap={4} justify="flex-end">
-                {r.status !== 'ok' && (
+                {/* Заявка — лише на склад проєкту; центральний поповнюється надходженням */}
+                {r.status !== 'ok' && !r.central && (
                   <Button size="small" type="primary" onClick={() => setRequest(r)}>
                     {r.recommended ? t('stock.requestN2', { quantity: num(r.recommended), unit: r.unit }) : t('stock.newRequest')}
                   </Button>

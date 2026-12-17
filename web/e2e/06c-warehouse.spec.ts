@@ -102,10 +102,13 @@ test('13.12 переміщення зі складу проєкту на цен�
   await page.getByTestId('request-new').click()
   const request = dialog(page)
   await choose(page, request.getByLabel(label(t('stock.requestWarehouse'))), warehouseName)
+  // Відповідальний (за замовчуванням — комірник / менеджер проєкту); заявка створює задачу на нього
+  await choose(page, request.getByLabel(label(t('stock.requestAssignee'))), /\S/)
   await choose(page, request.locator('.ant-select').filter({ hasText: t('reports.item') }).first(), 'Дизельне паливо')
   await request.getByPlaceholder(t('stock.quantity')).fill('50')
   await submitAndClose(request, button(t('common.save')))
   await expect(row(page.getByTestId('stock-requests'), warehouseName)).toContainText(t('stock.requestStatus.created'))
+  await expect(row(page.getByTestId('stock-requests'), warehouseName).getByTestId('request-task')).toBeVisible()
   await page.context().close()
 })
 
@@ -128,6 +131,7 @@ test('13.15 прогноз: мінімальний залишок → «Уваг
   await row(forecast, warehouseName).getByRole('button', { name: t('stock.requestN2', { quantity: 620, unit: 'l' }) }).click()
   const request = dialog(page)
   await expect(request.getByPlaceholder(t('stock.quantity'))).toHaveValue('620')
+  await choose(page, request.getByLabel(label(t('stock.requestAssignee'))), /\S/)
   await submitAndClose(request, button(t('common.save')))
   await page.context().close()
 })

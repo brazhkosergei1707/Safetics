@@ -1,4 +1,5 @@
 import { BookOutlined, DeleteOutlined, HolderOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons'
+import { FuelNormInline } from '../warehouse/FuelNormInline'
 import { App, Button, Checkbox, Divider, Drawer, Flex, Form, Input, List, Popconfirm, Select, Space, Switch, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -336,6 +337,7 @@ export function AssetTypesDrawer({ open, onClose }: { open: boolean; onClose: ()
               </Form.Item>
             </div>
           )}
+          {editing.type && <FuelNormInline assetTypeId={editing.type.id} />}
           <Form.Item name="allowedChildTypes" label={t('assetTypes.children')} extra={t('assetTypes.childrenHint')}>
             <Select
               mode="multiple"

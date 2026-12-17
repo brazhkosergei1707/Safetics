@@ -261,7 +261,18 @@ public final class WarehouseDtos {
             String comment,
             String createdByName,
             @NotNull OffsetDateTime createdAt,
-            @NotNull List<SupplyLineView> lines) {
+            @NotNull List<SupplyLineView> lines,
+            UUID assigneeId,
+            String assigneeName,
+            UUID taskId,
+            Long taskNumber) {
+    }
+
+    /** Хто може відповідати за заявку (warehouse.manage); preferred — за замовчуванням (комірник / менеджер проєкту). */
+    public record SupplyAssigneeView(
+            @NotNull UUID id,
+            @NotNull String name,
+            @NotNull boolean preferred) {
     }
 
     public record SupplyLine(
@@ -269,11 +280,13 @@ public final class WarehouseDtos {
             @NotNull BigDecimal quantity) {
     }
 
+    /** Лише на склад проєкту; assigneeId — відповідальний (warehouse.manage), порожньо — комірник / менеджер проєкту. */
     public record SupplyRequestCreate(
             @NotNull UUID warehouseId,
             LocalDate neededBy,
             String comment,
-            @NotEmpty @Valid List<SupplyLine> lines) {
+            @NotEmpty @Valid List<SupplyLine> lines,
+            UUID assigneeId) {
     }
 
     // ---------------------------------------------------------------- прогноз

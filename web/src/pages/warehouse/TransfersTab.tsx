@@ -11,6 +11,7 @@ import {
   type Warehouse,
   useCancelTransfer,
   useCreateSupplyRequest,
+  useRequestAssignees,
   useReceiveTransfer,
   useSendTransfer,
   useSupplyRequestAction,
@@ -488,6 +489,20 @@ export function RequestsTab({ canManage, warehouses, itemOptions, label, onTrans
           },
           { title: t('stock.neededBy'), dataIndex: 'neededBy', width: 110, render: (d?: string) => (d ? dayjs(d).format('DD.MM.YYYY') : '') },
           {
+            title: t('stock.requestAssignee'),
+            key: 'assignee',
+            render: (_, r) => (
+              <Flex vertical>
+                <span>{r.assigneeName ?? ''}</span>
+                {r.taskNumber != null && (
+                  <Typography.Text type="secondary" data-testid="request-task">
+                    {t('stock.requestTask', { number: r.taskNumber })}
+                  </Typography.Text>
+                )}
+              </Flex>
+            ),
+          },
+          {
             title: t('stock.status'),
             key: 'status',
             width: 150,
@@ -541,6 +556,7 @@ export function RequestsTab({ canManage, warehouses, itemOptions, label, onTrans
 
 interface RequestForm {
   warehouseId: string
+  assigneeId?: string
   neededBy?: Dayjs
   comment?: string
   lines: { itemId?: string; quantity?: number }[]
@@ -562,10 +578,20 @@ export function RequestModal({ open, preset, onClose, warehouses, itemOptions, l
   useEffect(() => {
     if (open) form.resetFields()
   }, [open, form])
+  // Відповідальний: за замовчуванням — комірник / менеджер проєкту складу
+  const warehouseId = Form.useWatch('warehouseId', form) as string | undefined
+  // Список — одразу при відкритті; склад лише визначає, кого запропонувати
+  const assignees = useRequestAssignees(warehouseId, open)
+  const preferred = assignees.data?.find((a) => a.preferred)?.id
+  useEffect(() => {
+    if (preferred && !form.getFieldValue('assigneeId')) form.setFieldValue('assigneeId', preferred)
+  }, [preferred, form])
+  const projectWarehouses = warehouses.filter((w) => !w.central)
   const onFinish = (v: RequestForm) =>
     create.mutate(
       {
         warehouseId: v.warehouseId,
+        assigneeId: v.assigneeId,
         neededBy: v.neededBy?.format(DATE),
         comment: v.comment,
         lines: (v.lines ?? []).filter((x) => x.itemId && x.quantity != null).map((x) => ({ itemId: x.itemId!, quantity: x.quantity! })),
@@ -604,9 +630,26 @@ export function RequestModal({ open, preset, onClose, warehouses, itemOptions, l
             name="warehouseId"
             label={t('stock.requestWarehouse')}
             rules={[{ required: true, message: t('validation.required') }]}
+            extra={t('stock.requestWarehouseHint')}
             style={{ minWidth: 260, flex: 1 }}
           >
-            <Select showSearch={{ optionFilterProp: 'label' }} options={warehouses.map((w) => ({ value: w.id, label: label(w) }))} />
+            <Select
+              showSearch={{ optionFilterProp: 'label' }}
+              options={projectWarehouses.map((w) => ({ value: w.id, label: label(w) }))}
+              onChange={() => form.setFieldValue('assigneeId', undefined)}
+            />
+          </Form.Item>
+          <Form.Item
+            name="assigneeId"
+            label={t('stock.requestAssignee')}
+            rules={[{ required: true, message: t('validation.required') }]}
+            style={{ minWidth: 220, flex: 1 }}
+          >
+            <Select
+              showSearch={{ optionFilterProp: 'label' }}
+              loading={assignees.isFetching}
+              options={(assignees.data ?? []).map((a) => ({ value: a.id, label: a.name }))}
+            />
           </Form.Item>
           <Form.Item name="neededBy" label={t('stock.neededBy')}>
             <DatePicker format="DD.MM.YYYY" />

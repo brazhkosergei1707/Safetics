@@ -2340,6 +2340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/requests/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["requestAssignees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/receipts/template": {
         parameters: {
             query?: never;
@@ -4727,6 +4743,8 @@ export interface components {
             neededBy?: string;
             comment?: string;
             lines: components["schemas"]["SupplyLine"][];
+            /** Format: uuid */
+            assigneeId?: string;
         };
         SupplyLineView: {
             /** Format: uuid */
@@ -4757,6 +4775,13 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             lines: components["schemas"]["SupplyLineView"][];
+            /** Format: uuid */
+            assigneeId?: string;
+            assigneeName?: string;
+            /** Format: uuid */
+            taskId?: string;
+            /** Format: int64 */
+            taskNumber?: number;
         };
         ReceiptLine: {
             /** Format: uuid */
@@ -5426,6 +5451,12 @@ export interface components {
             createdByName?: string;
             /** Format: date-time */
             createdAt: string;
+        };
+        SupplyAssigneeView: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            preferred: boolean;
         };
         ForecastRow: {
             /** Format: uuid */
@@ -10607,6 +10638,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+        };
+    };
+    requestAssignees: {
+        parameters: {
+            query?: {
+                warehouseId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupplyAssigneeView"][];
                 };
             };
         };

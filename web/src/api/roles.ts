@@ -22,6 +22,8 @@ export const PERMISSION_GROUPS = [
   'services',
   'work',
   'reports',
+  'items',
+  'warehouse',
   'monthly',
 ] as const
 

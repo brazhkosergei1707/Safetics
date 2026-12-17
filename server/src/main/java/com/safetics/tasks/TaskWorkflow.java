@@ -43,6 +43,7 @@ import com.safetics.tasks.TaskDtos.TaskRef;
 import com.safetics.tasks.TaskDtos.TaskRule;
 import com.safetics.tasks.TaskDtos.TaskStatusDefinition;
 import com.safetics.tasks.TaskDtos.TaskStatusRequest;
+import com.safetics.tasks.TaskDtos.TaskTypeRequest;
 import com.safetics.tasks.TaskDtos.TaskTypeView;
 import com.safetics.tasks.TaskDtos.TaskUpdateRequest;
 import com.safetics.tasks.TaskDtos.TaskView;
@@ -697,6 +698,7 @@ public class TaskWorkflow {
         history(id, "status", changes);
         // Витрати задачі списуються зі складу, коли задача виконана; перевідкрита — сторно
         stock.syncTask(id);
+        syncSupplyRequest(id, to);
 
         if (type.syncService() && existing.serviceId() != null) {
             syncService(existing, to, closing);
@@ -940,6 +942,66 @@ public class TaskWorkflow {
             applyStatus(existing, type, projects.get(existing.projectId()), target.get(), null);
             return true;
         });
+    }
+
+    /**
+     * Задача заявки на постачання → статус заявки: виконано — «Виконано» (і частково отриману), скасовано —
+     * «Скасовано», в роботі / на перевірці — «В роботі» (з «Створено»).
+     */
+    private void syncSupplyRequest(UUID taskId, String category) {
+        String status = switch (category) {
+            case "done" -> "done";
+            case "cancelled" -> "cancelled";
+            case "active", "review" -> "in_progress";
+            default -> null;
+        };
+        if (status == null) {
+            return;
+        }
+        db.sql("update supply_request set status = ?, updated_at = now() where task_id = ? and status not in ('done', 'cancelled')"
+                        + ("in_progress".equals(status) ? " and status = 'created'" : ""))
+                .params(status, taskId).update();
+    }
+
+    /** Тип системної задачі заявки: немає — створюється (нова, в роботі, виконано, скасовано). */
+    private TaskTypeView supplyType() {
+        Optional<TaskTypeView> found = types.findByCode(SUPPLY_TYPE);
+        if (found.isPresent()) {
+            return found.get();
+        }
+        Map<String, String> uk = Map.of("uk", "Заявка на постачання", "en", "Supply request");
+        return types.create(new TaskTypeRequest(SUPPLY_TYPE, uk, List.of(
+                new TaskStatusDefinition("new", Map.of("uk", "Нова", "en", "New"), "new", "default"),
+                new TaskStatusDefinition("in_progress", Map.of("uk", "В роботі", "en", "In progress"), "active", "blue"),
+                new TaskStatusDefinition("done", Map.of("uk", "Виконано", "en", "Done"), "done", "green"),
+                new TaskStatusDefinition("cancelled", Map.of("uk", "Скасовано", "en", "Cancelled"), "cancelled", "default")),
+                null, null, "none", false, false, null, "none", false, null, false), "system");
+    }
+
+    public static final String SUPPLY_TYPE = "supply_request";
+
+    /** Задача заявки на постачання відповідальному (assignee порожній — комірник проєкту, інакше менеджер). */
+    @Transactional
+    public UUID createSupplyTask(ProjectView project, String title, String description, UUID assignee, LocalDate due) {
+        return asSystem(() -> {
+            TaskTypeView type = supplyType();
+            if (type.archived()) {
+                types.setArchived(type.id(), false);
+            }
+            UUID who = assignee != null ? assignee : defaultSupplyAssignee(project);
+            String trimmed = title.length() > 300 ? title.substring(0, 300) : title;
+            UUID id = insertTask(project.id(), type, type.statuses().getFirst(), trimmed, description, who, currentUserId(),
+                    null, null, null, projects.today(project), due, new LinkedHashMap<>());
+            history(id, "create", Map.of("type", type.code(), "title", trimmed, "status", type.statuses().getFirst().code()));
+            audit.record("task", id, "create", Map.of("projectId", project.id(), "bySystem", SUPPLY_TYPE));
+            return id;
+        });
+    }
+
+    /** Відповідальний за замовчуванням: комірник проєкту → менеджер проєкту. */
+    public UUID defaultSupplyAssignee(ProjectView project) {
+        UUID keeper = roleHolder("storekeeper", project);
+        return keeper != null ? keeper : project.managerId();
     }
 
     /**

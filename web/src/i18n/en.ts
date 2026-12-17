@@ -83,6 +83,7 @@ const en = {
     parentId: 'Parent task',
   },
   validation: {
+    central_not_allowed: 'Requests only to a project warehouse',
     serial_not_installed: 'The unit is not on this rig',
     serial_count: 'The quantity must equal the number of serials',
     exists: 'This serial number is already registered',
@@ -893,6 +894,10 @@ const en = {
     actions: { create: 'Create', update: 'Update', unchanged: 'Unchanged', error: 'Error' },
   },
   fuel: {
+    normTitle: 'Fuel norm',
+    normUnitHint: 'L per engine hour for this unit; empty — the type norm. Tolerance — deviation without an alert (empty — 15 %).',
+    normTypeHint: 'L per engine hour for all units of the type (a unit may have its own). Tolerance — deviation without an alert (empty — 15 %).',
+    perHour: 'l/h',
     tab: 'Fuel',
     hint: 'Norm in l per engine hour — on an equipment type or a unit (the unit overrides the type). Expected use of a report = meter engine hours × norm; actual — «Fuel» items of the report. A deviation beyond the tolerance (either way) alerts the project managers.',
     norms: 'Norms',
@@ -919,6 +924,9 @@ const en = {
     deleteNorm: 'Remove the norm?',
   },
   stock: {
+    requestAssignee: 'Responsible',
+    requestWarehouseHint: 'Project warehouses only; the central one is replenished by receipts',
+    requestTask: 'Task #{{number}}',
     serialUnits: 'Serials',
     resource: 'Resource',
     resourceHint: 'Shifts and drilled metres of submitted reports while the unit was on the equipment. Installed now and written off in the period.',

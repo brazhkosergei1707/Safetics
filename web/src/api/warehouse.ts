@@ -149,6 +149,16 @@ export function useCreateSupplyRequest() {
   })
 }
 
+/** Відповідальні за заявку на склад (з «Склад: надходження»); preferred — за замовчуванням. */
+export function useRequestAssignees(warehouseId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['stock', 'request-assignees', warehouseId ?? null],
+    queryFn: () => unwrap(api.GET('/api/v1/stock/requests/assignees', { params: { query: { warehouseId } } })),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function useSupplyRequestAction() {
   const invalidate = useInvalidateStock()
   return useMutation({
@@ -205,10 +215,11 @@ export interface FuelFilter {
   assetId?: string
 }
 
-export function useFuelNorms() {
+export function useFuelNorms(enabled = true) {
   return useQuery({
     queryKey: ['stock', 'fuel-norms'],
     queryFn: () => unwrap(api.GET('/api/v1/fuel/norms')),
+    enabled,
   })
 }
 

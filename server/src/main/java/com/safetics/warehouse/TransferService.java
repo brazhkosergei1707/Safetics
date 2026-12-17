@@ -141,6 +141,7 @@ public class TransferService {
         if (request.requestId() != null) {
             db.sql("update supply_request set status = 'in_progress', updated_at = now() where id = ? and status = 'created'")
                     .param(request.requestId()).update();
+            syncRequestTask(request.requestId());
         }
         audit.record("stock_transfer", id, "send", Map.of("number", number, "from", from.name(), "to", to.name()));
         return transfer(id);
@@ -205,6 +206,7 @@ public class TransferService {
                 .params(request.receivedOn(), userId(), id).update();
         if (transfer.requestId() != null) {
             stock.addReceived(transfer.requestId(), received);
+            syncRequestTask(transfer.requestId());
         }
         if (!discrepancy.isEmpty()) {
             Optional<UUID> project = db.sql("""
@@ -264,7 +266,15 @@ public class TransferService {
     @Transactional
     public SupplyRequestView createRequest(SupplyRequestCreate request) {
         WarehouseView warehouse = stock.openWarehouseForUse(request.warehouseId());
+        // Задача заявки — у проєкті складу; центральний склад поповнюється надходженнями
+        if (warehouse.projectId() == null) {
+            throw ApiException.validation("warehouseId", "central_not_allowed");
+        }
         checkLines(request.lines().stream().map(l -> Map.entry(l.itemId(), l.quantity())).toList());
+        if (request.assigneeId() != null && !keepers().contains(request.assigneeId())) {
+            throw ApiException.validation("assigneeId", "not_found");
+        }
+        com.safetics.projects.ProjectDtos.ProjectView project = projects.get(warehouse.projectId());
         int number = next("supply_request");
         UUID id = db.sql("""
                         insert into supply_request (company_id, number, warehouse_id, needed_by, comment, created_by)
@@ -277,8 +287,78 @@ public class TransferService {
             db.sql("insert into supply_request_line (company_id, request_id, item_id, quantity, sort_order) values (?, ?, ?, ?, ?)")
                     .params(TenantContext.requireCompanyId(), id, line.itemId(), line.quantity(), i).update();
         }
+        SupplyRequestView created = request(id);
+        UUID assignee = request.assigneeId() != null ? request.assigneeId() : tasks.defaultSupplyAssignee(project);
+        StringBuilder description = new StringBuilder();
+        for (SupplyLineView line : created.lines()) {
+            description.append("• ").append(name(line.itemName(), "uk")).append(" — ")
+                    .append(line.quantity().stripTrailingZeros().toPlainString()).append(' ').append(line.unit()).append('\n');
+        }
+        if (request.neededBy() != null) {
+            description.append("Потрібно до: ").append(request.neededBy().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy")))
+                    .append('\n');
+        }
+        if (blank(request.comment()) != null) {
+            description.append(request.comment().trim());
+        }
+        String title = "Заявка №" + number + " на склад «" + warehouse.name() + "» (позицій: " + created.lines().size() + ")";
+        UUID task = tasks.createSupplyTask(project, title, description.toString().trim(), assignee, request.neededBy());
+        db.sql("update supply_request set assignee_id = ?, task_id = ? where id = ?").params(assignee, task, id).update();
         audit.record("supply_request", id, "create", Map.of("number", number, "warehouse", warehouse.name()));
         return request(id);
+    }
+
+    /** Відповідальні за заявки: активні користувачі з warehouse.manage; preferred — за замовчуванням для складу. */
+    public List<WarehouseDtos.SupplyAssigneeView> assignees(UUID warehouseId) {
+        UUID preferred = null;
+        if (warehouseId != null) {
+            UUID projectId = db.sql("select project_id from warehouse where id = ?").param(warehouseId).query(UUID.class)
+                    .optional().orElse(null);
+            if (projectId != null) {
+                preferred = tasks.defaultSupplyAssignee(projects.get(projectId));
+            }
+        }
+        UUID best = preferred;
+        return db.sql("""
+                        select distinct u.id, u.full_name
+                        from membership m
+                                 join app_user u on u.id = m.user_id
+                                 join role_permission rp on rp.role_id = m.role_id and rp.permission_code = 'warehouse.manage'
+                        where m.company_id = ? and m.status = 'active'
+                        order by u.full_name
+                        """)
+                .param(TenantContext.requireCompanyId())
+                .query((rs, n) -> new WarehouseDtos.SupplyAssigneeView(rs.getObject("id", UUID.class), rs.getString("full_name"),
+                        rs.getObject("id", UUID.class).equals(best)))
+                .list();
+    }
+
+    private List<UUID> keepers() {
+        return assignees(null).stream().map(WarehouseDtos.SupplyAssigneeView::id).toList();
+    }
+
+    /**
+     * Статус заявки → задача: створено — «Нова», в роботі / частково — «В роботі», виконано — «Виконано»,
+     * скасовано — «Скасовано». Задача → заявка — у TaskWorkflow.
+     */
+    @Transactional
+    public void syncRequestTask(UUID requestId) {
+        record Link(String status, UUID taskId) {
+        }
+        Link link = db.sql("select status, task_id from supply_request where id = ?").param(requestId)
+                .query((rs, n) -> new Link(rs.getString("status"), rs.getObject("task_id", UUID.class))).optional().orElse(null);
+        if (link == null || link.taskId() == null) {
+            return;
+        }
+        String category = switch (link.status()) {
+            case "in_progress", "partial" -> "active";
+            case "done" -> "done";
+            case "cancelled" -> "cancelled";
+            default -> null;
+        };
+        if (category != null) {
+            tasks.moveToStatus(link.taskId(), "", category, false);
+        }
     }
 
     @Transactional
@@ -294,6 +374,7 @@ public class TransferService {
         }
         db.sql("update supply_request set status = ?, updated_at = now() where id = ?").params(status, id).update();
         audit.record("supply_request", id, status, Map.of("number", existing.number()));
+        syncRequestTask(id);
         return request(id);
     }
 
@@ -358,11 +439,14 @@ public class TransferService {
 
     private static final String REQUEST_SELECT = """
             select r.id, r.number, r.warehouse_id, w.name as warehouse_name, w.central, p.code as project_code, r.needed_by,
-                   r.status, r.comment, u.full_name as created_by_name, r.created_at
+                   r.status, r.comment, u.full_name as created_by_name, r.created_at, r.assignee_id,
+                   au.full_name as assignee_name, r.task_id, tk.number as task_number
             from supply_request r
                      join warehouse w on w.id = r.warehouse_id
                      left join project p on p.id = w.project_id
                      left join app_user u on u.id = r.created_by
+                     left join app_user au on au.id = r.assignee_id
+                     left join task tk on tk.id = r.task_id
             """;
 
     private TransferView transferRow(ResultSet rs, int n) throws SQLException {
@@ -400,7 +484,9 @@ public class TransferService {
         return new SupplyRequestView(rs.getObject("id", UUID.class), rs.getInt("number"), rs.getObject("warehouse_id", UUID.class),
                 rs.getBoolean("central") ? "Центральний склад" : rs.getString("warehouse_name"), rs.getString("project_code"),
                 rs.getObject("needed_by", LocalDate.class), rs.getString("status"), rs.getString("comment"),
-                rs.getString("created_by_name"), rs.getObject("created_at", OffsetDateTime.class), List.of());
+                rs.getString("created_by_name"), rs.getObject("created_at", OffsetDateTime.class), List.of(),
+                rs.getObject("assignee_id", UUID.class), rs.getString("assignee_name"), rs.getObject("task_id", UUID.class),
+                rs.getObject("task_number") == null ? null : rs.getLong("task_number"));
     }
 
     private SupplyRequestView withRequestLines(SupplyRequestView r) {
@@ -415,6 +501,7 @@ public class TransferService {
                         rs.getBigDecimal("received")))
                 .list();
         return new SupplyRequestView(r.id(), r.number(), r.warehouseId(), r.warehouseName(), r.projectCode(), r.neededBy(),
-                r.status(), r.comment(), r.createdByName(), r.createdAt(), lines);
+                r.status(), r.comment(), r.createdByName(), r.createdAt(), lines, r.assigneeId(), r.assigneeName(), r.taskId(),
+                r.taskNumber());
     }
 }
