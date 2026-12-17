@@ -54,9 +54,8 @@ export function ProjectPeopleTab({ project }: { project: Project }) {
   const [mode, setMode] = useState<Mode>()
   const [onlyActive, setOnlyActive] = useState(true)
 
-  const isSupervisor = (assignments.data ?? []).some(
-    (a) => a.active && a.projectRole === 'supervisor' && a.userId === session?.user.id,
-  )
+  // Супервайзер проєкту — у списку відповідальних (крок Г2)
+  const isSupervisor = project.supervisors.some((r) => r.userId === session?.user.id)
   const open = project.status === 'active'
   const canAddCrew = open && (canManagePeople || isSupervisor)
   const crewPositions = (positions.data ?? []).filter((p) => canManagePeople || p.supervisorCanAdd)

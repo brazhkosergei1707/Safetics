@@ -54,6 +54,16 @@ test('4.3–4.4 призначення людей і обладнання (ро�
     await expect(row(page, PEOPLE[person].name)).toBeVisible()
   }
 
+  // Крок Г2: супервайзер — у відповідальних проєкту (посада роль не дає)
+  await tab(page, t('projects.tabs.general'))
+  const panel = page.getByRole('tabpanel').filter({ visible: true }).first()
+  await choose(page, panel.getByTestId('project-supervisors'), PEOPLE.supervisor.name)
+  await page.keyboard.press('Escape')
+  await panel.getByTestId('project-responsibles-save').click()
+  await expectMessage(page, t('common.saved'))
+  await tab(page, t('projects.tabs.people'))
+  await expect(row(page, PEOPLE.supervisor.name)).toContainText(t('personnel.projectRoles.supervisor'))
+
   await tab(page, t('projects.tabs.equipment'))
   for (const code of [s.rig, s.truck]) {
     await page.getByRole('button', { name: t('assignments.assignEquipment') }).click()

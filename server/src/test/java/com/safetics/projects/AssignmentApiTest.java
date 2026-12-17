@@ -76,7 +76,13 @@ class AssignmentApiTest extends AbstractIntegrationTest {
         Response assigned = admin.post("/api/v1/projects/" + projectA + "/personnel-assignments",
                 Map.of("personnelId", supervisorPerson, "startDate", start.toString()));
         assertThat(assigned.status()).isEqualTo(201);
-        assertThat(assigned.str("projectRole")).isEqualTo("supervisor");
+        assertThat(assigned.str("projectRole")).as("посада роль на проєкті не дає (крок Г2)").isEqualTo("none");
+        String supervisorUser = hr.get("/api/v1/personnel/" + supervisorPerson).str("userId");
+        Response responsibles = admin.put("/api/v1/projects/" + projectA + "/responsibles",
+                Map.of("supervisors", java.util.List.of(supervisorUser), "storekeepers", java.util.List.of()));
+        assertThat(responsibles.str("supervisors[0].userId")).isEqualTo(supervisorUser);
+        assertThat(admin.get("/api/v1/projects/" + projectA + "/personnel-assignments").list().toString())
+                .contains("projectRole=supervisor");
         assertThat(assigned.at("active")).isEqualTo(true);
 
         // Інший виконавець бачить A, але не супервайзер

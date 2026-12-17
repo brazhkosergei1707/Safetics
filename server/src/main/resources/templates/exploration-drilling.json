@@ -395,7 +395,6 @@
         "uk": "Супервайзер",
         "pt": "Supervisor"
       },
-      "projectRole": "supervisor",
       "supervisorCanAdd": false
     },
     {
@@ -405,7 +404,6 @@
         "uk": "Бурильник",
         "pt": "Sondador"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -415,7 +413,6 @@
         "uk": "Помічник бурильника",
         "pt": "Auxiliar de sondagem"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -425,7 +422,6 @@
         "uk": "Механік",
         "pt": "Mecânico"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -435,7 +431,6 @@
         "uk": "Комірник",
         "pt": "Almoxarife"
       },
-      "projectRole": "storekeeper",
       "supervisorCanAdd": false
     },
     {
@@ -445,7 +440,6 @@
         "uk": "Водій",
         "pt": "Motorista"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -455,7 +449,6 @@
         "uk": "Кухар",
         "pt": "Cozinheiro"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -465,7 +458,6 @@
         "uk": "Працівник табору",
         "pt": "Auxiliar de acampamento"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -475,7 +467,6 @@
         "uk": "Інженер з охорони праці",
         "pt": "Técnico de segurança"
       },
-      "projectRole": "none",
       "supervisorCanAdd": false
     },
     {
@@ -485,7 +476,6 @@
         "uk": "Геотехнік",
         "pt": "Técnico de geologia"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     }
   ],

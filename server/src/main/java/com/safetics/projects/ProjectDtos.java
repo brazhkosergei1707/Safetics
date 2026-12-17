@@ -47,7 +47,17 @@ public final class ProjectDtos {
             @NotNull List<Shift> shifts,
             UUID managerId,
             String managerName,
+            @NotNull List<ProjectResponsible> supervisors,
+            @NotNull List<ProjectResponsible> storekeepers,
             @NotNull int version) {
+    }
+
+    /** Відповідальний проєкту (супервайзер чи комірник). */
+    public record ProjectResponsible(@NotNull UUID userId, @NotNull String fullName) {
+    }
+
+    /** Списки відповідальних у порядку; будь-хто з входом, крім представників замовника. */
+    public record ProjectResponsiblesRequest(@NotNull List<UUID> supervisors, @NotNull List<UUID> storekeepers) {
     }
 
     /**

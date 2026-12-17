@@ -304,7 +304,6 @@
         "uk": "Старший майстер",
         "pt": "Técnico sênior"
       },
-      "projectRole": "supervisor",
       "supervisorCanAdd": false
     },
     {
@@ -314,7 +313,6 @@
         "uk": "Шиномонтажник",
         "pt": "Borracheiro"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -324,7 +322,6 @@
         "uk": "Комірник",
         "pt": "Almoxarife"
       },
-      "projectRole": "storekeeper",
       "supervisorCanAdd": false
     }
   ],

@@ -15,14 +15,13 @@ public final class PersonnelDtos {
     }
 
     /**
-     * projectRole — роль на проєкті, яку дає посада (supervisor — супервайзер проєкту, storekeeper —
-     * комірник). supervisorCanAdd — супервайзер може сам додати людину без входу з цією посадою.
+     * Посада — лише для бригад і табеля (відповідальні проєкту — окремим списком, крок Г2).
+     * supervisorCanAdd — супервайзер може сам додати людину без входу з цією посадою.
      */
     public record PositionView(
             @NotNull UUID id,
             @NotNull String code,
             @NotNull Map<String, String> name,
-            @NotNull @Schema(allowableValues = {"supervisor", "storekeeper", "none"}) String projectRole,
             @NotNull boolean supervisorCanAdd,
             @NotNull boolean archived) {
     }
@@ -31,7 +30,6 @@ public final class PersonnelDtos {
     public record PositionRequest(
             @NotBlank String code,
             @NotNull Map<String, String> name,
-            @Schema(allowableValues = {"supervisor", "storekeeper", "none"}) String projectRole,
             Boolean supervisorCanAdd) {
     }
 

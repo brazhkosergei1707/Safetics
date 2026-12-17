@@ -55,7 +55,10 @@ public class AssignmentService {
 
     private static final String PERSONNEL_SELECT = """
             select a.id, a.project_id, a.personnel_id, p.full_name, p.employment_type, p.organization, a.position_id,
-                   pos.name as position_name, pos.project_role, coalesce(user_can_login(p.user_id), false) as has_login,
+                   pos.name as position_name,
+                   coalesce((select max(r.role) from project_responsible r
+                             where r.project_id = a.project_id and r.user_id = p.user_id), 'none') as project_role,
+                   coalesce(user_can_login(p.user_id), false) as has_login,
                    case when user_can_login(p.user_id) then p.user_id end as user_id,
                    a.start_date, a.end_date
             from personnel_assignment a
@@ -133,7 +136,7 @@ public class AssignmentService {
 
     /**
      * Супервайзер (або менеджер) додає людину без входу на проєкт. Супервайзером вважається той, хто
-     * зараз призначений на цей проєкт на посаду з роллю supervisor.
+     * у списку супервайзерів проєкту (відповідальні).
      */
     @Transactional
     public PersonnelAssignmentView addCrewMember(UUID projectId, CrewMemberRequest request, boolean canManage) {

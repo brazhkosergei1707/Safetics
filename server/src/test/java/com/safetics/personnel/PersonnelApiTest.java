@@ -56,12 +56,12 @@ class PersonnelApiTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void templatePositionsHaveProjectRoles() {
+    void templatePositionsForCrews() {
+        // Крок Г2: посада — лише для бригад; ролі на проєкті в ній немає
         Map<?, ?> supervisor = position("supervisor");
-        assertThat(supervisor.get("projectRole")).isEqualTo("supervisor");
+        assertThat(supervisor.containsKey("projectRole")).isFalse();
         assertThat(supervisor.get("supervisorCanAdd")).isEqualTo(false);
         assertThat(position("driller_helper").get("supervisorCanAdd")).isEqualTo(true);
-        assertThat(position("storekeeper").get("projectRole")).isEqualTo("storekeeper");
         assertThat(manager.post("/api/v1/positions", Map.of("code", "welder", "name", Map.of("en", "Welder"))).status())
                 .as("посади змінює catalog.manage").isEqualTo(403);
         assertThat(admin.post("/api/v1/positions", Map.of("code", "welder", "name", Map.of("en", "Welder"))).status())

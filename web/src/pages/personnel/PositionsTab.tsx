@@ -1,5 +1,5 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Empty, Flex, Form, Input, Modal, Select, Switch, Table, Tag } from 'antd'
+import { App, Button, Empty, Flex, Form, Input, Modal, Switch, Table, Tag } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useInstallTemplate } from '../../api/assets'
@@ -11,7 +11,6 @@ import { localized } from '../../i18n/localized'
 interface FormValues {
   code: string
   name: string
-  projectRole: Position['projectRole']
   supervisorCanAdd: boolean
 }
 
@@ -33,7 +32,7 @@ export function PositionsTab() {
     form.setFieldsValue(
       position
         ? { ...position, name: localized(position.name, i18n.language) }
-        : { projectRole: 'none', supervisorCanAdd: false },
+        : { supervisorCanAdd: false },
     )
     setEditing({ open: true, position })
   }
@@ -91,11 +90,6 @@ export function PositionsTab() {
           },
           { title: t('projects.code'), dataIndex: 'code' },
           {
-            title: t('personnel.projectRole'),
-            dataIndex: 'projectRole',
-            render: (role: string) => (role === 'none' ? '—' : <Tag color="orange">{t(`personnel.projectRoles.${role}`)}</Tag>),
-          },
-          {
             title: t('personnel.supervisorCanAdd'),
             dataIndex: 'supervisorCanAdd',
             render: (value: boolean) => (value ? '✓' : ''),
@@ -136,14 +130,6 @@ export function PositionsTab() {
             rules={[{ required: true, message: t('validation.required') }]}
           >
             <Input disabled={!!editing.position} />
-          </Form.Item>
-          <Form.Item name="projectRole" label={t('personnel.projectRole')} extra={t('personnel.projectRoleHint')}>
-            <Select
-              options={(['none', 'supervisor', 'storekeeper'] as const).map((r) => ({
-                value: r,
-                label: r === 'none' ? '—' : t(`personnel.projectRoles.${r}`),
-              }))}
-            />
           </Form.Item>
           <Form.Item name="supervisorCanAdd" label={t('personnel.supervisorCanAdd')} valuePropName="checked">
             <Switch />

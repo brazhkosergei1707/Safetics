@@ -149,6 +149,11 @@ class DevDataInitializer implements ApplicationRunner {
         PersonnelView supervisor = person("Pedro Santos", "+380500000004", "staff", null, "supervisor");
         db.sql("update personnel set user_id = ? where id = ?").params(DEMO_SUPERVISOR_USER, supervisor.id()).update();
         assign(supervisor, start);
+        db.sql("""
+                        insert into project_responsible (company_id, project_id, role, user_id)
+                        select company_id, id, 'supervisor', ? from project where id = ?
+                        on conflict do nothing
+                        """).params(DEMO_SUPERVISOR_USER, VALE_PROJECT).update();
         assign(person("Marcos Oliveira", null, "staff", null, "driller"), start);
         assign(person("Lucas Rocha", null, "staff", null, "driller_helper"), start);
         assign(person("Rafael Costa", null, "hired", "Transportes Pará", "driver"), start);

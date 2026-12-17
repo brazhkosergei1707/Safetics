@@ -35,7 +35,8 @@ public class MemberController {
 
     /**
      * portal — роль порталу замовника (бачить проєкти свого замовника без окремого доступу);
-     * allProjects — «Усі проєкти» (позначка людини або project.access_all у будь-якій її ролі).
+     * allProjects — «Усі проєкти» (позначка людини або project.access_all у будь-якій її ролі); canLogin — є телефон
+     * і пароль.
      */
     public record MemberView(
             @NotNull UUID userId,
@@ -45,7 +46,8 @@ public class MemberController {
             @NotNull String baseRole,
             @NotNull String status,
             @NotNull boolean portal,
-            @NotNull boolean allProjects) {
+            @NotNull boolean allProjects,
+            @NotNull boolean canLogin) {
     }
 
     /** Ролі людини: основна (як і раніше) + додаткові; права — об'єднання; allProjects — «Усі проєкти». */
@@ -125,7 +127,8 @@ public class MemberController {
     public List<MemberView> list() {
         return db.sql("""
                         select u.id, u.full_name, u.phone, r.code as role, r.base_code, m.status,
-                               member_all_projects(m.company_id, m.user_id) as all_projects
+                               member_all_projects(m.company_id, m.user_id) as all_projects,
+                               user_can_login(m.user_id) as can_login
                         from membership m
                                  join app_user u on u.id = m.user_id
                                  join role r on r.id = m.role_id
@@ -140,7 +143,8 @@ public class MemberController {
                         rs.getString("base_code"),
                         rs.getString("status"),
                         AccountService.PORTAL_ROLES.contains(rs.getString("base_code")),
-                        rs.getBoolean("all_projects")))
+                        rs.getBoolean("all_projects"),
+                        rs.getBoolean("can_login")))
                 .list();
     }
 }

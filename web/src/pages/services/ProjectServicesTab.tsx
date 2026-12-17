@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hasPermission, useSession } from '../../api/auth'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
-import { type Project, useProjectPersonnel } from '../../api/projects'
+import { type Project } from '../../api/projects'
 import {
   type ServiceAction,
   type ServiceItem,
@@ -47,7 +47,6 @@ export function ProjectServicesTab({ project }: { project: Project }) {
   const { data: session } = useSession()
   const services = useProjectServices(project.id)
   const types = useServiceTypes(true)
-  const crew = useProjectPersonnel(project.id)
   const action = useServiceAction()
   const cancel = useCancelService()
   const [filter, setFilter] = useState<Filter>('open')
@@ -64,9 +63,7 @@ export function ProjectServicesTab({ project }: { project: Project }) {
   const lang = i18n.language
   const projectOpen = project.status === 'active'
   const manage = hasPermission(session, 'project.manage')
-  const supervisor = (crew.data ?? []).some(
-    (a) => a.active && a.projectRole === 'supervisor' && a.userId === session?.user.id,
-  )
+  const supervisor = project.supervisors.some((r) => r.userId === session?.user.id)
   const onSite = manage || supervisor
   const plan = hasPermission(session, 'service.plan')
   const canCreate = projectOpen && (onSite || plan)

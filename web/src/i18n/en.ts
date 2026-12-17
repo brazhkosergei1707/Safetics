@@ -318,6 +318,10 @@ const en = {
     revokePortalConfirm: 'Remove portal access?',
   },
   projects: {
+    responsibles: 'Responsible people',
+    responsiblesHint: 'Project supervisors and storekeepers — anyone who can sign in. Tasks without an assignee (report, service, supply request) go to whoever on the list is on the project today, otherwise to the first one.',
+    supervisors: 'Supervisors',
+    storekeepers: 'Storekeepers',
     manager: 'Responsible manager',
     managerHint: 'Gets access to the project and manages it',
     add: 'New project',

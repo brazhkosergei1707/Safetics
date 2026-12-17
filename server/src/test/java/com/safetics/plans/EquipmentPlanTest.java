@@ -88,6 +88,8 @@ class EquipmentPlanTest extends AbstractIntegrationTest {
 
         driller = person("+380679940002", "Plan Driller", "driller");
         supervisor = person("+380679940003", "Plan Supervisor", "supervisor");
+        admin.put("/api/v1/projects/" + project + "/responsibles", Map.of("supervisors",
+                List.of(supervisor.get("/api/v1/auth/me").str("user.id")), "storekeepers", List.of()));
         client = TestApi.loggedIn(port, "+380679940004", PASSWORD);
     }
 

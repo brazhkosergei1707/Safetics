@@ -72,6 +72,9 @@ class ServiceMainTaskTest extends AbstractIntegrationTest {
         hr.post("/api/v1/personnel/" + personId + "/login", Map.of());
         admin.post("/api/v1/projects/" + projectA + "/personnel-assignments",
                 Map.of("personnelId", personId, "startDate", LocalDate.now().minusDays(30).toString()));
+        // Крок Г2: супервайзер — у відповідальних проєкту
+        admin.put("/api/v1/projects/" + projectA + "/responsibles", Map.of("supervisors",
+                java.util.List.of(hr.get("/api/v1/personnel/" + personId).str("userId")), "storekeepers", java.util.List.of()));
         admin.post("/api/v1/projects/" + projectA + "/access", Map.of("userId", workerId.toString()));
 
         Map<String, Object> contact = new HashMap<>();

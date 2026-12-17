@@ -47,11 +47,22 @@ public class ProjectService {
     static final TypeReference<List<Shift>> SHIFTS = new TypeReference<>() {
     };
 
+    static final TypeReference<List<ProjectDtos.ProjectResponsible>> RESPONSIBLES = new TypeReference<>() {
+    };
+
     /** Графік, що діє сьогодні: остання версія з датою ≤ сьогодні, інакше перша. */
     private static final String SELECT = """
             select p.id, p.code, p.name, p.customer_id, c.name as customer_name, p.location, p.country, p.time_zone,
                    p.start_date, p.end_date, p.status, p.version, coalesce(cs.shifts, '[]'::jsonb) as shifts,
-                   p.manager_id, mu.full_name as manager_name
+                   p.manager_id, mu.full_name as manager_name,
+                   (select coalesce(jsonb_agg(jsonb_build_object('userId', r.user_id, 'fullName', u.full_name)
+                                              order by r.sort_order, u.full_name), '[]'::jsonb)
+                    from project_responsible r join app_user u on u.id = r.user_id
+                    where r.project_id = p.id and r.role = 'supervisor') as supervisors,
+                   (select coalesce(jsonb_agg(jsonb_build_object('userId', r.user_id, 'fullName', u.full_name)
+                                              order by r.sort_order, u.full_name), '[]'::jsonb)
+                    from project_responsible r join app_user u on u.id = r.user_id
+                    where r.project_id = p.id and r.role = 'storekeeper') as storekeepers
             from project p
                      left join customer c on c.id = p.customer_id
                      left join app_user mu on mu.id = p.manager_id
@@ -257,6 +268,60 @@ public class ProjectService {
         }
     }
 
+    /**
+     * Відповідальні проєкту (крок Г2): супервайзери й комірники — будь-хто з входом і активним членством, крім
+     * представників замовника. Порядок у списку — порядок автопризначення (після тих, хто сьогодні на проєкті).
+     * Новий відповідальний отримує доступ до проєкту.
+     */
+    @Transactional
+    public ProjectView saveResponsibles(UUID projectId, ProjectDtos.ProjectResponsiblesRequest request) {
+        ProjectView project = get(projectId);
+        UUID companyId = TenantContext.requireCompanyId();
+        UUID actor = TenantContext.current().map(TenantContext.Tenant::userId).orElse(null);
+        Map<String, List<UUID>> lists = new java.util.LinkedHashMap<>();
+        lists.put("supervisor", request.supervisors());
+        lists.put("storekeeper", request.storekeepers());
+        Map<String, Object> changes = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, List<UUID>> entry : lists.entrySet()) {
+            String role = entry.getKey();
+            String field = role + "s";
+            List<UUID> ids = entry.getValue().stream().distinct().toList();
+            for (int i = 0; i < ids.size(); i++) {
+                Boolean ok = db.sql("""
+                                select exists (select 1
+                                               from membership m join role r on r.id = m.role_id
+                                               where m.company_id = ? and m.user_id = ? and m.status = 'active'
+                                                 and r.base_code not in ('client_rep', 'client_manager')
+                                                 and user_can_login(m.user_id))
+                                """).params(companyId, ids.get(i)).query(Boolean.class).single();
+                if (!Boolean.TRUE.equals(ok)) {
+                    throw ApiException.validation(field + "[" + i + "]", "no_login");
+                }
+            }
+            List<UUID> before = db.sql("select user_id from project_responsible where project_id = ? and role = ? order by sort_order")
+                    .params(projectId, role).query(UUID.class).list();
+            db.sql("delete from project_responsible where project_id = ? and role = ?").params(projectId, role).update();
+            for (int i = 0; i < ids.size(); i++) {
+                db.sql("""
+                                insert into project_responsible (company_id, project_id, role, user_id, sort_order, created_by)
+                                values (?, ?, ?, ?, ?, ?)
+                                """).params(companyId, projectId, role, ids.get(i), i, actor).update();
+                db.sql("""
+                                insert into project_access (company_id, project_id, user_id, granted_by)
+                                values (?, ?, ?, ?)
+                                on conflict do nothing
+                                """).params(companyId, projectId, ids.get(i), actor).update();
+            }
+            if (!before.equals(ids)) {
+                changes.put(field, Map.of("before", before, "after", ids));
+            }
+        }
+        if (!changes.isEmpty()) {
+            audit.record("project", project.id(), "responsibles", changes);
+        }
+        return get(projectId);
+    }
+
     /** Відповідальний менеджер отримує доступ до проєкту (якщо ще немає). */
     private void grantManager(UUID projectId, UUID managerId) {
         if (managerId == null) {
@@ -329,6 +394,8 @@ public class ProjectService {
                 json.readValue(rs.getString("shifts"), SHIFTS),
                 rs.getObject("manager_id", UUID.class),
                 rs.getString("manager_name"),
+                json.readValue(rs.getString("supervisors"), RESPONSIBLES),
+                json.readValue(rs.getString("storekeepers"), RESPONSIBLES),
                 rs.getInt("version"));
     }
 }

@@ -93,6 +93,14 @@ public class ProjectController {
         return projects.update(id, request);
     }
 
+    /** Відповідальні проєкту: супервайзери й комірники (списки). */
+    @PutMapping("/{id}/responsibles")
+    @PreAuthorize("hasAuthority('project.manage')")
+    public ProjectView saveResponsibles(@PathVariable("id") UUID id,
+                                        @Valid @RequestBody ProjectDtos.ProjectResponsiblesRequest request) {
+        return projects.saveResponsibles(id, request);
+    }
+
     @PostMapping("/{id}/close")
     @PreAuthorize("hasAuthority('project.create')")
     public ProjectView close(@PathVariable("id") UUID id, @Valid @RequestBody ProjectCloseRequest request) {

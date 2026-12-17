@@ -460,7 +460,6 @@
         "uk": "Майстер",
         "pt": "Supervisor"
       },
-      "projectRole": "supervisor",
       "supervisorCanAdd": false
     },
     {
@@ -470,7 +469,6 @@
         "uk": "Бурильник",
         "pt": "Sondador"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -480,7 +478,6 @@
         "uk": "Помічник бурильника",
         "pt": "Auxiliar de sondagem"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -490,7 +487,6 @@
         "uk": "Водій",
         "pt": "Motorista"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -500,7 +496,6 @@
         "uk": "Механік",
         "pt": "Mecânico"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     }
   ],

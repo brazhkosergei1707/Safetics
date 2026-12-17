@@ -800,6 +800,47 @@
         }
       }
     },
+    "/api/v1/projects/{id}/responsibles": {
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "operationId": "saveResponsibles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectResponsiblesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/personnel-assignments/{assignmentId}": {
       "put": {
         "tags": [
@@ -12287,6 +12328,22 @@
           "version"
         ]
       },
+      "ProjectResponsible": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fullName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fullName",
+          "userId"
+        ]
+      },
       "ProjectView": {
         "type": "object",
         "properties": {
@@ -12344,6 +12401,18 @@
           "managerName": {
             "type": "string"
           },
+          "supervisors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectResponsible"
+            }
+          },
+          "storekeepers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectResponsible"
+            }
+          },
           "version": {
             "type": "integer",
             "format": "int32"
@@ -12356,6 +12425,8 @@
           "shifts",
           "startDate",
           "status",
+          "storekeepers",
+          "supervisors",
           "timeZone",
           "version"
         ]
@@ -12390,6 +12461,29 @@
           "durationMinutes",
           "name",
           "start"
+        ]
+      },
+      "ProjectResponsiblesRequest": {
+        "type": "object",
+        "properties": {
+          "supervisors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "storekeepers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "storekeepers",
+          "supervisors"
         ]
       },
       "PersonnelAssignmentUpdateRequest": {
@@ -12578,14 +12672,6 @@
               "type": "string"
             }
           },
-          "projectRole": {
-            "type": "string",
-            "enum": [
-              "supervisor",
-              "storekeeper",
-              "none"
-            ]
-          },
           "supervisorCanAdd": {
             "type": "boolean"
           }
@@ -12611,14 +12697,6 @@
               "type": "string"
             }
           },
-          "projectRole": {
-            "type": "string",
-            "enum": [
-              "supervisor",
-              "storekeeper",
-              "none"
-            ]
-          },
           "supervisorCanAdd": {
             "type": "boolean"
           },
@@ -12631,7 +12709,6 @@
           "code",
           "id",
           "name",
-          "projectRole",
           "supervisorCanAdd"
         ]
       },
@@ -18584,11 +18661,15 @@
           },
           "allProjects": {
             "type": "boolean"
+          },
+          "canLogin": {
+            "type": "boolean"
           }
         },
         "required": [
           "allProjects",
           "baseRole",
+          "canLogin",
           "fullName",
           "portal",
           "role",

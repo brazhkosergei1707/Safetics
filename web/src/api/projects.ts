@@ -73,6 +73,16 @@ export function useUpdateProject() {
   })
 }
 
+/** Відповідальні проєкту: супервайзери й комірники (крок Г2). */
+export function useSaveResponsibles() {
+  const invalidate = useInvalidate('projects', 'project-personnel', 'project-access')
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Schemas['ProjectResponsiblesRequest'] }) =>
+      unwrap(api.PUT('/api/v1/projects/{id}/responsibles', { params: { path: { id } }, body })),
+    onSuccess: invalidate,
+  })
+}
+
 /** Закрити (з датою кінця) або відновити проєкт. */
 export function useCloseProject() {
   const invalidate = useInvalidate('projects', 'project-equipment', 'project-personnel')

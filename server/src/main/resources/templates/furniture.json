@@ -323,7 +323,6 @@
         "uk": "Майстер",
         "pt": "Mestre"
       },
-      "projectRole": "supervisor",
       "supervisorCanAdd": false
     },
     {
@@ -333,7 +332,6 @@
         "uk": "Монтажник",
         "pt": "Montador"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -343,7 +341,6 @@
         "uk": "Столяр",
         "pt": "Marceneiro"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -353,7 +350,6 @@
         "uk": "Замірник / дизайнер",
         "pt": "Medidor / projetista"
       },
-      "projectRole": "none",
       "supervisorCanAdd": false
     },
     {
@@ -363,7 +359,6 @@
         "uk": "Водій",
         "pt": "Motorista"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     }
   ],

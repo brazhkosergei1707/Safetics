@@ -1537,26 +1537,9 @@ public class TaskWorkflow {
         };
     }
 
-    /** Людина з входом, яка сьогодні на проєкті на посаді з цією роллю (supervisor, storekeeper). */
+    /** Відповідальний проєкту з цією роллю (supervisor, storekeeper): хто сьогодні на проєкті, інакше перший у списку. */
     private UUID roleHolder(String role, ProjectView project) {
-        LocalDate today = projects.today(project);
-        return db.sql("""
-                        select p.user_id
-                        from personnel_assignment a
-                                 join personnel p on p.id = a.personnel_id
-                                 join position pos on pos.id = a.position_id
-                                 join membership m on m.company_id = p.company_id and m.user_id = p.user_id
-                        where a.project_id = ?
-                          and pos.project_role = ?
-                          and p.user_id is not null
-                          and user_can_login(p.user_id)
-                          and m.status = 'active'
-                          and a.start_date <= ?
-                          and (a.end_date is null or a.end_date >= ?)
-                        order by a.start_date
-                        limit 1
-                        """)
-                .params(project.id(), role, today, today).query(UUID.class).optional().orElse(null);
+        return roles.holder(role, project);
     }
 
     /** Шаблон назви: {type}, {title}, {number}, {service}, {asset}, {shift}. Порожній — «{type}: {service або title}». */

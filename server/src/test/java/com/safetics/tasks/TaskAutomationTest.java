@@ -72,6 +72,9 @@ class TaskAutomationTest extends AbstractIntegrationTest {
         hr.post("/api/v1/personnel/" + personId + "/login", Map.of());
         admin.post("/api/v1/projects/" + projectWithCrew + "/personnel-assignments",
                 Map.of("personnelId", personId, "startDate", LocalDate.now().minusDays(30).toString()));
+        // Крок Г2: супервайзер — у відповідальних проєкту
+        admin.put("/api/v1/projects/" + projectWithCrew + "/responsibles", Map.of("supervisors",
+                java.util.List.of(hr.get("/api/v1/personnel/" + personId).str("userId")), "storekeepers", java.util.List.of()));
     }
 
     @Test

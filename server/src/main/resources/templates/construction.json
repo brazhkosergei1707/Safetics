@@ -539,7 +539,6 @@
         "uk": "Виконроб",
         "pt": "Mestre de obras"
       },
-      "projectRole": "supervisor",
       "supervisorCanAdd": false
     },
     {
@@ -549,7 +548,6 @@
         "uk": "Бригадир",
         "pt": "Encarregado"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -559,7 +557,6 @@
         "uk": "Будівельник",
         "pt": "Pedreiro"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -569,7 +566,6 @@
         "uk": "Машиніст техніки",
         "pt": "Operador de máquinas"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -579,7 +575,6 @@
         "uk": "Водій",
         "pt": "Motorista"
       },
-      "projectRole": "none",
       "supervisorCanAdd": true
     },
     {
@@ -589,7 +584,6 @@
         "uk": "Комірник",
         "pt": "Almoxarife"
       },
-      "projectRole": "storekeeper",
       "supervisorCanAdd": false
     }
   ],

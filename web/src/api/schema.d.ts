@@ -228,6 +228,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/responsibles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveResponsibles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/personnel-assignments/{assignmentId}": {
         parameters: {
             query?: never;
@@ -4077,6 +4093,11 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        ProjectResponsible: {
+            /** Format: uuid */
+            userId: string;
+            fullName: string;
+        };
         ProjectView: {
             /** Format: uuid */
             id: string;
@@ -4098,6 +4119,8 @@ export interface components {
             /** Format: uuid */
             managerId?: string;
             managerName?: string;
+            supervisors: components["schemas"]["ProjectResponsible"][];
+            storekeepers: components["schemas"]["ProjectResponsible"][];
             /** Format: int32 */
             version: number;
         };
@@ -4109,6 +4132,10 @@ export interface components {
             start: string;
             /** Format: int32 */
             durationMinutes: number;
+        };
+        ProjectResponsiblesRequest: {
+            supervisors: string[];
+            storekeepers: string[];
         };
         PersonnelAssignmentUpdateRequest: {
             /** Format: uuid */
@@ -4176,8 +4203,6 @@ export interface components {
             name: {
                 [key: string]: string;
             };
-            /** @enum {string} */
-            projectRole?: "supervisor" | "storekeeper" | "none";
             supervisorCanAdd?: boolean;
         };
         PositionView: {
@@ -4187,8 +4212,6 @@ export interface components {
             name: {
                 [key: string]: string;
             };
-            /** @enum {string} */
-            projectRole: "supervisor" | "storekeeper" | "none";
             supervisorCanAdd: boolean;
             archived: boolean;
         };
@@ -6040,6 +6063,7 @@ export interface components {
             status: string;
             portal: boolean;
             allProjects: boolean;
+            canLogin: boolean;
         };
         ItemPage: {
             items: components["schemas"]["ItemView"][];
@@ -6687,6 +6711,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProjectUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProjectView"];
+                };
+            };
+        };
+    };
+    saveResponsibles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectResponsiblesRequest"];
             };
         };
         responses: {

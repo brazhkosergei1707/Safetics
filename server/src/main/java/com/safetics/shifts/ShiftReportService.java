@@ -511,15 +511,12 @@ public class ShiftReportService {
         Optional<UUID> task = reportTaskId(shiftId);
         task.ifPresent(id -> tasks.moveToStatus(id, "returned", "active", false));
         Set<UUID> users = new HashSet<>(db.sql("""
-                        select distinct p.user_id
-                        from personnel_assignment a
-                                 join personnel p on p.id = a.personnel_id
-                                 join position pos on pos.id = a.position_id
-                                 join membership m on m.company_id = p.company_id and m.user_id = p.user_id and m.status = 'active'
-                        where a.project_id = ? and pos.project_role = 'supervisor' and p.user_id is not null and user_can_login(p.user_id)
-                          and a.start_date <= ? and (a.end_date is null or a.end_date >= ?)
+                        select r.user_id
+                        from project_responsible r
+                                 join membership m on m.company_id = r.company_id and m.user_id = r.user_id and m.status = 'active'
+                        where r.project_id = ? and r.role = 'supervisor' and user_can_login(r.user_id)
                         """)
-                .params(shift.projectId(), shift.date(), shift.date()).query(UUID.class).list());
+                .param(shift.projectId()).query(UUID.class).list());
         task.flatMap(tasks::find).map(TaskView::assigneeId).ifPresent(users::add);
         String text = shift.assetCode() + " · " + shift.date() + " · " + shift.shiftName() + ": " + comment.trim();
         alerts.notifyUsers(shift.projectId(), kind, text, task.orElse(null), users);

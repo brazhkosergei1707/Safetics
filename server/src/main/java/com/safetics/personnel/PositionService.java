@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,13 +23,11 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class PositionService {
 
-    static final Set<String> PROJECT_ROLES = Set.of("supervisor", "storekeeper", "none");
-
     private static final TypeReference<Map<String, String>> NAME = new TypeReference<>() {
     };
 
     private static final String SELECT = """
-            select id, code, name, project_role, supervisor_can_add, archived_at
+            select id, code, name, supervisor_can_add, archived_at
             from position
             """;
 
@@ -67,11 +64,11 @@ public class PositionService {
             throw ApiException.validation("code", "invalid_format");
         }
         UUID id = db.sql("""
-                        insert into position (company_id, code, name, project_role, supervisor_can_add, template_key)
-                        values (?, ?, cast(? as jsonb), ?, ?, ?)
+                        insert into position (company_id, code, name, supervisor_can_add, template_key)
+                        values (?, ?, cast(? as jsonb), ?, ?)
                         returning id
                         """)
-                .params(TenantContext.requireCompanyId(), code, name(request), projectRole(request),
+                .params(TenantContext.requireCompanyId(), code, name(request),
                         Boolean.TRUE.equals(request.supervisorCanAdd()), templateKey)
                 .query(UUID.class).single();
         audit.record("position", id, "create", Map.of("code", code));
@@ -81,15 +78,15 @@ public class PositionService {
     public PositionView update(UUID id, PositionRequest request) {
         PositionView existing = get(id);
         db.sql("""
-                        update position set name = cast(? as jsonb), project_role = ?, supervisor_can_add = ?, updated_at = now()
+                        update position set name = cast(? as jsonb), supervisor_can_add = ?, updated_at = now()
                         where id = ?
                         """)
-                .params(name(request), projectRole(request), Boolean.TRUE.equals(request.supervisorCanAdd()), id)
+                .params(name(request), Boolean.TRUE.equals(request.supervisorCanAdd()), id)
                 .update();
         PositionView saved = get(id);
         audit.record("position", id, "update", Map.of(
-                "before", Map.of("projectRole", existing.projectRole(), "supervisorCanAdd", existing.supervisorCanAdd()),
-                "after", Map.of("projectRole", saved.projectRole(), "supervisorCanAdd", saved.supervisorCanAdd())));
+                "before", Map.of("supervisorCanAdd", existing.supervisorCanAdd()),
+                "after", Map.of("supervisorCanAdd", saved.supervisorCanAdd())));
         return saved;
     }
 
@@ -111,20 +108,11 @@ public class PositionService {
         return json.writeValueAsString(request.name());
     }
 
-    private static String projectRole(PositionRequest request) {
-        String role = request.projectRole() == null || request.projectRole().isBlank() ? "none" : request.projectRole();
-        if (!PROJECT_ROLES.contains(role)) {
-            throw ApiException.validation("projectRole", "invalid_option");
-        }
-        return role;
-    }
-
     private PositionView map(ResultSet rs, int rowNum) throws SQLException {
         return new PositionView(
                 rs.getObject("id", UUID.class),
                 rs.getString("code"),
                 json.readValue(rs.getString("name"), NAME),
-                rs.getString("project_role"),
                 rs.getBoolean("supervisor_can_add"),
                 rs.getObject("archived_at") != null);
     }
