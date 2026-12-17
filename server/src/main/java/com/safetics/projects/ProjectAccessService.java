@@ -9,14 +9,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 import com.safetics.core.audit.AuditService;
-import com.safetics.core.auth.AccountService;
 import com.safetics.core.tenancy.TenantContext;
 import com.safetics.core.web.ApiException;
 import com.safetics.projects.ProjectDtos.ProjectAccessView;
 
 /**
  * Доступ до проєкту для людей без project.access_all. Видає той, хто сам бачить проєкт і має
- * project.manage. Ролям порталу доступ не видається: вони бачать проєкти свого замовника.
+ * project.manage. Представникам замовника теж (крім того, вони бачать проєкти свого замовника — до кроку В).
  */
 @Service
 public class ProjectAccessService {
@@ -70,9 +69,6 @@ public class ProjectAccessService {
                 .orElseThrow(() -> ApiException.validation("userId", "not_member"));
         if (!"active".equals(member.status())) {
             throw ApiException.validation("userId", "not_active");
-        }
-        if (AccountService.PORTAL_ROLES.contains(member.role())) {
-            throw ApiException.validation("userId", "portal_role");
         }
         int added = db.sql("""
                         insert into project_access (company_id, project_id, user_id, granted_by)

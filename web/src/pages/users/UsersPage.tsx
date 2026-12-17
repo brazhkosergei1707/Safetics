@@ -1,12 +1,12 @@
 import { PlusOutlined } from '@ant-design/icons'
-import { App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Table, Tabs, Tag, Typography } from 'antd'
+import { App, Button, Flex, Form, Input, Modal, Select, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSession } from '../../api/auth'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { OFFICE_BASES, useRoleLabel, useRoles } from '../../api/roles'
-import { type CompanyUser, useAddUser, useChangeRole, useSetUserEnabled, useUsers } from '../../api/users'
-import { RolesTab } from './RolesTab'
+import { type CompanyUser, useAddUser, useUsers } from '../../api/users'
+import { UserModal } from './UserModal'
 
 interface AddValues {
   phone: string
@@ -16,8 +16,8 @@ interface AddValues {
 }
 
 /**
- * Користувачі компанії: хто може входити і з якою роллю. Роль не може бути ширшою за вашу.
- * Представники замовника керуються в картці замовника. Вкладка «Ролі» — дозволи ролей компанії.
+ * Користувачі: усі люди з входом (офіс, виконавці, представники замовника) — пошук, фільтри за роллю й статусом;
+ * клік — картка (головна, проєкти, ролі). Ролі й дозволи — окремий екран «Ролі».
  */
 export function UsersPage() {
   const { t } = useTranslation()
@@ -25,8 +25,6 @@ export function UsersPage() {
   const { data: session } = useSession()
   const users = useUsers()
   const add = useAddUser()
-  const changeRole = useChangeRole()
-  const setEnabled = useSetUserEnabled()
   const [form] = Form.useForm<AddValues>()
   const [open, setOpen] = useState(false)
 
@@ -41,7 +39,6 @@ export function UsersPage() {
     .filter((r) => OFFICE_BASES.includes(r.baseCode))
     .sort((a, b) => order(a.code) - order(b.code))
     .map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
-  const onError = (error: Error) => message.error(errorMessage(error, t))
 
   const onFinish = (values: AddValues) => {
     add.mutate(values, {
@@ -55,10 +52,43 @@ export function UsersPage() {
     })
   }
 
+  const [query, setQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState<string>()
+  const [statusFilter, setStatusFilter] = useState<string>()
+  const [openUser, setOpenUser] = useState<string>()
+  const allRoleOptions = (roles.data ?? []).map((r) => ({ value: r.code, label: r.custom ? r.name : label(r.code) }))
+  const q = query.trim().toLowerCase()
+  const rows = (users.data ?? []).filter(
+    (u) =>
+      (!q || u.fullName.toLowerCase().includes(q) || u.phone.includes(q)) &&
+      (!roleFilter || u.role === roleFilter || u.extraRoles.includes(roleFilter)) &&
+      (!statusFilter || u.status === statusFilter),
+  )
+
   const usersTab = (
     <>
       <Flex justify="space-between" align="center" style={{ marginBottom: 8 }} wrap gap={8}>
-        <Typography.Text type="secondary">{t('users.hint')}</Typography.Text>
+        <Flex gap={8} wrap>
+          <Input.Search
+            allowClear
+            style={{ width: 240 }}
+            placeholder={t('users.search')}
+            onChange={(e) => setQuery(e.target.value)}
+            data-testid="users-search"
+          />
+          <Select allowClear style={{ width: 200 }} placeholder={t('users.allRoles')} value={roleFilter} onChange={setRoleFilter} options={allRoleOptions} />
+          <Select
+            allowClear
+            style={{ width: 160 }}
+            placeholder={t('users.allStatuses')}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: 'active', label: t('users.active') },
+              { value: 'disabled', label: t('users.disabled') },
+            ]}
+          />
+        </Flex>
         <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -75,16 +105,18 @@ export function UsersPage() {
       <Table<CompanyUser>
         rowKey="userId"
         size="middle"
+        data-testid="users-table"
         loading={users.isPending}
-        dataSource={users.data ?? []}
+        dataSource={rows}
         pagination={{ pageSize: 50, hideOnSinglePage: true }}
+        onRow={(u) => ({ onClick: () => setOpenUser(u.userId), style: { cursor: 'pointer' } })}
         columns={[
           {
             title: t('customers.fullName'),
             dataIndex: 'fullName',
             render: (name: string, u) => (
-              <Flex gap={8} align="center">
-                {name}
+              <Flex gap={8} align="center" wrap>
+                <Typography.Link>{name}</Typography.Link>
                 {u.userId === session?.user.id && <Tag>{t('users.you')}</Tag>}
                 {u.status === 'disabled' && <Tag color="red">{t('users.disabled')}</Tag>}
               </Flex>
@@ -92,42 +124,35 @@ export function UsersPage() {
           },
           { title: t('customers.phone'), dataIndex: 'phone' },
           {
-            title: t('session.role'),
-            key: 'role',
-            render: (_, u) =>
-              u.portal || u.userId === session?.user.id || u.status === 'disabled' ? (
-                label(u.role)
-              ) : (
-                <Select
-                  size="small"
-                  value={u.role}
-                  style={{ minWidth: 170 }}
-                  options={roleOptions}
-                  loading={changeRole.isPending && changeRole.variables?.userId === u.userId}
-                  onChange={(role) => changeRole.mutate({ userId: u.userId, role }, { onError })}
-                />
-              ),
+            title: t('users.roles'),
+            key: 'roles',
+            render: (_, u) => (
+              <Flex gap={4} wrap>
+                <Tag color={u.kind === 'portal' ? 'purple' : u.kind === 'worker' ? 'cyan' : 'blue'}>{label(u.role)}</Tag>
+                {u.extraRoles.map((code) => (
+                  <Tag key={code}>{label(code)}</Tag>
+                ))}
+              </Flex>
+            ),
           },
           {
-            key: 'actions',
-            align: 'right',
+            title: t('users.projects'),
+            key: 'projects',
             render: (_, u) =>
-              u.portal ? (
-                <Typography.Text type="secondary">{t('users.portalHint')}</Typography.Text>
-              ) : u.userId === session?.user.id ? null : (
-                <Popconfirm
-                  title={u.status === 'disabled' ? t('users.enableConfirm') : t('users.disableConfirm')}
-                  onConfirm={() => setEnabled.mutate({ userId: u.userId, enabled: u.status === 'disabled' }, { onError })}
-                >
-                  <Button type="link" size="small" danger={u.status !== 'disabled'}>
-                    {u.status === 'disabled' ? t('users.enable') : t('users.disable')}
-                  </Button>
-                </Popconfirm>
+              u.allProjects ? (
+                <Tag color="gold">{t('users.allProjects')}</Tag>
+              ) : u.kind === 'portal' && u.customerName ? (
+                <Typography.Text type="secondary">
+                  {u.customerName}
+                  {u.projects > 0 ? ` + ${u.projects}` : ''}
+                </Typography.Text>
+              ) : (
+                u.projects || '—'
               ),
           },
         ]}
       />
-
+      <UserModal userId={openUser} onClose={() => setOpenUser(undefined)} />
       <Modal
         open={open}
         title={t('users.add')}
@@ -166,12 +191,7 @@ export function UsersPage() {
       <Typography.Title level={2} style={{ marginTop: 0 }}>
         {t('nav.users')}
       </Typography.Title>
-      <Tabs
-        items={[
-          { key: 'users', label: t('rolesAdmin.usersTab'), children: usersTab },
-          { key: 'roles', label: t('rolesAdmin.rolesTab'), children: <RolesTab /> },
-        ]}
-      />
+      {usersTab}
     </>
   )
 }

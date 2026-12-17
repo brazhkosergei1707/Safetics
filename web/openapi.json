@@ -61,6 +61,76 @@
         }
       }
     },
+    "/api/v1/users/{userId}": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "one",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyUserView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "update_1",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyUserView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/{userId}/role": {
       "put": {
         "tags": [
@@ -136,7 +206,7 @@
         "tags": [
           "tasks"
         ],
-        "operationId": "update_1",
+        "operationId": "update_2",
         "parameters": [
           {
             "name": "id",
@@ -479,7 +549,7 @@
         "tags": [
           "services"
         ],
-        "operationId": "update_2",
+        "operationId": "update_3",
         "parameters": [
           {
             "name": "id",
@@ -561,7 +631,7 @@
         "tags": [
           "roles"
         ],
-        "operationId": "update_3",
+        "operationId": "update_4",
         "parameters": [
           {
             "name": "id",
@@ -653,7 +723,7 @@
         "tags": [
           "projects"
         ],
-        "operationId": "update_4",
+        "operationId": "update_5",
         "parameters": [
           {
             "name": "id",
@@ -897,7 +967,7 @@
         "tags": [
           "plans"
         ],
-        "operationId": "update_5",
+        "operationId": "update_6",
         "parameters": [
           {
             "name": "id",
@@ -989,7 +1059,7 @@
         "tags": [
           "personnel"
         ],
-        "operationId": "update_6",
+        "operationId": "update_7",
         "parameters": [
           {
             "name": "id",
@@ -1211,7 +1281,7 @@
         "tags": [
           "items"
         ],
-        "operationId": "update_7",
+        "operationId": "update_8",
         "parameters": [
           {
             "name": "id",
@@ -1373,7 +1443,7 @@
         "tags": [
           "customers"
         ],
-        "operationId": "update_8",
+        "operationId": "update_9",
         "parameters": [
           {
             "name": "id",
@@ -1525,7 +1595,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "update_9",
+        "operationId": "update_10",
         "parameters": [
           {
             "name": "id",
@@ -1595,7 +1665,7 @@
         "tags": [
           "assets"
         ],
-        "operationId": "update_10",
+        "operationId": "update_11",
         "parameters": [
           {
             "name": "id",
@@ -1904,6 +1974,82 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CompanyUserView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{userId}/projects": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "projects",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserProjectView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "addProject",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserProjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserProjectView"
+                  }
                 }
               }
             }
@@ -9236,6 +9382,49 @@
         }
       }
     },
+    "/api/v1/users/{userId}/projects/{projectId}": {
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "removeProject",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserProjectView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{id}/links/{linkId}": {
       "delete": {
         "tags": [
@@ -9545,16 +9734,16 @@
           "name"
         ]
       },
-      "ChangeRoleRequest": {
+      "UserUpdateRequest": {
         "type": "object",
         "properties": {
-          "role": {
+          "fullName": {
             "type": "string",
             "minLength": 1
           }
         },
         "required": [
-          "role"
+          "fullName"
         ]
       },
       "CompanyUserView": {
@@ -9583,15 +9772,66 @@
           },
           "portal": {
             "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "office",
+              "worker",
+              "portal"
+            ]
+          },
+          "extraRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allProjects": {
+            "type": "boolean"
+          },
+          "projects": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "position": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
+          "allProjects",
+          "createdAt",
+          "extraRoles",
           "fullName",
+          "kind",
           "phone",
           "portal",
+          "projects",
           "role",
           "status",
           "userId"
+        ]
+      },
+      "ChangeRoleRequest": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "role"
         ]
       },
       "TaskUpdateRequest": {
@@ -13811,6 +14051,50 @@
           "fullName",
           "phone",
           "role"
+        ]
+      },
+      "UserProjectRequest": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "projectId"
+        ]
+      },
+      "UserProjectView": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "grantedByName": {
+            "type": "string"
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "code",
+          "grantedAt",
+          "name",
+          "projectId",
+          "status"
         ]
       },
       "ItemCreateRequest": {

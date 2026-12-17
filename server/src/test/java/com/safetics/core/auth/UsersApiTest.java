@@ -89,7 +89,41 @@ class UsersApiTest extends AbstractIntegrationTest {
         assertThat(admin.post("/api/v1/users/" + portalId + "/disable", Map.of()).str("error")).isEqualTo("portal_member");
         List<?> users = admin.get("/api/v1/users").list();
         assertThat(users).hasSizeGreaterThanOrEqualTo(2);
-        assertThat(users).as("лише офісні ролі: без виконавців і порталу").extracting(u -> (Object) ((Map<?, ?>) u).get("role"))
-                .doesNotContain("worker", "client_rep");
+        assertThat(users).as("усі люди з входом: офіс, виконавці, портал").extracting(u -> (Object) ((Map<?, ?>) u).get("kind"))
+                .contains("office", "portal");
+    }
+
+    @Test
+    void userCardProjectsAndRoles() {
+        // Картка: вид, ролі, проєкти; ім'я змінюється
+        // Вид — за основною роллю (інший тест цього класу міняє її на офісну)
+        Response card = admin.get("/api/v1/users/" + workerId);
+        assertThat(card.str("kind")).isEqualTo("worker".equals(card.str("role")) ? "worker" : "office");
+        assertThat(admin.get("/api/v1/users/" + portalId).str("kind")).isEqualTo("portal");
+        assertThat(admin.put("/api/v1/users/" + workerId, Map.of("fullName", "  Іван Бурильник ")).str("fullName"))
+                .isEqualTo("Іван Бурильник");
+
+        java.util.Map<String, Object> body = new java.util.HashMap<>();
+        body.put("code", "USR-1");
+        body.put("name", "Users project");
+        body.put("timeZone", "UTC");
+        body.put("startDate", java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString());
+        body.put("shifts", List.of(Map.of("code", "day", "name", "Day", "start", "06:00", "durationMinutes", 720)));
+        String project = admin.post("/api/v1/projects", body).str("id");
+
+        String projects = "/api/v1/users/" + workerId + "/projects";
+        assertThat(admin.get(projects).list()).isEmpty();
+        assertThat(admin.post(projects, Map.of("projectId", project)).list()).hasSize(1);
+        assertThat(admin.get("/api/v1/users/" + workerId).at("projects")).isEqualTo(1);
+        assertThat(admin.delete(projects + "/" + project).list()).isEmpty();
+
+        // Додаткова роль — у списку
+        // Не «Менеджер»: інший тест може зробити його основною роллю, а основна в додаткових не дублюється
+        admin.put("/api/v1/members/" + workerId + "/access", Map.of("extraRoles", List.of("head_manager"), "allProjects", true));
+        Map<?, ?> row = admin.get("/api/v1/users").list().stream().map(u -> (Map<?, ?>) u)
+                .filter(u -> workerId.toString().equals(u.get("userId"))).findFirst().orElseThrow();
+        assertThat(row.get("extraRoles").toString()).contains("head_manager");
+        assertThat(row.get("allProjects")).isEqualTo(true);
+        assertThat(manager.get("/api/v1/users/" + workerId).status()).isEqualTo(403);
     }
 }

@@ -102,7 +102,8 @@ class ProjectAccessTest extends AbstractIntegrationTest {
         assertThat(worker.get("/api/v1/projects/" + adminProject + "/shift-schedules").list()).hasSize(1);
         assertThat(worker.get(path).status()).as("перелік доступу — project.manage").isEqualTo(403);
 
-        assertThat(admin.post(path, Map.of("userId", portalId.toString())).field("userId")).isEqualTo("portal_role");
+        // Представнику замовника доступ теж видається (одна модель для всіх)
+        assertThat(admin.post(path, Map.of("userId", portalId.toString())).status()).isEqualTo(200);
         assertThat(admin.post(path, Map.of("userId", UUID.randomUUID().toString())).field("userId"))
                 .isEqualTo("not_member");
 

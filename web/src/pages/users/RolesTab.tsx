@@ -1,9 +1,8 @@
-import { PlusOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import {
   Alert,
   App,
   Button,
-  Checkbox,
   Drawer,
   Flex,
   Form,
@@ -214,34 +213,88 @@ function RoleDrawer({ state, roles, onClose }: { state: DrawerState; roles: Role
             {role.members.length === 0 ? '—' : role.members.map((m) => m.fullName).join(', ')}
           </Typography.Paragraph>
         )}
-        <Form.Item name="permissions" noStyle>
-          <Checkbox.Group style={{ width: '100%' }} disabled={!editable}>
-            <Flex vertical gap={16} style={{ width: '100%' }}>
-              {PERMISSION_GROUPS.map((group) => {
-                const items = available.filter((p) => p.group === group)
-                if (items.length === 0) return null
-                return (
-                  <div key={group}>
-                    <Typography.Title level={5} style={{ marginTop: 0 }}>
-                      {t(`permissionGroups.${group}`)}
-                    </Typography.Title>
-                    <Flex vertical gap={6}>
-                      {items.map((p) => (
-                        <Checkbox key={p.code} value={p.code} data-testid={`perm-${p.code}`}>
-                          <span>{t(`permissions.${permKey(p.code)}.name`, { defaultValue: p.description })}</span>
-                          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-                            {t(`permissions.${permKey(p.code)}.hint`, { defaultValue: '' })}
-                          </Typography.Text>
-                        </Checkbox>
-                      ))}
-                    </Flex>
-                  </div>
-                )
-              })}
-            </Flex>
-          </Checkbox.Group>
+        <Form.Item name="permissions" label={t('rolesAdmin.permissionsList')}>
+          <PermissionTable available={available} disabled={!editable} />
         </Form.Item>
       </Form>
     </Drawer>
+  )
+}
+
+/**
+ * Дозволи ролі списком: рядок — група, дозвіл з поясненням, «Прибрати»; новий рядок — вибір з дозволів, яких
+ * у ролі ще немає (за групами).
+ */
+function PermissionTable({ value = [], onChange, available, disabled }: {
+  value?: string[]
+  onChange?: (value: string[]) => void
+  available: PermissionInfo[]
+  disabled: boolean
+}) {
+  const { t } = useTranslation()
+  const order = (p: PermissionInfo) => PERMISSION_GROUPS.indexOf(p.group as (typeof PERMISSION_GROUPS)[number])
+  const name = (p: PermissionInfo) => t(`permissions.${permKey(p.code)}.name`, { defaultValue: p.description })
+  const rows = available.filter((p) => value.includes(p.code)).sort((a, b) => order(a) - order(b))
+  const free = available.filter((p) => !value.includes(p.code))
+  const options = PERMISSION_GROUPS.map((group) => ({
+    label: t(`permissionGroups.${group}`),
+    title: group,
+    options: free.filter((p) => p.group === group).map((p) => ({ value: p.code, label: name(p) })),
+  })).filter((g) => g.options.length > 0)
+
+  return (
+    <Flex vertical gap={8}>
+      <Table<PermissionInfo>
+        rowKey="code"
+        size="small"
+        pagination={false}
+        data-testid="role-permissions"
+        dataSource={rows}
+        locale={{ emptyText: t('rolesAdmin.noPermissions') }}
+        columns={[
+          { title: t('rolesAdmin.group'), key: 'group', width: 140, render: (_, p) => t(`permissionGroups.${p.group}`) },
+          {
+            title: t('rolesAdmin.permission'),
+            key: 'name',
+            render: (_, p) => (
+              <Flex vertical>
+                <span>{name(p)}</span>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t(`permissions.${permKey(p.code)}.hint`, { defaultValue: '' })}
+                </Typography.Text>
+              </Flex>
+            ),
+          },
+          ...(disabled
+            ? []
+            : [
+                {
+                  key: 'remove',
+                  width: 48,
+                  render: (_: unknown, p: PermissionInfo) => (
+                    <Button
+                      size="small"
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      aria-label={t('common.delete')}
+                      onClick={() => onChange?.(value.filter((code) => code !== p.code))}
+                    />
+                  ),
+                },
+              ]),
+        ]}
+      />
+      {!disabled && free.length > 0 && (
+        <Select<string>
+          showSearch={{ optionFilterProp: 'label' }}
+          value={null as unknown as string}
+          placeholder={t('rolesAdmin.addPermission')}
+          options={options}
+          onChange={(code) => onChange?.([...value, code])}
+          data-testid="role-permission-add"
+        />
+      )}
+    </Flex>
   )
 }

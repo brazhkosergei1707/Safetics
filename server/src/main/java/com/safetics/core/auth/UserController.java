@@ -30,8 +30,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Користувачі компанії (облікові записи з членством): додати, змінити роль, вимкнути, відновити.
- * staff.manage. Правило «не більше прав, ніж маєш сам» — і для ролі, яку забирають, і для нової.
+ * Користувачі компанії (облікові записи з членством): список усіх людей з входом, картка (ім'я, проєкти з доступом),
+ * додати, змінити роль, вимкнути, відновити. staff.manage. Правило «не більше прав, ніж маєш сам» — і для ролі, яку забирають, і для нової.
  * Ролі порталу замовника керуються через контактних осіб, тут вони лише показуються.
  */
 @RestController
@@ -40,14 +40,40 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @PreAuthorize("hasAuthority('staff.manage')")
 public class UserController {
 
-    /** portal — роль порталу замовника (змінюється через контактну особу). */
+    /**
+     * Людина з входом. portal — основна роль порталу замовника (змінюється через контактну особу); kind — вид
+     * основної ролі (office / worker / portal); extraRoles — додаткові ролі; allProjects — «Усі проєкти»;
+     * projects — скільки проєктів з окремим доступом; position — посада виконавця; customerName — замовник.
+     */
     public record CompanyUserView(
             @NotNull UUID userId,
             @NotNull String fullName,
             @NotNull String phone,
             @NotNull String role,
             @NotNull @Schema(allowableValues = {"active", "invited", "disabled"}) String status,
-            @NotNull boolean portal) {
+            @NotNull boolean portal,
+            @NotNull @Schema(allowableValues = {"office", "worker", "portal"}) String kind,
+            @NotNull List<String> extraRoles,
+            @NotNull boolean allProjects,
+            @NotNull long projects,
+            Map<String, String> position,
+            String customerName,
+            @NotNull java.time.OffsetDateTime createdAt) {
+    }
+
+    public record UserUpdateRequest(@NotBlank String fullName) {
+    }
+
+    public record UserProjectView(
+            @NotNull UUID projectId,
+            @NotNull String code,
+            @NotNull String name,
+            @NotNull String status,
+            String grantedByName,
+            @NotNull java.time.OffsetDateTime grantedAt) {
+    }
+
+    public record UserProjectRequest(@NotNull UUID projectId) {
     }
 
     /** password — лише для нового облікового запису. */
@@ -60,18 +86,79 @@ public class UserController {
     private final JdbcClient db;
     private final AccountService accounts;
     private final AuditService audit;
+    private final tools.jackson.databind.json.JsonMapper json;
+    private final com.safetics.projects.ProjectAccessService access;
 
-    public UserController(JdbcClient db, AccountService accounts, AuditService audit) {
+    public UserController(JdbcClient db, AccountService accounts, AuditService audit, tools.jackson.databind.json.JsonMapper json,
+                          com.safetics.projects.ProjectAccessService access) {
         this.db = db;
         this.accounts = accounts;
         this.audit = audit;
+        this.json = json;
+        this.access = access;
     }
 
+    /** Усі люди з входом: офіс, виконавці, представники замовника. */
     @GetMapping
     public List<CompanyUserView> list() {
-        // Лише офісні ролі: виконавці — на екрані «Виконавці», портал — у контактах замовника
-        return db.sql(SELECT + " and r.base_code in ('admin', 'director', 'head_manager', 'manager') order by m.status, u.full_name")
-                .query(UserController::map).list();
+        return db.sql(SELECT + " order by m.status, u.full_name").query(this::map).list();
+    }
+
+    @GetMapping("/{userId}")
+    public CompanyUserView one(@PathVariable("userId") UUID userId) {
+        return get(userId);
+    }
+
+    /** Ім'я людини (обліковий запис спільний для компаній, у яких вона є). */
+    @PutMapping("/{userId}")
+    @Transactional
+    public CompanyUserView update(@PathVariable("userId") UUID userId, @Valid @RequestBody UserUpdateRequest request) {
+        CompanyUserView user = get(userId);
+        String name = request.fullName().trim();
+        if (name.length() > 200) {
+            throw ApiException.validation("fullName", "too_long");
+        }
+        db.sql("update app_user set full_name = ? where id = ?").params(name, userId).update();
+        db.sql("update personnel set full_name = ?, updated_at = now() where company_id = ? and user_id = ?")
+                .params(name, TenantContext.requireCompanyId(), userId).update();
+        audit.record("user", userId, "rename", Map.of("before", user.fullName(), "after", name));
+        return get(userId);
+    }
+
+    // ---------------------------------------------------------------- проєкти людини
+
+    @GetMapping("/{userId}/projects")
+    public List<UserProjectView> projects(@PathVariable("userId") UUID userId) {
+        get(userId);
+        return db.sql("""
+                        select p.id, p.code, p.name, p.status, g.full_name as granted_by_name, pa.created_at
+                        from project_access pa
+                                 join project p on p.id = pa.project_id
+                                 left join app_user g on g.id = pa.granted_by
+                        where pa.company_id = app_company_id() and pa.user_id = ?
+                        order by p.code
+                        """)
+                .param(userId)
+                .query((rs, n) -> new UserProjectView(rs.getObject("id", UUID.class), rs.getString("code"), rs.getString("name"),
+                        rs.getString("status"), rs.getString("granted_by_name"),
+                        rs.getObject("created_at", java.time.OffsetDateTime.class)))
+                .list();
+    }
+
+    @PostMapping("/{userId}/projects")
+    @Transactional
+    public List<UserProjectView> addProject(@PathVariable("userId") UUID userId, @Valid @RequestBody UserProjectRequest request) {
+        get(userId);
+        access.grant(request.projectId(), userId);
+        return projects(userId);
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{userId}/projects/{projectId}")
+    @Transactional
+    public List<UserProjectView> removeProject(@PathVariable("userId") UUID userId, @PathVariable("projectId") UUID projectId) {
+        get(userId);
+        access.revoke(projectId, userId);
+        return projects(userId);
     }
 
     @PostMapping
@@ -129,7 +216,16 @@ public class UserController {
     // ---------------------------------------------------------------- допоміжне
 
     private static final String SELECT = """
-            select u.id, u.full_name, u.phone, r.code as role, r.base_code, m.status
+            select u.id, u.full_name, u.phone, r.code as role, r.base_code, m.status, m.created_at,
+                   member_all_projects(m.company_id, m.user_id) as all_projects,
+                   coalesce((select array_agg(r2.code order by r2.code)
+                             from membership_role mr join role r2 on r2.id = mr.role_id
+                             where mr.company_id = m.company_id and mr.user_id = m.user_id), '{}') as extra_roles,
+                   (select count(*) from project_access pa where pa.company_id = m.company_id and pa.user_id = m.user_id) as projects,
+                   (select pos.name from personnel pe join position pos on pos.id = pe.position_id
+                    where pe.company_id = m.company_id and pe.user_id = m.user_id limit 1) as position,
+                   (select string_agg(c.name, ', ' order by c.name) from customer_contact cc join customer c on c.id = cc.customer_id
+                    where cc.company_id = m.company_id and cc.user_id = m.user_id and cc.archived_at is null) as customer_name
             from membership m
                      join app_user u on u.id = m.user_id
                      join role r on r.id = m.role_id
@@ -137,7 +233,7 @@ public class UserController {
             """;
 
     private CompanyUserView get(UUID userId) {
-        return db.sql(SELECT + " and m.user_id = ?").param(userId).query(UserController::map).optional()
+        return db.sql(SELECT + " and m.user_id = ?").param(userId).query(this::map).optional()
                 .orElseThrow(ApiException::notFound);
     }
 
@@ -173,9 +269,15 @@ public class UserController {
         }
     }
 
-    private static CompanyUserView map(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+    private CompanyUserView map(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         String role = rs.getString("role");
+        String base = rs.getString("base_code");
+        boolean portal = AccountService.PORTAL_ROLES.contains(base);
+        String position = rs.getString("position");
         return new CompanyUserView(rs.getObject("id", UUID.class), rs.getString("full_name"), rs.getString("phone"), role,
-                rs.getString("status"), AccountService.PORTAL_ROLES.contains(rs.getString("base_code")));
+                rs.getString("status"), portal, portal ? "portal" : "worker".equals(base) ? "worker" : "office",
+                List.of((String[]) rs.getArray("extra_roles").getArray()), rs.getBoolean("all_projects"), rs.getLong("projects"),
+                position == null ? null : json.readValue(position, new tools.jackson.core.type.TypeReference<Map<String, String>>() {
+                }), rs.getString("customer_name"), rs.getObject("created_at", java.time.OffsetDateTime.class));
     }
 }

@@ -44,3 +44,65 @@ export function useSetUserEnabled() {
     onSuccess: invalidate,
   })
 }
+
+// ---------------------------------------------------------------- картка людини
+
+export type UserProject = Schemas['UserProjectView']
+export type MemberAccess = Schemas['MemberAccessView']
+
+export function useUser(userId: string | undefined) {
+  return useQuery({
+    queryKey: ['users', 'one', userId],
+    queryFn: () => unwrap(api.GET('/api/v1/users/{userId}', { params: { path: { userId: userId! } } })),
+    enabled: !!userId,
+  })
+}
+
+export function useRenameUser() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: ({ userId, fullName }: { userId: string; fullName: string }) =>
+      unwrap(api.PUT('/api/v1/users/{userId}', { params: { path: { userId } }, body: { fullName } })),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUserProjects(userId: string | undefined) {
+  return useQuery({
+    queryKey: ['users', 'projects', userId],
+    queryFn: () => unwrap(api.GET('/api/v1/users/{userId}/projects', { params: { path: { userId: userId! } } })),
+    enabled: !!userId,
+  })
+}
+
+export function useUserProjectAction() {
+  const invalidate = useInvalidate()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ userId, projectId, remove }: { userId: string; projectId: string; remove?: boolean }) =>
+      remove
+        ? unwrap(api.DELETE('/api/v1/users/{userId}/projects/{projectId}', { params: { path: { userId, projectId } } }))
+        : unwrap(api.POST('/api/v1/users/{userId}/projects', { params: { path: { userId } }, body: { projectId } })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['projects'] })
+      return invalidate()
+    },
+  })
+}
+
+export function useMemberAccess(userId: string | undefined) {
+  return useQuery({
+    queryKey: ['members', 'access', userId],
+    queryFn: () => unwrap(api.GET('/api/v1/members/{userId}/access', { params: { path: { userId: userId! } } })),
+    enabled: !!userId,
+  })
+}
+
+export function useSaveMemberAccess() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: ({ userId, extraRoles, allProjects }: { userId: string; extraRoles: string[]; allProjects: boolean }) =>
+      unwrap(api.PUT('/api/v1/members/{userId}/access', { params: { path: { userId } }, body: { extraRoles, allProjects } })),
+    onSuccess: invalidate,
+  })
+}

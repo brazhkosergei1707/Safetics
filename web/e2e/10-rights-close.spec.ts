@@ -28,12 +28,16 @@ test('10.1–10.3 менеджер не бачить чужого проєкту
 test('10.6 ролі: адмін дає «Менеджеру» створення замовників і забирає назад', async ({ browser }) => {
   const toggle = async (checked: boolean) => {
     const admin = await as(browser, 'admin')
-    await admin.goto('/users')
-    await tab(admin, t('rolesAdmin.rolesTab'))
+    await admin.goto('/roles')
     await admin.getByTestId('role-manager').click()
     const drawer = dialog(admin)
-    const box = drawer.getByRole('checkbox', { name: new RegExp(t('permissions.client_create.name')) })
-    if ((await box.isChecked()) !== checked) await box.click()
+    // Дозволи — списком: додати рядок з тих, яких немає; прибрати — кнопкою в рядку
+    const name = t('permissions.client_create.name')
+    const line = row(drawer.getByTestId('role-permissions'), name)
+    const present = (await line.count()) > 0
+    if (checked && !present) await choose(admin, drawer.getByTestId('role-permission-add'), name)
+    if (!checked && present) await line.getByRole('button', { name: t('common.delete') }).click()
+    await expect(row(drawer.getByTestId('role-permissions'), name)).toHaveCount(checked ? 1 : 0)
     await drawer.getByRole('button', { name: t('common.save'), exact: true }).click()
     await expectMessage(admin, t('rolesAdmin.saved'))
     await admin.context().close()

@@ -1,3 +1,4 @@
+import { RolesPage } from './pages/users/RolesPage'
 import { App as AntApp, ConfigProvider } from 'antd'
 import enUS from 'antd/locale/en_US'
 import ukUA from 'antd/locale/uk_UA'
@@ -41,6 +42,7 @@ const router = createBrowserRouter([
       { path: 'customers', element: <CustomersPage /> },
       { path: 'personnel', element: <PersonnelPage /> },
       { path: 'users', element: <UsersPage /> },
+      { path: 'roles', element: <RolesPage /> },
       { path: 'platform', element: <PlatformCompaniesPage /> },
       { path: 'assets', element: <AssetsPage /> },
       { path: 'reports', element: <SummaryReportPage /> },
