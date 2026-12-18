@@ -1158,6 +1158,7 @@ public class ShiftReportService {
                     .list();
         }
         List<MeterView> result = new ArrayList<>();
+        Map<UUID, BigDecimal> current = currentEngineHours(assets.keySet());
         for (Map.Entry<UUID, String> asset : assets.entrySet()) {
             // Від імені системи: попередня зміна могла бути іншої бригади
             BigDecimal previous = asSystem(() -> db.sql("""
@@ -1170,10 +1171,38 @@ public class ShiftReportService {
                             limit 1
                             """)
                     .params(asset.getKey(), shift.startsAt()).query(BigDecimal.class).optional().orElse(null));
+            // «Початок» — поточні мотогодини обладнання (картка), інакше кінець попереднього рапорту
+            BigDecimal expected = current.getOrDefault(asset.getKey(), previous);
             BigDecimal[] values = saved.get(asset.getKey());
-            result.add(new MeterView(asset.getKey(), asset.getValue(), values != null ? values[0] : previous,
-                    values != null ? values[1] : null, previous));
+            result.add(new MeterView(asset.getKey(), asset.getValue(), values != null ? values[0] : expected,
+                    values != null ? values[1] : null, values != null ? previous : expected));
         }
+        return result;
+    }
+
+    /** Мотогодини з картки обладнання (поле engineHours, якщо воно є в типі й заповнене). */
+    private Map<UUID, BigDecimal> currentEngineHours(java.util.Collection<UUID> assetIds) {
+        Map<UUID, BigDecimal> result = new HashMap<>();
+        if (assetIds.isEmpty()) {
+            return result;
+        }
+        db.sql("""
+                        select a.id, a.attributes ->> 'engineHours' as hours
+                        from asset a join asset_type t on t.id = a.asset_type_id
+                        where a.id in (:ids)
+                          and exists (select 1 from jsonb_array_elements(t.fields) f where f ->> 'key' = 'engineHours')
+                          and a.attributes ->> 'engineHours' is not null
+                        """)
+                .param("ids", List.copyOf(assetIds))
+                .query((rs, n) -> {
+                    try {
+                        result.put(rs.getObject("id", UUID.class), new BigDecimal(rs.getString("hours")));
+                    } catch (NumberFormatException e) {
+                        // не число — як без поля
+                    }
+                    return null;
+                })
+                .list();
         return result;
     }
 
@@ -1329,6 +1358,8 @@ public class ShiftReportService {
                             """)
                     .params(companyId, reportId, meter.assetId(), meter.startValue(), meter.endValue()).update();
         }
+        // «Кінець» — у мотогодини обладнання одразу при збереженні
+        updateEngineHours(reportId);
     }
 
     /** Інтервали зі старої правки замовника (до V25) — без рядка часу. */
@@ -1401,21 +1432,34 @@ public class ShiftReportService {
         }
     }
 
-    /** Мотогодини з поданого рапорту — у поле engineHours обладнання (якщо воно є в типі й значення більше). */
+    /**
+     * «Кінець» лічильника рапорту — у поле engineHours обладнання (якщо воно є в типі), коли це рапорт останньої
+     * зміни з лічильником цього обладнання: правка старого рапорту не збиває поточні мотогодини. Від імені системи —
+     * пізніші зміни могла вести інша бригада.
+     */
     private void updateEngineHours(UUID reportId) {
-        db.sql("""
+        asSystem(() -> db.sql("""
                         update asset a
                         set attributes = jsonb_set(a.attributes, '{engineHours}', to_jsonb(m.end_value)),
                             version    = a.version + 1,
                             updated_at = now()
-                        from shift_report_meter m, asset_type t
+                        from shift_report_meter m
+                                 join shift_report r on r.id = m.report_id
+                                 join work_shift s on s.id = r.shift_id,
+                             asset_type t
                         where m.report_id = ?
+                          and m.end_value is not null
                           and a.id = m.asset_id
                           and t.id = a.asset_type_id
                           and exists (select 1 from jsonb_array_elements(t.fields) f where f ->> 'key' = 'engineHours')
-                          and coalesce((a.attributes ->> 'engineHours')::numeric, 0) < m.end_value
+                          and (a.attributes ->> 'engineHours') is distinct from m.end_value::text
+                          and not exists (select 1
+                                          from shift_report_meter m2
+                                                   join shift_report r2 on r2.id = m2.report_id
+                                                   join work_shift s2 on s2.id = r2.shift_id
+                                          where m2.asset_id = m.asset_id and s2.starts_at > s.starts_at)
                         """)
-                .param(reportId).update();
+                .param(reportId).update());
     }
 
     /**

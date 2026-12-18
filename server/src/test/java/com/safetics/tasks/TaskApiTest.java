@@ -215,6 +215,9 @@ class TaskApiTest extends AbstractIntegrationTest {
         assertThat(admin.post(tasks(projectA), Map.of("typeId", typeIds.get("general"), "title", "Outsider approves",
                 "plannedStart", LocalDate.now().toString(), "requiresApproval", true, "approverId", outsiderId.toString()))
                 .field("approverId")).isEqualTo("no_project_access");
+        // Погодження без погоджувача (і без супервайзера проєкту, щоб підставити) — не можна
+        assertThat(admin.post(tasks(projectB), Map.of("typeId", typeIds.get("general"), "plannedStart", LocalDate.now().toString(),
+                "requiresApproval", true)).field("approverId")).isEqualTo("required");
         Response task = admin.post(tasks(projectA), body);
         assertThat(task.status()).isEqualTo(201);
         assertThat(task.at("requiresApproval")).isEqualTo(true);

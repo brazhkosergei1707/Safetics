@@ -28,7 +28,7 @@ test('10.1–10.3 менеджер не бачить чужого проєкту
 test('10.6 ролі: адмін дає «Менеджеру» створення замовників і забирає назад', async ({ browser }) => {
   const toggle = async (checked: boolean) => {
     const admin = await as(browser, 'admin')
-    await admin.goto('/roles')
+    await admin.goto('/users?tab=roles')
     await admin.getByTestId('role-manager').click()
     const drawer = dialog(admin)
     // Дозволи — списком: додати рядок з тих, яких немає; прибрати — кнопкою в рядку

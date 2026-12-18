@@ -29,12 +29,20 @@ test('2.1–2.2 адмін додає головного менеджера й �
   await page.context().close()
 })
 
-test('2.3 «Користувачі»: вкладки «Люди» й «Посади»; старий «Виконавці» веде сюди', async ({ browser }) => {
+test('2.3 «Користувачі»: вкладки «Користувачі», «Ролі», «Посади»; старі «Виконавці» й «Ролі» ведуть сюди', async ({ browser }) => {
   const page = await as(browser, 'admin')
   await page.goto('/personnel')
   await expect(page).toHaveURL(/\/users$/)
   await expect(page.getByRole('tab', { name: t('personnel.tabs.people') })).toBeVisible()
+  await expect(page.getByRole('tab', { name: t('nav.roles') })).toBeVisible()
   await expect(page.getByRole('tab', { name: t('personnel.tabs.positions') })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: t('nav.roles') })).toHaveCount(0)
+  await page.goto('/roles')
+  await expect(page).toHaveURL(/\/users\?tab=roles$/)
+  await expect(page.getByRole('tab', { name: t('nav.roles'), selected: true })).toBeVisible()
+  await expect(page.getByTestId('roles-excel-import')).toBeVisible()
+  await page.getByRole('tab', { name: t('personnel.tabs.people') }).click()
+  await expect(page.getByTestId('users-excel-import')).toBeVisible()
   await page.context().close()
 })
 

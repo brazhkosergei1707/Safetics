@@ -11,7 +11,6 @@ import {
   CheckSquareOutlined,
   FileDoneOutlined,
   TeamOutlined,
-  SafetyCertificateOutlined,
   UserOutlined,
   GlobalOutlined,
   TagsOutlined,
@@ -72,9 +71,6 @@ export function AppLayout() {
     hasPermission(session, 'personnel.manage') ||
     hasPermission(session, 'catalog.manage')
       ? [{ key: '/users', icon: <UserOutlined />, label: t('nav.users') }]
-      : []),
-    ...(hasPermission(session, 'staff.manage')
-      ? [{ key: '/roles', icon: <SafetyCertificateOutlined />, label: t('nav.roles') }]
       : []),
     ...(hasPermission(session, 'audit.view')
       ? [{ key: '/audit-log', icon: <AuditOutlined />, label: t('nav.auditLog') }]

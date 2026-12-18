@@ -31,9 +31,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class RoleController {
 
     private final RoleService roles;
+    private final RoleImportService imports;
 
-    public RoleController(RoleService roles) {
+    public RoleController(RoleService roles, RoleImportService imports) {
         this.roles = roles;
+        this.imports = imports;
     }
 
     @GetMapping("/role-names")
@@ -58,6 +60,24 @@ public class RoleController {
     @ResponseStatus(HttpStatus.CREATED)
     public RoleView create(@Valid @RequestBody RoleRequest request) {
         return roles.create(request);
+    }
+
+    /** Матриця ролей для Excel: рядок — роль (назва, основа), колонка — дозвіл («так» / порожньо). */
+    @GetMapping("/roles/import-template")
+    @PreAuthorize("hasAuthority('staff.manage')")
+    public org.springframework.http.ResponseEntity<byte[]> importTemplate(
+            @org.springframework.web.bind.annotation.RequestParam(name = "lang", defaultValue = "uk") String lang) {
+        return com.safetics.core.export.TableImport.download(imports.template(lang));
+    }
+
+    /** Імпорт матриці ролей: наявна назва — дозволи, нова — роль на основі; dryRun — лише перевірка. */
+    @PostMapping(path = "/roles/import", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('staff.manage')")
+    public com.safetics.core.export.ImportDtos.ImportResult importRoles(
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @org.springframework.web.bind.annotation.RequestParam(name = "dryRun", defaultValue = "true") boolean dryRun,
+            @org.springframework.web.bind.annotation.RequestParam(name = "lang", defaultValue = "uk") String lang) {
+        return imports.importRoles(com.safetics.core.export.TableImport.read(file), lang, dryRun);
     }
 
     @PutMapping("/roles/{id}")

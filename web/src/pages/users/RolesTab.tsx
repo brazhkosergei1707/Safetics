@@ -17,6 +17,7 @@ import {
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
+import { ExcelImportButtons } from '../../components/ExcelImportButtons'
 import {
   PERMISSION_GROUPS,
   PORTAL_BASES,
@@ -48,9 +49,18 @@ export function RolesTab() {
     <>
       <Flex justify="space-between" align="center" style={{ marginBottom: 8 }} wrap gap={8}>
         <Typography.Text type="secondary">{t('rolesAdmin.hint')}</Typography.Text>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawer({ open: true })}>
-          {t('rolesAdmin.add')}
-        </Button>
+        <Flex gap={8} wrap>
+          <ExcelImportButtons
+            path="/api/v1/roles/import"
+            fileName="safetics-roles.xlsx"
+            testId="roles-excel"
+            invalidate={[['roles'], ['users']]}
+            columns={{ name: t('rolesAdmin.name'), baseCode: t('rolesAdmin.base'), permissions: t('rolesAdmin.permissions') }}
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawer({ open: true })}>
+            {t('rolesAdmin.add')}
+          </Button>
+        </Flex>
       </Flex>
       <Table<Role>
         rowKey="id"

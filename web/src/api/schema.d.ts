@@ -644,6 +644,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importUsers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{taskId}/items": {
         parameters: {
             query?: never;
@@ -1182,6 +1198,22 @@ export interface paths {
         get: operations["list_1"];
         put?: never;
         post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importRoles"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2308,6 +2340,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/import-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/history": {
         parameters: {
             query?: never;
@@ -2580,6 +2628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/roles/import-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["importTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/role-names": {
         parameters: {
             query?: never;
@@ -2747,7 +2811,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["importTemplate"];
+        get: operations["importTemplate_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4706,6 +4770,29 @@ export interface components {
             /** Format: date-time */
             grantedAt: string;
         };
+        ImportResult: {
+            rows: components["schemas"]["ImportRow"][];
+            /** Format: int32 */
+            created: number;
+            /** Format: int32 */
+            updated: number;
+            /** Format: int32 */
+            unchanged: number;
+            /** Format: int32 */
+            failed: number;
+            applied: boolean;
+        };
+        ImportRow: {
+            /** Format: int32 */
+            row: number;
+            key?: string;
+            /** @enum {string} */
+            action: "create" | "update" | "unchanged" | "error";
+            errors: {
+                [key: string]: string;
+            };
+            detail?: string;
+        };
         ItemCreateRequest: {
             /** Format: uuid */
             typeId: string;
@@ -5328,29 +5415,6 @@ export interface components {
             contractQuantity?: number;
             /** Format: uuid */
             assetId?: string;
-        };
-        ImportResult: {
-            rows: components["schemas"]["ImportRow"][];
-            /** Format: int32 */
-            created: number;
-            /** Format: int32 */
-            updated: number;
-            /** Format: int32 */
-            unchanged: number;
-            /** Format: int32 */
-            failed: number;
-            applied: boolean;
-        };
-        ImportRow: {
-            /** Format: int32 */
-            row: number;
-            key?: string;
-            /** @enum {string} */
-            action: "create" | "update" | "unchanged" | "error";
-            errors: {
-                [key: string]: string;
-            };
-            detail?: string;
         };
         InclusionRequest: {
             /** Format: uuid */
@@ -7680,6 +7744,36 @@ export interface operations {
             };
         };
     };
+    importUsers: {
+        parameters: {
+            query?: {
+                dryRun?: boolean;
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
     createForTask: {
         parameters: {
             query?: never;
@@ -8663,6 +8757,36 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RoleView"];
+                };
+            };
+        };
+    };
+    importRoles: {
+        parameters: {
+            query?: {
+                dryRun?: boolean;
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportResult"];
                 };
             };
         };
@@ -10845,6 +10969,28 @@ export interface operations {
             };
         };
     };
+    template: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     history: {
         parameters: {
             query?: never;
@@ -11264,6 +11410,28 @@ export interface operations {
             };
         };
     };
+    importTemplate: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+        };
+    };
     names: {
         parameters: {
             query?: never;
@@ -11512,7 +11680,7 @@ export interface operations {
             };
         };
     };
-    importTemplate: {
+    importTemplate_1: {
         parameters: {
             query: {
                 typeId: string;

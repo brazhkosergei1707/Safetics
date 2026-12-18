@@ -2,6 +2,7 @@ import { PlusOutlined } from '@ant-design/icons'
 import { App, Button, Flex, Form, Input, Modal, Select, Table, Tabs, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 import { hasPermission, useSession } from '../../api/auth'
 import { applyFieldErrors, errorMessage } from '../../api/formErrors'
 import { EMPLOYMENT_TYPES, usePositions } from '../../api/personnel'
@@ -9,7 +10,9 @@ import { PORTAL_BASES, useRoleLabel, useRoleNames } from '../../api/roles'
 import { useCustomers } from '../../api/customers'
 import { type CompanyUser, useAddUser, useUsers } from '../../api/users'
 import { localized } from '../../i18n/localized'
+import { ExcelImportButtons } from '../../components/ExcelImportButtons'
 import { PositionsTab } from '../personnel/PositionsTab'
+import { RolesTab } from './RolesTab'
 import { UserModal } from './UserModal'
 
 interface AddValues {
@@ -33,23 +36,31 @@ const LOGIN_COLORS: Record<CompanyUser['login'], string> = {
 
 /**
  * Користувачі: усі люди компанії (офіс, виконавці, представники замовника) — кожна людина є користувачем;
- * без телефону чи пароля людина є в бригадах і табелі, але не входить. Вкладка «Посади» — довідник посад.
- * Ролі й дозволи — окремий екран «Ролі».
+ * без телефону чи пароля людина є в бригадах і табелі, але не входить. Вкладки «Ролі» (ролі й дозволи,
+ * staff.manage) і «Посади» — довідник посад. Вкладка — у параметрі ?tab= (старий /roles веде на «Ролі»).
  */
 export function UsersPage() {
   const { t } = useTranslation()
   const { data: session } = useSession()
   const canPeople = hasPermission(session, 'staff.manage') || hasPermission(session, 'personnel.manage')
+  const canRoles = hasPermission(session, 'staff.manage')
+  const [params, setParams] = useSearchParams()
+  const items = [
+    ...(canPeople ? [{ key: 'people', label: t('personnel.tabs.people'), children: <PeopleTab /> }] : []),
+    ...(canRoles ? [{ key: 'roles', label: t('nav.roles'), children: <RolesTab /> }] : []),
+    { key: 'positions', label: t('personnel.tabs.positions'), children: <PositionsTab /> },
+  ]
+  const requested = params.get('tab')
+  const active = items.some((i) => i.key === requested) ? requested! : items[0].key
   return (
     <>
       <Typography.Title level={2} style={{ marginTop: 0 }}>
         {t('nav.users')}
       </Typography.Title>
       <Tabs
-        items={[
-          ...(canPeople ? [{ key: 'people', label: t('personnel.tabs.people'), children: <PeopleTab /> }] : []),
-          { key: 'positions', label: t('personnel.tabs.positions'), children: <PositionsTab /> },
-        ]}
+        activeKey={active}
+        onChange={(key) => setParams(key === items[0].key ? {} : { tab: key }, { replace: true })}
+        items={items}
       />
     </>
   )
@@ -148,17 +159,40 @@ function PeopleTab() {
             ]}
           />
         </Flex>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => {
-            form.resetFields()
-            form.setFieldsValue({ role: 'worker', employmentType: 'staff' })
-            setOpen(true)
-          }}
-        >
-          {t('personnel.add')}
-        </Button>
+        <Flex gap={8} wrap>
+          <ExcelImportButtons
+            path="/api/v1/users/import"
+            fileName="safetics-users.xlsx"
+            testId="users-excel"
+            invalidate={[['users'], ['members'], ['personnel'], ['projects']]}
+            columns={{
+              id: 'ID',
+              fullName: t('users.fullName'),
+              phone: t('auth.phone'),
+              password: t('auth.password'),
+              role: t('users.role'),
+              extraRoles: t('users.extraRoles'),
+              position: t('personnel.position'),
+              employmentType: t('personnel.employmentType'),
+              organization: t('personnel.organization'),
+              notes: t('personnel.notes'),
+              status: t('users.status'),
+              allProjects: t('users.allProjects'),
+              projects: t('nav.projects'),
+            }}
+          />
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              form.resetFields()
+              form.setFieldsValue({ role: 'worker', employmentType: 'staff' })
+              setOpen(true)
+            }}
+          >
+            {t('personnel.add')}
+          </Button>
+        </Flex>
       </Flex>
 
       <Table<CompanyUser>
@@ -226,7 +260,6 @@ function PeopleTab() {
         okText={t('common.save')}
         cancelText={t('common.cancel')}
         confirmLoading={add.isPending}
-        destroyOnHidden
       >
         <Form<AddValues> form={form} name="add-person" layout="vertical" onFinish={onFinish} requiredMark="optional">
           <Form.Item name="fullName" label={t('customers.fullName')} rules={[{ required: true, message: t('validation.required') }]}>

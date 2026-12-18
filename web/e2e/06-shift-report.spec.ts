@@ -341,13 +341,18 @@ test('6.26 календар персоналу: люди проєкту, бри�
   const drawer = dialog(page)
   await expect(drawer).toContainText(PEOPLE.supervisor.name)
   const title = `Інструктаж ${s.run}`
-  await drawer.getByLabel(label(t('tasks.title'))).fill(title)
-  // Після збереження шухляда показує створену задачу — закрити й знайти смугу
+  // Нова задача — без поля «Назва»: сервер називає її «тип + номер»
+  await expect(drawer.getByLabel(label(t('tasks.title')))).toHaveCount(0)
   await drawer.getByRole('button', { name: t('common.save') }).click()
+  await expectMessage(page, t('common.saved'))
+  // Шухляда показує створену задачу: назву «тип + номер» можна змінити в картці
+  const card = page.getByRole('dialog').filter({ visible: true }).last()
+  await expect(card.getByLabel(label(t('tasks.title')))).toHaveValue(/ \d+$/)
+  await card.getByLabel(label(t('tasks.title'))).fill(title)
+  await card.getByRole('button', { name: t('common.save'), exact: true }).click()
   await expectMessage(page, t('common.saved'))
   // Закрити хрестиком і дочекатися, поки шухляд не лишиться (Escape може піти в поле з фокусом)
   const open = page.getByRole('dialog').filter({ visible: true })
-  await expect(open.last()).toContainText(/#\d+/)
   await expect(async () => {
     if ((await open.count()) > 0) await open.last().locator('.ant-drawer-close').dispatchEvent('click')
     await expect(open).toHaveCount(0, { timeout: 1_000 })
@@ -470,12 +475,12 @@ test('6.32 задача → «Додати зв’язок» → «+ Нова з
   await linkModal.getByTestId('link-new-task').click()
   await page.getByRole('menuitem', { name: 'Задача', exact: true }).click()
   const created = dialog(page)
-  const title = `Монтаж насоса ${s.run}`
-  await created.getByLabel(label(t('tasks.title'))).fill(title)
-  await created.getByRole('button', { name: t('common.save') }).click()
+  await expect(created.getByLabel(label(t('tasks.title')))).toHaveCount(0)
+  await created.getByRole('button', { name: t('common.save'), exact: true }).click()
   await expectMessage(page, t('common.saved'))
   // Нова картка закривається, у задачі свердловини — зв'язок «Пов'язана» з новою задачею
-  await expect(dialog(page)).toContainText(title)
+  // Назва нової задачі — «тип + номер»
+  await expect(dialog(page)).toContainText(/Задача \d+/)
   await expect(dialog(page)).toContainText(t('tasks.linkGroups.related'))
   await page.context().close()
 })

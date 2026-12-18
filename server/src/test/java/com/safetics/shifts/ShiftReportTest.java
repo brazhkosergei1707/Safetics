@@ -131,6 +131,8 @@ class ShiftReportTest extends AbstractIntegrationTest {
         assertThat((List<?>) draft.at("warnings")).isEmpty();
         String reportTask = draft.str("reportTaskId");
         assertThat(admin.get("/api/v1/tasks/" + reportTask).str("statusCategory")).as("блокує чек-лист").isEqualTo("new");
+        assertThat(admin.get("/api/v1/assets/" + rig).str("attributes.engineHours")).as("кінець — в обладнання вже при збереженні")
+                .isEqualTo("1012.0");
 
         int version = ((Number) draft.at("version")).intValue();
         assertThat(admin.post(report(shiftId) + "/submit", Map.of("version", version)).str("error"))

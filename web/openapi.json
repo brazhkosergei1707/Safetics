@@ -2201,6 +2201,64 @@
         }
       }
     },
+    "/api/v1/users/import": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "importUsers",
+        "parameters": [
+          {
+            "name": "dryRun",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{taskId}/items": {
       "post": {
         "tags": [
@@ -3635,6 +3693,64 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/RoleView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/import": {
+      "post": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "importRoles",
+        "parameters": [
+          {
+            "name": "dryRun",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
                 }
               }
             }
@@ -6926,6 +7042,38 @@
         }
       }
     },
+    "/api/v1/users/import-template": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "operationId": "template",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{id}/history": {
       "get": {
         "tags": [
@@ -7732,6 +7880,38 @@
         }
       }
     },
+    "/api/v1/roles/import-template": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "importTemplate",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "uk"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/role-names": {
       "get": {
         "tags": [
@@ -8306,7 +8486,7 @@
         "tags": [
           "services"
         ],
-        "operationId": "importTemplate",
+        "operationId": "importTemplate_1",
         "parameters": [
           {
             "name": "projectId",
@@ -14280,6 +14460,79 @@
           "status"
         ]
       },
+      "ImportResult": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            }
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applied",
+          "created",
+          "failed",
+          "rows",
+          "unchanged",
+          "updated"
+        ]
+      },
+      "ImportRow": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "key": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "unchanged",
+              "error"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "errors",
+          "row"
+        ]
+      },
       "ItemCreateRequest": {
         "type": "object",
         "properties": {
@@ -16215,79 +16468,6 @@
         "required": [
           "attributes",
           "typeId"
-        ]
-      },
-      "ImportResult": {
-        "type": "object",
-        "properties": {
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ImportRow"
-            }
-          },
-          "created": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "updated": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "unchanged": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "failed": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "applied": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "applied",
-          "created",
-          "failed",
-          "rows",
-          "unchanged",
-          "updated"
-        ]
-      },
-      "ImportRow": {
-        "type": "object",
-        "properties": {
-          "row": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "key": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "unchanged",
-              "error"
-            ]
-          },
-          "errors": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          },
-          "detail": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "action",
-          "errors",
-          "row"
         ]
       },
       "InclusionRequest": {

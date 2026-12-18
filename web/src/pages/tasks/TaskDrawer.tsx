@@ -189,6 +189,14 @@ export function TaskDrawer({
     }
   }, [open, current, form, newType, prefill])
 
+  // Нова задача з погодженням: погоджувач — перший супервайзер проєкту серед можливих погоджувачів
+  useEffect(() => {
+    if (!open || current || !requiresApproval || form.getFieldValue('approverId') || !approvers.data) return
+    const allowed = new Set(approvers.data.map((a) => a.userId))
+    const supervisor = project.supervisors.find((s) => allowed.has(s.userId))
+    if (supervisor) form.setFieldValue('approverId', supervisor.userId)
+  }, [open, current, requiresApproval, approvers.data, project.supervisors, form])
+
   /** Деталі автоматизації в історії: причина пропуску правила, створена послуга. */
   const automationNote = (action: string, changes?: Record<string, unknown> | null) => {
     if (action === 'automation_skipped' && typeof changes?.reason === 'string') {
@@ -435,19 +443,12 @@ export function TaskDrawer({
         onFinish={onFinish}
         requiredMark="optional"
       >
-        {/* Нова задача: порожня назва — «назва типу + номер задачі» (присвоює сервер) */}
-        <Form.Item
-          name="title"
-          label={t('tasks.title')}
-          rules={current ? [{ required: true, message: t('validation.required') }] : undefined}
-          extra={current ? undefined : t('tasks.titleDefault')}
-        >
-          <Input
-            maxLength={300}
-            disabled={!!current && !fullEdit}
-            placeholder={current ? undefined : `${localized(type.name, lang)} №…`}
-          />
-        </Form.Item>
+        {/* Нова задача без назви: сервер називає її «назва типу + номер задачі»; змінити — у картці */}
+        {current && (
+          <Form.Item name="title" label={t('tasks.title')} rules={[{ required: true, message: t('validation.required') }]}>
+            <Input maxLength={300} disabled={!fullEdit} />
+          </Form.Item>
+        )}
         <Form.Item name="description" label={t('tasks.description')}>
           <Input.TextArea rows={3} disabled={!!current && !fullEdit} />
         </Form.Item>
@@ -555,7 +556,7 @@ export function TaskDrawer({
             <Form.Item
               name="approverId"
               label={t('tasks.approver')}
-              rules={current ? [{ required: true, message: t('validation.required') }] : []}
+              rules={[{ required: true, message: t('validation.required') }]}
               style={{ minWidth: 260, flex: 1 }}
             >
               <Select
